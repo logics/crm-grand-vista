@@ -149,6 +149,41 @@ describe('EntityForm: âncora de seção (focusSection)', () => {
     expect(screen.getByRole('button', { name: 'Recolher' })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByLabelText(/Área total/)).toHaveFocus();
   });
+
+  it('o clique no índice cancela a navegação nativa (que roubaria o foco), grava o hash e foca o campo', async () => {
+    const user = userEvent.setup();
+    const pushState = vi.spyOn(window.history, 'pushState');
+    const hashBefore = window.location.hash;
+    renderAnchored({}, collapsedSections);
+    const prevented: boolean[] = [];
+    const record = (event: Event) => prevented.push(event.defaultPrevented);
+    // o document ouve depois do React (que escuta na raiz): vê o estado final do evento
+    document.addEventListener('click', record);
+    await user.click(screen.getByRole('link', { name: 'Área' }));
+    document.removeEventListener('click', record);
+    expect(prevented).toEqual([true]);
+    expect(pushState).toHaveBeenCalledWith(null, '', '#area');
+    expect(window.location.hash).toBe('#area');
+    expect(screen.getByLabelText(/Área total/)).toHaveFocus();
+    pushState.mockRestore();
+    window.history.replaceState(null, '', hashBefore || window.location.pathname);
+  });
+
+  it('seção recolhida cujo campo não liga o rótulo: foca o controle do corpo, não o botão do cabeçalho', async () => {
+    const user = userEvent.setup();
+    const unlabeled = [
+      anchoredSections[0]!,
+      {
+        id: 'area',
+        title: 'Área',
+        collapsed: true,
+        fields: [{ name: 'area' as const, label: 'Área total', render: () => <input aria-label="Área sem id" /> }],
+      },
+    ];
+    renderAnchored({}, unlabeled);
+    await user.click(screen.getByRole('link', { name: 'Área' }));
+    expect(screen.getByRole('textbox', { name: 'Área sem id' })).toHaveFocus();
+  });
 });
 
 function renderForm(props: Partial<EntityFormProps<typeof farmSchema>> = {}) {

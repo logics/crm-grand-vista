@@ -90,7 +90,7 @@ export type EntityFormProps<TSchema extends FormSchema> = Omit<
 
 const colSpanClass = { 1: '', 2: 'col-span-2 max-mobile:col-span-1' } as const;
 
-/** Rola até o card da seção e foca o controle do primeiro `Field` dela (ou o primeiro focável). */
+/** Rola até o card da seção e foca o controle do primeiro `Field` dela (ou o primeiro focável habilitado do corpo). */
 function focusSectionControl(form: HTMLFormElement | null, id: string) {
   const card = form?.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
   if (!card) return;
@@ -98,7 +98,9 @@ function focusSectionControl(form: HTMLFormElement | null, id: string) {
   const label = card.querySelector<HTMLLabelElement>('label[for]');
   const control =
     (label && document.getElementById(label.htmlFor)) ??
-    card.querySelector<HTMLElement>('input, select, textarea, button, [tabindex]:not([tabindex="-1"])');
+    card.querySelector<HTMLElement>(
+      '[data-slot="entity-form-section-body"] :is(input, select, textarea, button, [tabindex]:not([tabindex="-1"])):not(:disabled)',
+    );
   // a rolagem já foi feita pela seção: sem `preventScroll`, o foco rolaria só até o controle e esconderia o título
   control?.focus({ preventScroll: true });
 }
@@ -256,8 +258,13 @@ export function EntityForm<TSchema extends FormSchema>({
               key={section.id}
               href={`#${section.id}`}
               className={textLink}
-              onClick={() => {
-                if (section.id) goToSection(section.id);
+              onClick={(event) => {
+                if (!section.id) return;
+                // a navegação nativa por fragmento tira o foco do controle no navegador real: o hash
+                // e o histórico são atualizados à mão, sem ela
+                event.preventDefault();
+                window.history.pushState(null, '', `#${section.id}`);
+                goToSection(section.id);
               }}
             >
               {section.title}
@@ -303,7 +310,11 @@ export function EntityForm<TSchema extends FormSchema>({
             }
           >
             {/* recolhida, a seção segue montada: os valores e as regras do formulário não se perdem */}
-            <div id={bodyId} className={cn('grid grid-cols-2 gap-x-6 gap-y-7 max-mobile:grid-cols-1', !expanded && 'hidden')}>
+            <div
+              id={bodyId}
+              data-slot="entity-form-section-body"
+              className={cn('grid grid-cols-2 gap-x-6 gap-y-7 max-mobile:grid-cols-1', !expanded && 'hidden')}
+            >
               {section.fields.map((item) => (
                 <Controller
                   key={item.name}
