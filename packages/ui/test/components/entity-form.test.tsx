@@ -2,7 +2,7 @@
 import '../support/dom.js';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
   EntityForm,
@@ -110,6 +110,11 @@ describe('EntityForm: âncora de seção (focusSection)', () => {
     return { ...view, element };
   }
 
+  afterEach(() => {
+    vi.restoreAllMocks();
+    window.history.replaceState(null, '', '/');
+  });
+
   it('rola até a seção e foca o primeiro campo dela', () => {
     const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
     renderAnchored({ focusSection: 'area' });
@@ -117,7 +122,6 @@ describe('EntityForm: âncora de seção (focusSection)', () => {
     // o foco é repetido no render logo após o commit; todas as rolagens vão ao mesmo card
     expect(scroll).toHaveBeenCalled();
     expect(new Set(scroll.mock.contexts)).toEqual(new Set([document.getElementById('area')]));
-    scroll.mockRestore();
   });
 
   it('abre a seção recolhida e foca o primeiro campo dela', () => {
@@ -131,7 +135,6 @@ describe('EntityForm: âncora de seção (focusSection)', () => {
     renderAnchored({ focusSection: 'nao-existe' });
     expect(document.body).toHaveFocus();
     expect(scroll).not.toHaveBeenCalled();
-    scroll.mockRestore();
   });
 
   it('um re-render não devolve o foco à seção', async () => {
@@ -152,21 +155,43 @@ describe('EntityForm: âncora de seção (focusSection)', () => {
 
   it('o clique no índice cancela a navegação nativa (que roubaria o foco), grava o hash e foca o campo', async () => {
     const user = userEvent.setup();
+    // estado que o data router grava em cada entrada
+    const routerState = { usr: null, key: 'k1', idx: 3 };
+    window.history.replaceState(routerState, '');
     const pushState = vi.spyOn(window.history, 'pushState');
-    const hashBefore = window.location.hash;
     renderAnchored({}, collapsedSections);
     const prevented: boolean[] = [];
     const record = (event: Event) => prevented.push(event.defaultPrevented);
     // o document ouve depois do React (que escuta na raiz): vê o estado final do evento
     document.addEventListener('click', record);
-    await user.click(screen.getByRole('link', { name: 'Área' }));
-    document.removeEventListener('click', record);
+    try {
+      await user.click(screen.getByRole('link', { name: 'Área' }));
+    } finally {
+      document.removeEventListener('click', record);
+    }
     expect(prevented).toEqual([true]);
-    expect(pushState).toHaveBeenCalledWith(null, '', '#area');
+    // preserva o estado do router (`usr`, `key`, `idx`), senão o `useBlocker` não reconhece a entrada
+    expect(pushState).toHaveBeenCalledWith(routerState, '', '#area');
     expect(window.location.hash).toBe('#area');
     expect(screen.getByLabelText(/Área total/)).toHaveFocus();
-    pushState.mockRestore();
-    window.history.replaceState(null, '', hashBefore || window.location.pathname);
+  });
+
+  it('primeiro campo desabilitado: o foco vai ao próximo controle habilitado do corpo', async () => {
+    const user = userEvent.setup();
+    const disabledFirst: typeof anchoredSections = [
+      anchoredSections[0]!,
+      {
+        id: 'area',
+        title: 'Área',
+        fields: [
+          { name: 'area' as const, label: 'Área total', render: () => <Input disabled /> },
+          { name: 'notes' as const, label: 'Outro', render: () => <input aria-label="Outro habilitado" /> },
+        ],
+      },
+    ];
+    renderAnchored({}, disabledFirst);
+    await user.click(screen.getByRole('link', { name: 'Área' }));
+    expect(screen.getByRole('textbox', { name: 'Outro habilitado' })).toHaveFocus();
   });
 
   it('seção recolhida cujo campo não liga o rótulo: foca o controle do corpo, não o botão do cabeçalho', async () => {

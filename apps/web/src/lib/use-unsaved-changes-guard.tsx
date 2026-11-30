@@ -8,6 +8,7 @@ import { useBlocker } from 'react-router';
  *
  * - Navegação interna com o formulário sujo abre o diálogo "Sair sem salvar?":
  *   confirmar sai; cancelar fica com o digitado. Formulário limpo sai sem perguntar.
+ *   Trocar só o hash (índice de âncoras do formulário) não conta como sair.
  * - Fechar ou recarregar a aba usa o aviso nativo do navegador, sem texto próprio.
  *
  * Quem usa renderiza `dialog` e chama `release()` no save bem-sucedido (e ao sair
@@ -20,7 +21,13 @@ export function useUnsavedChangesGuard(isDirty: boolean): { dialog: ReactNode; r
     released.current = true;
   }, []);
 
-  const blocker = useBlocker(() => isDirty && !released.current);
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      isDirty &&
+      !released.current &&
+      // só o hash muda no índice de âncoras do formulário: nada se perde
+      (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search),
+  );
 
   useEffect(() => {
     if (!isDirty) return;

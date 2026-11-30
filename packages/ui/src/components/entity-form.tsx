@@ -96,8 +96,9 @@ function focusSectionControl(form: HTMLFormElement | null, id: string) {
   if (!card) return;
   card.scrollIntoView({ block: 'start' });
   const label = card.querySelector<HTMLLabelElement>('label[for]');
+  const labelled = label && document.getElementById(label.htmlFor);
   const control =
-    (label && document.getElementById(label.htmlFor)) ??
+    (labelled?.matches(':not(:disabled)') ? labelled : null) ??
     card.querySelector<HTMLElement>(
       '[data-slot="entity-form-section-body"] :is(input, select, textarea, button, [tabindex]:not([tabindex="-1"])):not(:disabled)',
     );
@@ -261,9 +262,10 @@ export function EntityForm<TSchema extends FormSchema>({
               onClick={(event) => {
                 if (!section.id) return;
                 // a navegação nativa por fragmento tira o foco do controle no navegador real: o hash
-                // e o histórico são atualizados à mão, sem ela
+                // e o histórico são atualizados à mão, sem ela; o estado atual é mantido para o data router
+                // do app reconhecer a entrada (`usr`, `key`, `idx`)
                 event.preventDefault();
-                window.history.pushState(null, '', `#${section.id}`);
+                window.history.pushState(window.history.state, '', `#${section.id}`);
                 goToSection(section.id);
               }}
             >
