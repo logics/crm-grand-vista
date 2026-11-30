@@ -96,6 +96,22 @@ describe('aviso de alteração não salva no formulário de fazenda', () => {
     expect(screen.getByRole('textbox', { name: /^Nome/ })).toHaveValue('Fazenda Boa Vista II');
   });
 
+  it('formulário sujo: navegação só de hash não abre o aviso, mas outra rota abre', async () => {
+    stubFarm();
+    const { router, pathname } = renderApp('/e/grand-vista/farms/f1/edit');
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByRole('textbox', { name: /^Nome/ }), ' II');
+    await act(() => void router.navigate({ hash: '#area' }));
+
+    await waitFor(() => expect(router.state.location.hash).toBe('#area'));
+    expect(screen.queryByRole('dialog', { name: 'Sair sem salvar?' })).not.toBeInTheDocument();
+    expect(pathname()).toBe('/e/grand-vista/farms/f1/edit');
+
+    await leave(router);
+    expect(await screen.findByRole('dialog', { name: 'Sair sem salvar?' })).toBeInTheDocument();
+  });
+
   it('formulário limpo sai sem perguntar', async () => {
     stubFarm();
     const { router, pathname } = renderApp('/e/grand-vista/farms/f1/edit');
