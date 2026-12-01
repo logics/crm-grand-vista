@@ -16,6 +16,10 @@ const bootEnv = (databaseUrl: string) => ({
   BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET,
   API_URL: env.API_URL,
   WEB_URL: env.WEB_URL,
+  R2_ENDPOINT: env.R2_ENDPOINT,
+  R2_ACCESS_KEY_ID: env.R2_ACCESS_KEY_ID,
+  R2_SECRET_ACCESS_KEY: env.R2_SECRET_ACCESS_KEY,
+  R2_BUCKET: env.R2_BUCKET,
 });
 
 /** Papéis criados só para este arquivo; o cluster é compartilhado entre bancos. */

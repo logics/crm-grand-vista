@@ -16,7 +16,7 @@
     "test:integration": "vitest run --project integration",
     "test:e2e": "playwright test",
     "test:e2e:production": "playwright test --config playwright.production.config.ts",
-    "db:up": "docker compose up -d --wait",
+    "db:up": "docker compose up -d --wait postgres silo && docker compose run --rm silo-init",
     "db:down": "docker compose down",
     "db:migrate": "pnpm --filter @crm/db migrate",
     "municipalities:snapshot": "pnpm --filter @crm/db municipalities:snapshot",

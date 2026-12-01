@@ -70,7 +70,7 @@ No aaPanel, o **projeto PM2** da API (*Site → Node → Adicionar projeto Node 
 
 - **arquivo de início:** `<DEPLOY_PATH>/current/dist/index.js`; **diretório:** `<DEPLOY_PATH>/current`; **Node:** v24.22.0; **instâncias:** 1; **usuário:** `crmgv`; **porta:** 3010 (3000 e 3001 já são de outros projetos); domínio `api.crmgv.logics.com.br`, com SSL Let's Encrypt;
 - **"Não instalar o node_module" marcado:** o artefato chega com as dependências; sem isso, o painel instalaria no servidor;
-- **variáveis ambientais vazias:** a API carrega o `shared/.env` no boot, pelo link no release (`loadEnvFileIfPresent`, em `apps/api/src/index.ts`). O arquivo tem as de `packages/shared/src/env.ts` — `DATABASE_URL` (papel `crm_app`, `localhost`), `BETTER_AUTH_SECRET`, `API_URL`, `WEB_URL`, `PORT`. Nunca `MIGRATION_DATABASE_URL`: a API não a lê.
+- **variáveis ambientais vazias:** a API carrega o `shared/.env` no boot, pelo link no release (`loadEnvFileIfPresent`, em `apps/api/src/index.ts`). O arquivo tem as de `packages/shared/src/env.ts` — `DATABASE_URL` (papel `crm_app`, `localhost`), `BETTER_AUTH_SECRET`, `API_URL`, `WEB_URL`, `PORT` e as `R2_*` (`R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`; `R2_REGION` e `R2_FORCE_PATH_STYLE` são opcionais). **As quatro `R2_*` obrigatórias precisam estar no `shared/.env` antes do primeiro deploy que as exige**: sem elas a API não sobe e o processo anterior segue no ar. O `/wizard` ainda não as grava (spec `fase-1-homologacao`). Nunca `MIGRATION_DATABASE_URL`: a API não a lê.
 
 ### Reinício pelo deploy
 

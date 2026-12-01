@@ -18,6 +18,10 @@ const validApiEnv = {
   BETTER_AUTH_SECRET: 'x'.repeat(32),
   API_URL: 'http://localhost:3000',
   WEB_URL: 'http://localhost:5173',
+  R2_ENDPOINT: 'http://localhost:9000',
+  R2_ACCESS_KEY_ID: 'chave',
+  R2_SECRET_ACCESS_KEY: 'segredo',
+  R2_BUCKET: 'crm-test',
 };
 
 function catchEnvError(fn: () => unknown): InvalidEnvError {
@@ -48,6 +52,30 @@ describe('parseEnv', () => {
     expect(error.message).toContain('ausente');
   });
 
+  it('aplica `auto` e `false` quando as opcionais do R2 faltam', () => {
+    const env = parseEnv(apiEnvSchema, validApiEnv);
+
+    expect(env.R2_REGION).toBe('auto');
+    expect(env.R2_FORCE_PATH_STYLE).toBe(false);
+  });
+
+  it('lê as opcionais do R2 quando informadas', () => {
+    const env = parseEnv(apiEnvSchema, {
+      ...validApiEnv,
+      R2_REGION: 'us-east-1',
+      R2_FORCE_PATH_STYLE: 'true',
+    });
+
+    expect(env.R2_REGION).toBe('us-east-1');
+    expect(env.R2_FORCE_PATH_STYLE).toBe(true);
+  });
+
+  it('recusa valor de R2_FORCE_PATH_STYLE que não é booleano (`false` não vira verdadeiro)', () => {
+    const error = catchEnvError(() => parseEnv(apiEnvSchema, { ...validApiEnv, R2_FORCE_PATH_STYLE: 'talvez' }));
+
+    expect(error.variables).toEqual(['R2_FORCE_PATH_STYLE']);
+  });
+
   it('trata string vazia como ausente', () => {
     const error = catchEnvError(() => parseEnv(apiEnvSchema, { ...validApiEnv, API_URL: '' }));
 
@@ -64,9 +92,7 @@ describe('parseEnv', () => {
   });
 
   it('recusa string de conexão que não é postgres', () => {
-    const error = catchEnvError(() =>
-      parseEnv(apiEnvSchema, { ...validApiEnv, DATABASE_URL: 'mysql://localhost/crm' }),
-    );
+    const error = catchEnvError(() => parseEnv(apiEnvSchema, { ...validApiEnv, DATABASE_URL: 'mysql://localhost/crm' }));
 
     expect(error.variables).toEqual(['DATABASE_URL']);
   });
@@ -85,9 +111,7 @@ describe('parseEnv', () => {
     expect(parseEnv(webEnvSchema, { VITE_API_URL: 'http://localhost:3000' })).toEqual({
       VITE_API_URL: 'http://localhost:3000',
     });
-    expect(catchEnvError(() => parseEnv(webEnvSchema, { VITE_API_URL: 'localhost' })).variables).toEqual([
-      'VITE_API_URL',
-    ]);
+    expect(catchEnvError(() => parseEnv(webEnvSchema, { VITE_API_URL: 'localhost' })).variables).toEqual(['VITE_API_URL']);
   });
 
   it('ignora variáveis que o schema não declara', () => {
