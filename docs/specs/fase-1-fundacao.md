@@ -52,7 +52,7 @@ Nenhuma tabela nova. Uma migration instala a extensão **`unaccent`** (marcada c
 | lista fechada | rótulo de cada valor | ex.: `sales_potential` `high` → "Alto" |
 | referência | nome atual do registro referenciado | declara a tabela e a coluna de nome |
 | jsonb expandido | uma alteração por chave | **ponto de extensão**, ver abaixo |
-| oculto | — | não aparece no histórico (`id`, `tenant_id`, `r2_key`…) |
+| oculto | — | não aparece no histórico (`id`, `tenant_id`, `upload_id`…) |
 
 **Contexto de exibição.** A formatação recebe, desde já, um contexto com a unidade de área e o tipo de alqueire. Nesta spec o contexto é sempre hectare; `fase-1-configuracoes` passa a preenchê-lo a partir de `tenant_settings`, sem mudar assinatura.
 
