@@ -8,6 +8,7 @@ storybook-static/
 .env
 .env.local
 .env.*.local
+.env.r2-homolog
 
 # Playwright
 playwright-report/

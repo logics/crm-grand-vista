@@ -70,7 +70,7 @@ No aaPanel, o **projeto PM2** da API (*Site → Node → Adicionar projeto Node 
 
 - **arquivo de início:** `<DEPLOY_PATH>/current/dist/index.js`; **diretório:** `<DEPLOY_PATH>/current`; **Node:** v24.22.0; **instâncias:** 1; **usuário:** `crmgv`; **porta:** 3010 (3000 e 3001 já são de outros projetos); domínio `api.crmgv.logics.com.br`, com SSL Let's Encrypt;
 - **"Não instalar o node_module" marcado:** o artefato chega com as dependências; sem isso, o painel instalaria no servidor;
-- **variáveis ambientais vazias:** a API carrega o `shared/.env` no boot, pelo link no release (`loadEnvFileIfPresent`, em `apps/api/src/index.ts`). O arquivo tem as de `packages/shared/src/env.ts` — `DATABASE_URL` (papel `crm_app`, `localhost`), `BETTER_AUTH_SECRET`, `API_URL`, `WEB_URL`, `PORT` e as `R2_*` (`R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`; `R2_REGION` e `R2_FORCE_PATH_STYLE` são opcionais). **As quatro `R2_*` obrigatórias precisam estar no `shared/.env` antes do primeiro deploy que as exige**: sem elas a API não sobe e o processo anterior segue no ar. O `/wizard` ainda não as grava (spec `fase-1-homologacao`). Nunca `MIGRATION_DATABASE_URL`: a API não a lê.
+- **variáveis ambientais vazias:** a API carrega o `shared/.env` no boot, pelo link no release (`loadEnvFileIfPresent`, em `apps/api/src/index.ts`). O arquivo tem as de `packages/shared/src/env.ts` — `DATABASE_URL` (papel `crm_app`, `localhost`), `BETTER_AUTH_SECRET`, `API_URL`, `WEB_URL`, `PORT` e as `R2_*` (`R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`; `R2_REGION` e `R2_FORCE_PATH_STYLE` são opcionais). **As quatro `R2_*` obrigatórias precisam estar no `shared/.env` antes do primeiro deploy que as exige**: sem elas a API não sobe e o processo anterior segue no ar. O `tools/deploy/r2-homolog-wizard.sh` guia a criação do bucket e do token da homologação; gravá-las no servidor é passo manual dele (spec `fase-1-homologacao` automatiza o resto). Nunca `MIGRATION_DATABASE_URL`: a API não a lê.
 
 ### Reinício pelo deploy
 
@@ -117,6 +117,40 @@ Agendar uma vez por dia no aaPanel:
    cd <DEPLOY_PATH>/current && sudo -u crmgv node --env-file=.env dist/cli/prune-sessions.js
    ```
 4. Salvar e usar **Execute** uma vez; o log da tarefa deve mostrar as duas contagens.
+
+## R2 (armazenamento de arquivos)
+
+Spec: `docs/specs/fase-1-r2.md`; decisão: ADR 0006. O R2 guarda galerias, vídeos e documentos; o bucket é **privado** e a leitura é só por URL assinada.
+
+### Buckets e tokens
+
+| Ambiente | Bucket | Conta Cloudflare | Token |
+|---|---|---|---|
+| Homologação | `crmgv-homolog` | Logics | Object Read & Write, restrito ao bucket |
+| Produção | — | Grand Vista (entra em `fase-1-homologacao`) | — |
+
+- O CORS do bucket tem como origem a `WEB_URL` da homologação; métodos `PUT`, `GET`, `HEAD`; headers `content-type`, `content-length`, `cache-control`, `if-none-match`; expõe `ETag`. Uma origem por bucket.
+- Sem regra de ciclo de vida: a limpeza é da tarefa da API.
+- A infraestrutura da homologação é criada por `tools/deploy/r2-homolog-wizard.sh` (bucket, CORS, token, `R2_*` no `shared/.env` e smoke).
+
+### Rotação do token
+
+É também o "derrubar já" o acesso por URLs de leitura emitidas (valem até 12 h).
+
+1. No painel Cloudflare, *R2 → Manage API tokens*, crie um token novo (Object Read & Write, só o bucket).
+2. No servidor, troque `R2_ACCESS_KEY_ID` e `R2_SECRET_ACCESS_KEY` em `<DEPLOY_PATH>/shared/.env` e reinicie o projeto PM2 pelo painel.
+3. Confirme `GET /health` com `status: ok` e rode `pnpm test:r2-smoke` com as variáveis novas.
+4. Só então revogue o token antigo. Se ele vazou, revogue primeiro e aceite o envio parado até o passo 2.
+
+### Teste de fumaça
+
+`pnpm test:r2-smoke --origin <WEB_URL> [--slow]` roda os casos 1–7 (e o 8, de 1 GB, com `--slow`) contra o bucket das `R2_*` do ambiente, só sob `smoke/`, e apaga o que criou. Os casos 3, 5 e 7 decidem a spec (caminho A/B da leitura, validade do PUT, `If-None-Match` + `immutable`). Fora do CI.
+
+#### Registro das execuções
+
+| Data | Bucket | SDK (`@aws-sdk/client-s3`) | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | Decisão |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| _pendente: executar `r2-homolog-wizard.sh` na conta da Logics_ | `crmgv-homolog` | 3.1183.0 | | | | | | | | | |
 
 ## Segredos e variáveis
 

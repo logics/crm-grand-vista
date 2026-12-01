@@ -66,3 +66,26 @@ describe('presignPutUrl', () => {
     expect(url.hostname).toBe('crm.conta.r2.cloudflarestorage.com');
   });
 });
+
+describe('presignPutUrl: cabeçalhos opcionais', () => {
+  const signed = async (extra: object) =>
+    (
+      new URL(
+        await presignPutUrl(createS3Client(config), {
+          bucket: 'crm-test',
+          key: 'a/b',
+          contentType: 'image/png',
+          contentLength: 1,
+          expiresInSeconds: 60,
+          ...extra,
+        }),
+      ).searchParams.get('X-Amz-SignedHeaders') ?? ''
+    ).split(';');
+
+  it('assina cache-control e if-none-match só quando pedidos', async () => {
+    expect(await signed({})).not.toContain('cache-control');
+    expect(await signed({ cacheControl: 'private', ifNoneMatch: '*' })).toEqual(
+      expect.arrayContaining(['cache-control', 'if-none-match']),
+    );
+  });
+});
