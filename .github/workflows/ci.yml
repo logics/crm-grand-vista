@@ -80,7 +80,8 @@ jobs:
       # O mesmo docker-compose.yml do desenvolvimento: mesma tag exata do
       # Postgres (major 18, a de produção) e o mesmo init com os papéis
       # crm_owner e crm_app. Uma segunda cópia da tag aqui poderia divergir.
-      - name: Postgres 18
+      # O mesmo comando sobe o Silo (emulador de R2) e cria os buckets e o CORS.
+      - name: Postgres 18 e Silo
         run: pnpm db:up
 
       # No CI o banco de teste é o crm_test; o setup global o reforça, zera e
