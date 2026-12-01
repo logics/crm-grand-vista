@@ -42,7 +42,8 @@ services:
       retries: 30
 
   # Cria os buckets `crm-dev` e `crm-test` e aplica o CORS; sai ao terminar.
-  # `up --wait` espera o término dele, então os buckets existem ao fim do `db:up`.
+  # Serviço de uma execução só: o `--wait` do compose o trata como falha ao
+  # sair, então o `db:up` o roda à parte (`compose run`), depois de `silo` saudável.
   silo-init:
     image: pgsty/silo@sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329
     entrypoint: ["sh", "/init.sh"]
