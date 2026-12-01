@@ -141,8 +141,14 @@ Modela "o Pedro veio pelo João, que pegou com o Sebastião" e "essa fazenda vei
 | `farm_crops` | `farm_id` (CASCADE), `crop_id`. UNIQUE `(farm_id, crop_id)` — mesmas `crops` de `buyer_crops`/`opportunity_crops`, para o matching casar por interseção |
 | `farm_aptitudes` | `farm_id` (CASCADE), `aptitude_id`. UNIQUE `(farm_id, aptitude_id)` — a demanda casa quando a aptidão procurada está entre as da fazenda |
 | `farm_galleries` | `farm_id`, `name`, `display_order`. Sem tipo: a galeria é identificada só pelo nome |
-| `farm_media` | `farm_id`, `gallery_id`, `kind` CHECK `('photo','video')`, `r2_key`, `filename`, `content_type`, `size_bytes`, `width`, `height`, `duration_seconds`, `display_order` |
-| `farm_documents` | `farm_id`, `document_category_id`, `r2_key`, `filename`, `content_type`, `size_bytes`, `notes` |
+| `farm_media` | `farm_id`, `gallery_id`, `kind` CHECK `('photo','video')`, `upload_id` UNIQUE → `storage_uploads` `RESTRICT`, `filename`, `content_type`, `size_bytes`, `width`, `height`, `duration_seconds`, `display_order` |
+| `farm_documents` | `farm_id`, `document_category_id`, `upload_id` UNIQUE → `storage_uploads` `RESTRICT`, `filename`, `content_type`, `size_bytes`, `notes` |
+
+### Armazenamento de arquivos — **Fase 1** (`fase-1-r2`, ADR 0006)
+
+| Tabela | Colunas distintivas |
+|---|---|
+| `storage_uploads` | Um envio ao R2, com suas variantes. `purpose` (finalidade registrada em código, sem `CHECK`), `status` CHECK `('pending','attached','deleting')`, `variants` jsonb (`[{ name, content_type, size_bytes, etag }]`), `expires_at`, `attempts`, `next_attempt_at`, `last_error`. Índice `(tenant_id, status, next_attempt_at)`. **Não auditada**: o histórico mostra a linha consumidora. A chave no bucket é `<tenant_id>/<purpose>/<id>/<variant>` e não é coluna. Toda tabela que referencia `storage_uploads` leva o gatilho `release_storage_upload` (`AFTER DELETE OR UPDATE OF upload_id` → o envio antigo vai a `deleting`), verificado por varredura do schema |
 
 ---
 

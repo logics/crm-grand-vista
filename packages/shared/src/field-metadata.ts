@@ -79,7 +79,7 @@ export interface ExpandedJsonbField extends LabeledField {
   ) => ExpandedChange[];
 }
 
-/** Coluna que não aparece ao usuário (`id`, `tenant_id`, `r2_key`…). */
+/** Coluna que não aparece ao usuário (`id`, `tenant_id`, `upload_id`…). */
 export interface HiddenField {
   type: 'hidden';
 }
