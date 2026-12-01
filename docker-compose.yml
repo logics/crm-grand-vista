@@ -22,5 +22,41 @@ services:
       timeout: 3s
       retries: 30
 
+  # Emulador local do R2 (API S3). Fork comunitário do MinIO: desde outubro de
+  # 2025 a MinIO distribui só código-fonte, sem imagem oficial mantida.
+  # Pinado por digest, nunca por tag móvel. Plano B se o fork parar: SeaweedFS.
+  silo:
+    image: pgsty/silo@sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329
+    command: ["silo", "server", "/data"]
+    environment:
+      MINIO_ROOT_USER: crm_silo
+      MINIO_ROOT_PASSWORD: crm_silo_secret
+    ports:
+      - "${SILO_PORT:-9000}:9000"
+    volumes:
+      - silo-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9000/minio/health/ready"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Cria os buckets `crm-dev` e `crm-test` e aplica o CORS; sai ao terminar.
+  # `up --wait` espera o término dele, então os buckets existem ao fim do `db:up`.
+  silo-init:
+    image: pgsty/silo@sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329
+    entrypoint: ["sh", "/init.sh"]
+    environment:
+      SILO_ENDPOINT: http://silo:9000
+      SILO_ROOT_USER: crm_silo
+      SILO_ROOT_PASSWORD: crm_silo_secret
+    volumes:
+      - ./docker/silo/init.sh:/init.sh:ro
+    depends_on:
+      silo:
+        condition: service_healthy
+    restart: "no"
+
 volumes:
   postgres-data:
+  silo-data:

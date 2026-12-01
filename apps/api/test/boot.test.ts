@@ -8,6 +8,10 @@ const fullEnv = {
   BETTER_AUTH_SECRET: 'x'.repeat(32),
   API_URL: 'http://localhost:3000',
   WEB_URL: 'http://localhost:5173',
+  R2_ENDPOINT: 'http://localhost:9000',
+  R2_ACCESS_KEY_ID: 'chave',
+  R2_SECRET_ACCESS_KEY: 'segredo',
+  R2_BUCKET: 'crm-test',
 };
 
 describe('boot da API', () => {

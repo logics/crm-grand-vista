@@ -5,8 +5,7 @@ import { z } from 'zod';
 
 // `@__PURE__`: o front importa este módulo pelo `webEnvSchema`, e sem a marca
 // o bundler mantém os schemas da API no bundle do navegador, sem ninguém usá-los.
-const postgresUrl = /* @__PURE__ */ z
-  .url({ protocol: /^postgres(ql)?$/, error: 'deve ser uma URL postgres://' });
+const postgresUrl = /* @__PURE__ */ z.url({ protocol: /^postgres(ql)?$/, error: 'deve ser uma URL postgres://' });
 
 const httpUrl = z.url({ protocol: /^https?$/, error: 'deve ser uma URL http(s)://' });
 
@@ -18,6 +17,19 @@ export const apiEnvSchema = /* @__PURE__ */ z.object({
   API_URL: httpUrl,
   WEB_URL: httpUrl,
   PORT: z.coerce.number().int().positive().default(3000),
+  /** `https://<conta>.r2.cloudflarestorage.com`; no emulador, `http://localhost:<porta>`. */
+  R2_ENDPOINT: httpUrl,
+  /** Token restrito ao bucket do ambiente. */
+  R2_ACCESS_KEY_ID: z.string().min(1),
+  R2_SECRET_ACCESS_KEY: z.string().min(1),
+  R2_BUCKET: z.string().min(1),
+  /** O R2 usa `auto`; o emulador, `us-east-1`. */
+  R2_REGION: z.string().min(1).default('auto'),
+  /** Só o emulador exige endereçamento por caminho. */
+  R2_FORCE_PATH_STYLE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
 });
 
 /** Processo de migration. Conecta com o papel `crm_owner`, dono do schema. */
@@ -49,7 +61,10 @@ export type WebEnv = z.infer<typeof webEnvSchema>;
 type EnvSource = Readonly<Record<string, string | undefined>>;
 
 export class InvalidEnvError extends Error {
-  constructor(readonly variables: string[], details: string[]) {
+  constructor(
+    readonly variables: string[],
+    details: string[],
+  ) {
     super(`Variáveis de ambiente inválidas:\n${details.map((line) => `  - ${line}`).join('\n')}`);
     this.name = 'InvalidEnvError';
   }
