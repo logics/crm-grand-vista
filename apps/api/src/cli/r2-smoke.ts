@@ -14,7 +14,7 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { loadR2SmokeEnv } from '@crm/shared/env';
 import { createS3Client, presignPutUrl } from '../storage/s3-client.js';
-import { runCli } from './run.js';
+import { CliError, runCli } from './run.js';
 
 const PREFIX = 'smoke/';
 const CACHE_CONTROL = 'private, max-age=21600, immutable';
@@ -211,6 +211,20 @@ async function case8(ctx: Context): Promise<Outcome> {
   return { ok: response.ok, detail: `PUT de 1 GB em ${((Date.now() - started) / 1000).toFixed(0)} s → ${response.status}` };
 }
 
+/**
+ * Credencial, endpoint ou bucket errados fazem todo PUT ser recusado, e os casos
+ * 1 e 2, que esperam recusa, passariam sem provar nada: aborta antes deles.
+ */
+async function preflight(ctx: Context): Promise<void> {
+  try {
+    await ctx.client.send(new ListObjectsV2Command({ Bucket: ctx.bucket, Prefix: PREFIX, MaxKeys: 1 }));
+  } catch (error) {
+    throw new CliError(
+      `Sem acesso ao bucket ${ctx.bucket}: ${(error as Error).message}. Confira as R2_*; nenhum caso foi executado.`,
+    );
+  }
+}
+
 /** Apaga o que o run criou e confere que o prefixo do run ficou vazio. */
 async function cleanup(ctx: Context): Promise<string> {
   const prefix = `${PREFIX}${ctx.runId}/`;
@@ -245,6 +259,8 @@ await runCli(async () => {
     ['7 segundo PUT com If-None-Match: * → 412', () => case7(ctx)],
   ];
   if (values.slow) cases.push(['8 PUT de 1 GB', () => case8(ctx)]);
+
+  await preflight(ctx);
 
   console.log(`R2 smoke — bucket ${env.R2_BUCKET}, prefixo ${PREFIX}${ctx.runId}/\n`);
   let failed = 0;

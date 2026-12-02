@@ -223,8 +223,13 @@ open_url "https://dash.cloudflare.com/?to=/:account/r2/api-tokens"
 step "Create API token → permissão: Object Read & Write."
 step "Specify bucket(s) → apenas $BUCKET. Sem TTL, sem filtro de IP."
 step "Copie o Access Key ID e o Secret Access Key (o secret só aparece uma vez)."
-ask_secret R2_ACCESS_KEY_ID "Access Key ID:"
-ask_secret R2_SECRET_ACCESS_KEY "Secret Access Key:"
+note "Não é o 'Token value': use os dois campos da seção de credenciais S3."
+until ask_secret R2_ACCESS_KEY_ID "Access Key ID (32 caracteres):"; [[ ${#R2_ACCESS_KEY_ID} -eq 32 ]]; do
+  warn "o Access Key ID tem 32 caracteres; vieram ${#R2_ACCESS_KEY_ID}. Cole de novo."
+done
+until ask_secret R2_SECRET_ACCESS_KEY "Secret Access Key (64 caracteres):"; [[ ${#R2_SECRET_ACCESS_KEY} -eq 64 ]]; do
+  warn "o Secret Access Key tem 64 caracteres; vieram ${#R2_SECRET_ACCESS_KEY}. Cole de novo."
+done
 write_env R2_ACCESS_KEY_ID "$R2_ACCESS_KEY_ID"
 write_env R2_SECRET_ACCESS_KEY "$R2_SECRET_ACCESS_KEY"
 
@@ -244,11 +249,12 @@ if confirm "Rodar agora?"; then
   ( set -a; . "$ENV_FILE"; set +a; pnpm test:r2-smoke --origin "$WEB_URL" $SLOW )
   status=$?
   set -e
-  [[ $status -eq 0 ]] || warn "casos fora do esperado: leia a saída e ajuste a spec antes de registrar"
+  [[ $status -eq 0 ]] || warn "o smoke falhou: leia a saída acima antes de registrar"
 else
   SKIPPED+=("pnpm test:r2-smoke --origin $WEB_URL")
 fi
 say "Registre a saída em docs/deploy.md (seção R2): data, versão do SDK e resultado dos 7 casos."
 note "Apague $ENV_FILE ao terminar: ele guarda o secret do token."
+pause "Copie a saída do smoke; o próximo passo limpa a tela. Enter para encerrar."
 
 finish
