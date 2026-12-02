@@ -144,13 +144,13 @@ Spec: `docs/specs/fase-1-r2.md`; decisão: ADR 0006. O R2 guarda galerias, víde
 
 ### Teste de fumaça
 
-`pnpm test:r2-smoke --origin <WEB_URL> [--slow]` roda os casos 1–7 (e o 8, de 1 GB, com `--slow`) contra o bucket das `R2_*` do ambiente, só sob `smoke/`, e apaga o que criou. Os casos 3, 5 e 7 decidem a spec (caminho A/B da leitura, validade do PUT, `If-None-Match` + `immutable`). Fora do CI.
+`pnpm test:r2-smoke --origin <WEB_URL> [--slow]` roda os casos 1–7 (e o 8, de 1 GB, com `--slow`) contra o bucket das `R2_*` do ambiente, só sob `smoke/`, e apaga o que criou. Os casos 3, 5 e 7 sustentam regras da spec (disposition na URL de leitura, validade do PUT, `If-None-Match` + `immutable`): se um deles mudar, a spec muda. Fora do CI.
 
 #### Registro das execuções
 
 | Data | Bucket | SDK (`@aws-sdk/client-s3`) | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | Decisão |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| _pendente: executar `r2-homolog-wizard.sh` na conta da Logics_ | `crmgv-homolog` | 3.1183.0 | | | | | | | | | |
+| 2026-12-02 | `crmgv-homolog` | 3.1183.0 | OK (403) | OK (403) | OK | OK | OK | OK | OK (412) | não rodado | Leitura pelo caminho A; PUT de 15 min mantido; `If-None-Match: *` + `immutable` |
 
 ## Segredos e variáveis
 

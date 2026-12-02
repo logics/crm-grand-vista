@@ -77,11 +77,11 @@ Os números (tipos e limites) são das specs consumidoras. Esta spec não regist
 1. Finalidade desconhecida → **400** "Finalidade de envio desconhecida." Sem a permissão da finalidade → **403**.
 2. Variante não declarada, repetida, obrigatória ausente, tipo fora da lista ou tamanho acima do máximo (ou ≤ 0) → **400**, com a variante e o motivo.
 3. Grava `storage_uploads` `pending`, `expires_at = now() + 24 h`.
-4. Devolve uma URL PUT por variante, válida por **15 min** (ajustável pelo smoke, caso 5), com estes headers **assinados**, que o cliente envia exatamente:
+4. Devolve uma URL PUT por variante, válida por **15 min** (a validade vale no início do PUT: envio já começado termina depois do vencimento), com estes headers **assinados**, que o cliente envia exatamente:
    - `Content-Type` = o declarado;
    - `Content-Length` = o declarado;
-   - `Cache-Control: private, max-age=21600, immutable` (sem `immutable` se o smoke caso 7 falhar);
-   - `If-None-Match: *` — a URL só **cria**, nunca sobrescreve (sujeito ao smoke caso 7; ver "Riscos aceitos").
+   - `Cache-Control: private, max-age=21600, immutable`;
+   - `If-None-Match: *` — a URL só **cria**, nunca sobrescreve (o segundo PUT recebe 412).
 
 O cliente S3 que assina usa `requestChecksumCalculation: 'WHEN_REQUIRED'` (senão o SDK põe checksum CRC32 na URL e o PUT quebra) e `signableHeaders` com `content-type` (o presigner, por padrão, deixa o tipo **fora** da assinatura). Cada um tem teste que falha se a opção sair.
 
@@ -100,12 +100,10 @@ Idempotência: envio já `attached` passa sem erro — a restrição `UNIQUE (up
 
 - **404, nunca 403**, se o envio não existe, é de outra empresa (o RLS o esconde), está `pending` ou `deleting`, a variante não existe, ou `authorizeRead` devolve `null` — a resposta não confirma que o arquivo existe;
 - `disposition=inline` só para tipo **visualizável no navegador**: imagem raster (`image/jpeg`, `image/png`, `image/webp`, `image/gif`, `image/avif`), vídeo (`video/mp4`, `video/webm`, `video/quicktime`) e `application/pdf`. Outro tipo com `inline` → servido como `attachment`;
-- a URL leva `response-content-disposition` com o nome atual (caminho **A**, sujeito ao smoke caso 3) e `response-content-type` igual ao tipo gravado. O header tem fallback ASCII: `attachment; filename="Matricula 123.pdf"; filename*=UTF-8''Matr%C3%ADcula%20123.pdf` — função pura no `shared`, com teste unitário (acentos, aspas, barra, nome vazio, nome longo);
+- a URL leva `response-content-disposition` com o nome atual (o R2 respeita o parâmetro) e `response-content-type` igual ao tipo gravado. O header tem fallback ASCII: `attachment; filename="Matricula 123.pdf"; filename*=UTF-8''Matr%C3%ADcula%20123.pdf` — função pura no `shared`, com teste unitário (acentos, aspas, barra, nome vazio, nome longo);
 - **assinatura determinística**: data de assinatura arredondada para janelas de **6 h**, validade de **12 h**. Dentro da janela, a mesma variante gera a mesma URL e o navegador reaproveita o cache; toda URL recebida vale ao menos 6 h.
 
 Os módulos consumidores também incluem URLs de leitura (miniaturas, `display`) nas próprias listagens, pela mesma função do serviço, depois da própria checagem de acesso.
-
-**Caminho B** (se o smoke mostrar que o R2 ignora `response-content-disposition`): o objeto é servido com o tipo gravado e sem disposition; "baixar" no front faz `fetch` → blob → `<a download="nome atual">` (o CORS GET do bucket permite). Renomear continua sendo só UPDATE. Limite: memória do navegador — serve a documento e foto; vídeo grande no caminho B é decisão da spec de vídeos.
 
 ### Exclusão e limpeza
 
@@ -162,14 +160,14 @@ O que o Silo **não** reproduz igual ao R2, e por isso fica no smoke:
 
 1. PUT com `Content-Length` divergente do assinado → recusado;
 2. PUT com `Content-Type` divergente do assinado → recusado;
-3. GET com `response-content-disposition` → header respeitado (decide caminho **A** ou **B**);
+3. GET com `response-content-disposition` → header respeitado;
 4. GET com URL vencida → 403, e sem headers CORS;
-5. PUT que começa antes do vencimento e termina depois → aceito (calibra os 15 min);
+5. PUT que começa antes do vencimento e termina depois → aceito;
 6. `Cache-Control` assinado no PUT volta no GET;
-7. segundo PUT na mesma URL com `If-None-Match: *` → 412 (decide `immutable` e o risco de sobrescrita);
+7. segundo PUT na mesma URL com `If-None-Match: *` → 412;
 8. **opcional** (`--slow`): PUT de 1 GB, para calibrar o teto de vídeo.
 
-O resultado de cada execução, com data e versão do SDK, é registrado em `docs/deploy.md` (seção R2). Os casos 3, 5 e 7 ajustam esta spec **antes** da primeira consumidora: o ajuste é parte da entrega.
+O resultado de cada execução, com data e versão do SDK, é registrado em `docs/deploy.md` (seção R2). Na execução de 2026-12-02 os casos 1–7 passaram no R2 (o 8 não foi rodado), e as regras acima já refletem o resultado. Um resultado diferente numa execução futura reabre a regra correspondente.
 
 ### Front
 
@@ -219,13 +217,13 @@ Erros com as mensagens desta spec: 400 de finalidade e variantes, 422 de expirad
 13. **Unitário:** guarda do registro (5 GiB, tipos proibidos, `original` obrigatória); header de `Content-Disposition` com fallback ASCII; `requestChecksumCalculation` e `content-type` assinável no cliente (a URL gerada não tem `x-amz-checksum-*` e tem `content-type` em `X-Amz-SignedHeaders`); env com `R2_REGION`/`R2_FORCE_PATH_STYLE` padrão e as quatro obrigatórias nomeadas no erro.
 14. **Unitário (front, transporte falso):** `uploadFile` agrega progresso por bytes de duas variantes; cancelamento aborta o PUT em curso e não inicia o seguinte; falha num PUT rejeita a promessa.
 15. **E2E (Playwright, contra o Silo):** no navegador, `putToSignedUrl` com URL assinada pelo suporte do teste envia um arquivo de alguns MB com progresso crescente até 100; um segundo envio cancelado no meio rejeita com abort e não deixa objeto completo. Exercita o CORS do bucket.
-16. Smoke executado pelo `/wizard` na homologação, resultado registrado em `docs/deploy.md`, e esta spec ajustada pelos casos 3, 5 e 7.
+16. Smoke executado contra o bucket da homologação, resultado registrado em `docs/deploy.md`, e esta spec ajustada pelos casos 3, 5 e 7.
 17. `tsc --noEmit`, `pnpm lint`, migrations de banco zerado e a suíte inteira verdes; a API sobe em dev com o Silo do compose.
 
 ## Fora de escopo
 
 - Tela: nenhuma. Visualizador em modal, galerias e documentos são das specs consumidoras.
-- Multipart e retomada de envio. **Aviso à spec de vídeos:** um PUT único de 2 GB no 4G cai fácil, e cancelar com retomada só existe com multipart; no caminho B, vídeo grande não baixa com o nome atual.
+- Multipart e retomada de envio. **Aviso à spec de vídeos:** um PUT único de 2 GB no 4G cai fácil, e cancelar com retomada só existe com multipart;
 - Geração de variantes. **Aviso à spec de galerias:** Chrome e Android não decodificam HEIC em canvas, e o `sharp` pré-compilado também não; foto HEIC do iPhone precisa de resposta lá. Sugestão de tamanhos para ela: `thumb` 640 px, `display` 2048 px em WebP, `original` intocado.
 - Image Transformations / geração sob demanda: pedem leitura pública ou um Worker que autentique.
 - Checksum de integridade no PUT: TLS cobre o transporte, HEAD cobre o tamanho.
@@ -236,7 +234,6 @@ Erros com as mensagens desta spec: 400 de finalidade e variantes, 422 de expirad
 ## Riscos aceitos
 
 - **Link de quem perdeu o acesso:** uma URL de leitura já emitida funciona por até 12 h. Arquivo apagado dá 404 assim que a tarefa roda (LGPD coberta); para derrubar tudo na hora, rotação do token.
-- **Sobrescrita depois do attach** (só se o smoke caso 7 mostrar que o R2 ignora `If-None-Match` em URL assinada): quem tem a URL PUT pode, por até 15 min, trocar o arquivo por outro **do mesmo tipo e do mesmo tamanho exato**. O autor é da própria empresa. O `etag` gravado no attach serve à investigação; não há checagem na leitura (um HEAD por miniatura não compensa).
 - **Objeto residual:** nenhum. Toda falha de exclusão é retentada até conseguir.
 
 ## Depende de
