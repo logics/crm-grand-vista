@@ -215,6 +215,7 @@ export async function findStorageReleaseViolations(client: Queryable): Promise<s
         from pg_trigger t
        where t.tgfoid = 'public.release_storage_upload'::regproc
          and not t.tgisinternal
+         and t.tgqual is null
          and t.tgenabled <> 'D'
          and (t.tgtype & 1) <> 0
          and (t.tgtype & 2) = 0

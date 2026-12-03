@@ -264,6 +264,12 @@ describe('gatilho de liberação de envio', () => {
       expected: [MISSING_DELETE, MISSING_UPDATE],
     },
     {
+      scenario: 'gatilho com WHEN',
+      ddl: `create trigger probe_release after delete or update of upload_id on probe
+              for each row when (false) execute function release_storage_upload();`,
+      expected: [MISSING_DELETE, MISSING_UPDATE],
+    },
+    {
       scenario: 'gatilho desabilitado',
       ddl: `${trigger('after', 'delete or update of upload_id')} alter table probe disable trigger probe_release;`,
       expected: [MISSING_DELETE, MISSING_UPDATE],
