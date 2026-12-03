@@ -387,3 +387,5 @@ export type {
 export { formatTaxId, isValidCnpj, isValidCpf, maskTaxId, normalizeTaxId, sanitizeTaxIdInput, taxIdKind } from './tax-id.js';
 export { createUploadSchema } from './upload.js';
 export type { CreateUploadInput } from './upload.js';
+export { contentDisposition, FALLBACK_FILENAME, MAX_FILENAME_LENGTH } from './content-disposition.js';
+export type { DispositionType } from './content-disposition.js';
