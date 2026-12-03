@@ -32,6 +32,16 @@ export const apiEnvSchema = /* @__PURE__ */ z.object({
     .transform((value) => value === 'true'),
 });
 
+/** Teste de fumaça contra o R2: só o que fala com o bucket, sem banco nem segredo de auth. */
+export const r2SmokeEnvSchema = /* @__PURE__ */ apiEnvSchema.pick({
+  R2_ENDPOINT: true,
+  R2_ACCESS_KEY_ID: true,
+  R2_SECRET_ACCESS_KEY: true,
+  R2_BUCKET: true,
+  R2_REGION: true,
+  R2_FORCE_PATH_STYLE: true,
+});
+
 /** Processo de migration. Conecta com o papel `crm_owner`, dono do schema. */
 export const migrationEnvSchema = /* @__PURE__ */ z.object({
   MIGRATION_DATABASE_URL: postgresUrl,
@@ -54,6 +64,7 @@ export const webEnvSchema = z.object({
 });
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>;
+export type R2SmokeEnv = z.infer<typeof r2SmokeEnvSchema>;
 export type CliEnv = z.infer<typeof cliEnvSchema>;
 export type MigrationEnv = z.infer<typeof migrationEnvSchema>;
 export type WebEnv = z.infer<typeof webEnvSchema>;
@@ -110,3 +121,4 @@ export function loadEnvFileIfPresent(path: string): void {
 export const loadApiEnv = (): ApiEnv => parseEnv(apiEnvSchema);
 export const loadMigrationEnv = (): MigrationEnv => parseEnv(migrationEnvSchema);
 export const loadCliEnv = (): CliEnv => parseEnv(cliEnvSchema);
+export const loadR2SmokeEnv = (): R2SmokeEnv => parseEnv(r2SmokeEnvSchema);

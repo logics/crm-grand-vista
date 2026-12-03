@@ -14,6 +14,7 @@
     "lint": "oxlint --deny-warnings",
     "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
+    "test:r2-smoke": "pnpm --filter @crm/api r2-smoke",
     "test:e2e": "playwright test",
     "test:e2e:production": "playwright test --config playwright.production.config.ts",
     "db:up": "docker compose up -d --wait postgres silo && docker compose run --rm silo-init",

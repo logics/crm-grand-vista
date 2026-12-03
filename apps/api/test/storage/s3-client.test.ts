@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createS3Client, presignPutUrl } from '../../src/storage/s3-client.js';
+import { createS3Client, presignPutUrl, type PresignPutOptions } from '../../src/storage/s3-client.js';
 
 const config = {
   R2_ENDPOINT: 'http://localhost:9000',
@@ -10,14 +10,18 @@ const config = {
   R2_FORCE_PATH_STYLE: true,
 };
 
-const presign = () =>
-  presignPutUrl(createS3Client(config), {
+const presign = (extra: Partial<PresignPutOptions> = {}, client = createS3Client(config)) =>
+  presignPutUrl(client, {
     bucket: config.R2_BUCKET,
     key: 'tenant/farm_photo/upload/original',
     contentType: 'image/webp',
     contentLength: 1024,
     expiresInSeconds: 900,
+    ...extra,
   });
+
+const signedHeaders = async (extra: Partial<PresignPutOptions> = {}) =>
+  (new URL(await presign(extra)).searchParams.get('X-Amz-SignedHeaders') ?? '').split(';');
 
 describe('presignPutUrl', () => {
   it('não carrega checksum na URL (o R2 não aceita o CRC32 que o SDK adiciona por padrão)', async () => {
@@ -28,15 +32,19 @@ describe('presignPutUrl', () => {
   });
 
   it('assina o content-type: o PUT com outro tipo é recusado', async () => {
-    const signedHeaders = new URL(await presign()).searchParams.get('X-Amz-SignedHeaders') ?? '';
-
-    expect(signedHeaders.split(';')).toContain('content-type');
+    expect(await signedHeaders()).toContain('content-type');
   });
 
   it('assina o content-length: o PUT com outro tamanho é recusado', async () => {
-    const signedHeaders = new URL(await presign()).searchParams.get('X-Amz-SignedHeaders') ?? '';
+    expect(await signedHeaders()).toContain('content-length');
+  });
 
-    expect(signedHeaders.split(';')).toContain('content-length');
+  it('assina cache-control e if-none-match só quando pedidos', async () => {
+    expect(await signedHeaders()).not.toContain('cache-control');
+    expect(await signedHeaders()).not.toContain('if-none-match');
+    expect(await signedHeaders({ cacheControl: 'private', ifNoneMatch: '*' })).toEqual(
+      expect.arrayContaining(['cache-control', 'if-none-match']),
+    );
   });
 
   it('usa path style no emulador e o bucket no caminho', async () => {
@@ -53,15 +61,7 @@ describe('presignPutUrl', () => {
       R2_REGION: 'auto',
       R2_FORCE_PATH_STYLE: false,
     });
-    const url = new URL(
-      await presignPutUrl(client, {
-        bucket: 'crm',
-        key: 'a/b',
-        contentType: 'image/png',
-        contentLength: 1,
-        expiresInSeconds: 60,
-      }),
-    );
+    const url = new URL(await presign({ bucket: 'crm' }, client));
 
     expect(url.hostname).toBe('crm.conta.r2.cloudflarestorage.com');
   });

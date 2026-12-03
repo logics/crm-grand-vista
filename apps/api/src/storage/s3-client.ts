@@ -27,6 +27,10 @@ export interface PresignPutOptions {
   contentType: string;
   contentLength: number;
   expiresInSeconds: number;
+  /** Assinado: o cliente precisa mandar exatamente este `Cache-Control`. */
+  cacheControl?: string;
+  /** `*` faz a URL só criar: um segundo PUT na mesma chave é recusado com 412. */
+  ifNoneMatch?: string;
 }
 
 /**
@@ -40,9 +44,11 @@ export function presignPutUrl(client: S3Client, options: PresignPutOptions): Pro
     Key: options.key,
     ContentType: options.contentType,
     ContentLength: options.contentLength,
+    CacheControl: options.cacheControl,
+    IfNoneMatch: options.ifNoneMatch,
   });
-  return getSignedUrl(client, command, {
-    expiresIn: options.expiresInSeconds,
-    signableHeaders: new Set(['content-type', 'content-length']),
-  });
+  const signableHeaders = new Set(['content-type', 'content-length']);
+  if (options.cacheControl) signableHeaders.add('cache-control');
+  if (options.ifNoneMatch) signableHeaders.add('if-none-match');
+  return getSignedUrl(client, command, { expiresIn: options.expiresInSeconds, signableHeaders });
 }
