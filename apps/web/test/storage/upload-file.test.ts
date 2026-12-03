@@ -85,10 +85,14 @@ describe('uploadFile', () => {
     const { put, calls } = fakeTransport();
     const onProgress = vi.fn();
 
-    const done = createUploadFile(put)('grand-vista', { ...request, variants: { original: request.variants.original } }, {
-      onProgress,
-      signal: new AbortController().signal,
-    });
+    const done = createUploadFile(put)(
+      'grand-vista',
+      { ...request, variants: { original: request.variants.original } },
+      {
+        onProgress,
+        signal: new AbortController().signal,
+      },
+    );
     await vi.waitFor(() => expect(calls).toHaveLength(1));
     calls[0]!.progress(100);
     expect(onProgress).toHaveBeenLastCalledWith(99);

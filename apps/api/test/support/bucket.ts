@@ -17,7 +17,13 @@ export const e2eKey = (runId: string, name: string) => `e2e/${runId}/${name}`;
 /** URL PUT e headers como a API os entrega: só cria, com o `Cache-Control` da regra. */
 export async function signTestPut(key: string, contentType: string, size: number) {
   const signed = { contentType, cacheControl: UPLOAD_CACHE_CONTROL, ifNoneMatch: '*' };
-  const url = await presignPutUrl(client, { ...signed, bucket: r2.R2_BUCKET, key, contentLength: size, expiresInSeconds: 15 * 60 });
+  const url = await presignPutUrl(client, {
+    ...signed,
+    bucket: r2.R2_BUCKET,
+    key,
+    contentLength: size,
+    expiresInSeconds: 15 * 60,
+  });
   return { url, headers: signedPutHeaders(signed) };
 }
 

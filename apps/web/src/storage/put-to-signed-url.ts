@@ -1,12 +1,7 @@
 import type { UploadOptions } from '@crm/ui';
 
 /** Envia um corpo à URL PUT assinada, direto ao bucket, com progresso de 0 a 100. */
-export type PutToSignedUrl = (
-  url: string,
-  headers: Record<string, string>,
-  body: Blob,
-  options: UploadOptions,
-) => Promise<void>;
+export type PutToSignedUrl = (url: string, headers: Record<string, string>, body: Blob, options: UploadOptions) => Promise<void>;
 
 // `XMLHttpRequest` porque o `fetch` não reporta o progresso do envio. Uma
 // promessa, um pedido, sem nova tentativa: a fila de envio já oferece o "tentar de novo".

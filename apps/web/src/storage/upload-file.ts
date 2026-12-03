@@ -62,7 +62,8 @@ export function createUploadFile(put: PutToSignedUrl) {
       const { url, headers } = signed;
       await put(url, headers, blob, {
         signal,
-        onProgress: (percent) => report(totalBytes > 0 ? Math.floor(((doneBytes + (blob.size * percent) / 100) / totalBytes) * 100) : 0),
+        onProgress: (percent) =>
+          report(totalBytes > 0 ? Math.floor(((doneBytes + (blob.size * percent) / 100) / totalBytes) * 100) : 0),
       });
       doneBytes += blob.size;
       if (doneBytes < totalBytes) report(Math.floor((doneBytes / totalBytes) * 100));
