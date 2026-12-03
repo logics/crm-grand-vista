@@ -119,6 +119,18 @@ describe('wrapper de transação', () => {
       expect(result.profiles).toEqual([]);
     });
 
+    it('no caminho da tarefa periódica, não aplica empresa, lê tabela fora do RLS e nenhuma linha de negócio', async () => {
+      const result = await db.semTenant({ reason: 'task' }, async (tx) => ({
+        tenant: await activeTenant(tx),
+        tenants: await tx.select({ id: tenants.id }).from(tenants),
+        profiles: await tx.select().from(accessProfiles),
+      }));
+
+      expect([null, '']).toContain(result.tenant);
+      expect(result.tenants.map((row) => row.id)).toEqual(expect.arrayContaining([tenantA, tenantB]));
+      expect(result.profiles).toEqual([]);
+    });
+
     it('no caminho do super admin, aplica a empresa inspecionada', async () => {
       const tenant = await db.semTenant({ reason: 'super_admin', tenantId: tenantB }, activeTenant);
 

@@ -1,5 +1,5 @@
 // Único caminho pelo qual a aplicação fala com o banco. O Drizzle não é
-// exportado: toda consulta acontece dentro de `withTenant()` ou, nos três casos
+// exportado: toda consulta acontece dentro de `withTenant()` ou, nos quatro casos
 // nominais, de `semTenant()`.
 import { sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
@@ -13,15 +13,19 @@ type Orm = NodePgDatabase<typeof schema>;
 export type Transaction = Parameters<Parameters<Orm['transaction']>[0]>[0];
 
 /**
- * Os três casos legítimos de falar com o banco fora de `withTenant()`. No
+ * Os quatro casos legítimos de falar com o banco fora de `withTenant()`. No
  * caminho do super admin a empresa inspecionada é obrigatória — nunca um
  * curinga —, para que ele veja uma empresa por vez como qualquer usuário. No do
  * CLI ela é opcional: o provisionamento escreve os dados de uma empresa na mesma
- * transação que a cria, antes de haver vínculo que a valide.
+ * transação que a cria, antes de haver vínculo que a valide. O `task` é a tarefa
+ * periódica do processo (sem usuário): como o `login`, não aplica empresa
+ * nenhuma — a tarefa lê o que está fora do RLS e entra em cada empresa por
+ * `withTenant()`.
  */
 export type SemTenantContext =
   | { reason: 'login' }
   | { reason: 'cli'; tenantId?: string }
+  | { reason: 'task' }
   | { reason: 'super_admin'; tenantId: string };
 
 export interface Database {
@@ -71,7 +75,11 @@ export function createDatabase(pool: pg.Pool): Database {
     },
 
     async semTenant(context, fn) {
-      if (context.reason === 'login' || (context.reason === 'cli' && context.tenantId === undefined)) {
+      if (
+        context.reason === 'login' ||
+        context.reason === 'task' ||
+        (context.reason === 'cli' && context.tenantId === undefined)
+      ) {
         return transaction(null, fn);
       }
 

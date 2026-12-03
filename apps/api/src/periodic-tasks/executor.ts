@@ -31,10 +31,10 @@ export interface TaskLogger {
 /**
  * Todas as empresas, **inclusive bloqueadas**: a exclusão de arquivo é
  * obrigação, e bloqueio não a suspende. `tenants` fica fora do RLS.
- * Motivo `cli` (processo sem usuário e sem empresa): ver DECISOES-PENDENTES #208.
+ * Motivo `task` (tarefa periódica do processo: sem usuário e sem empresa aplicada).
  */
 export const listTenants = (db: Database): Promise<TenantRef[]> =>
-  db.semTenant({ reason: 'cli' }, (tx) => tx.select({ id: tenants.id, slug: tenants.slug }).from(tenants));
+  db.semTenant({ reason: 'task' }, (tx) => tx.select({ id: tenants.id, slug: tenants.slug }).from(tenants));
 
 export interface PeriodicExecutorDeps {
   tasks: readonly PeriodicTask[];
