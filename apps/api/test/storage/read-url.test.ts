@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { createS3Client } from '../../src/storage/s3-client.js';
-import { isViewable, readUrl, READ_URL_VALIDITY_MS, READ_URL_WINDOW_MS } from '../../src/storage/service.js';
+import { isViewable, readUrl, READ_URL_VALIDITY_MS, READ_URL_WINDOW_MS, type ReadUrlOptions } from '../../src/storage/service.js';
 import { FAKE_S3_CONFIG as config } from '../support/s3-config.js';
 
 const storage = { client: createS3Client(config), bucket: config.R2_BUCKET };
 
-const upload = {
+type UploadRow = Parameters<typeof readUrl>[1];
+
+const upload: UploadRow = {
   id: '0190a000-0000-7000-8000-000000000001',
   tenantId: '0190a000-0000-7000-8000-0000000000aa',
   purpose: 'test_photo',
-  status: 'attached' as const,
+  status: 'attached',
   variants: [
     { name: 'original', content_type: 'image/jpeg', size_bytes: 10, etag: '"abc"' },
     { name: 'thumb', content_type: 'image/webp', size_bytes: 5, etag: null },
@@ -17,7 +19,7 @@ const upload = {
 };
 
 const WINDOW_START = Date.UTC(2026, 11, 3, 12, 0, 0);
-const read = (now: number, extra: Partial<Parameters<typeof readUrl>[1]> = {}, row = upload) =>
+const read = (now: number, extra: Partial<ReadUrlOptions> = {}, row: UploadRow = upload) =>
   readUrl(storage, row, { variant: 'original', disposition: 'inline', filename: 'foto.jpg', now: new Date(now), ...extra });
 
 describe('readUrl', () => {
