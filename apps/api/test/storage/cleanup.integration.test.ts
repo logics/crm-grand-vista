@@ -26,12 +26,18 @@ const s3 = createS3Client(env);
 const storage = { client: s3, bucket: env.R2_BUCKET };
 
 /** Dublê do R2 só onde pedido: conta `DeleteObjects` por chamada e, se mandado, responde 200 com `Errors`. */
-const deletes = { calls: 0, failNext: 0 };
+const deletes = { calls: 0, failNext: 0, ignoreNext: 0 };
 s3.middlewareStack.add(
   (next, context) =>
     async (args): Promise<Awaited<ReturnType<typeof next>>> => {
       if (context.commandName !== 'DeleteObjectsCommand') return next(args);
       deletes.calls += 1;
+      if (deletes.ignoreNext > 0) {
+        // 200 sem `Errors` e sem apagar nada: só a nova listagem denuncia.
+        deletes.ignoreNext -= 1;
+        const output: DeleteObjectsCommandOutput = { $metadata: {}, Deleted: [] };
+        return { output, response: undefined };
+      }
       if (deletes.failNext > 0) {
         deletes.failNext -= 1;
         const output: DeleteObjectsCommandOutput = {
@@ -224,6 +230,24 @@ describe('limpeza do storage', () => {
       await run(a);
       expect(deletes.calls).toBe(before + 1);
       expect(await keysOf(row)).toEqual([]);
+      expect(await rowOf(a, row.id)).toBeUndefined();
+    });
+
+    it('DeleteObjects que responde 200 sem apagar não limpa a linha: a nova listagem decide', async () => {
+      const row = await make(a);
+      deletes.ignoreNext = 1;
+      await run(a);
+      const kept = (await rowOf(a, row.id))!;
+      expect(kept.attempts).toBe(1);
+      expect(kept.lastError).toContain('Restaram objetos');
+      expect(await keysOf(row)).toEqual(['original', 'thumb']);
+      await db.withTenant(a.id, (tx) =>
+        tx
+          .update(storageUploads)
+          .set({ nextAttemptAt: sql`now() - interval '1 second'` })
+          .where(eq(storageUploads.id, row.id)),
+      );
+      await run(a);
       expect(await rowOf(a, row.id)).toBeUndefined();
     });
 
