@@ -274,6 +274,18 @@ describe('gatilho de liberação de envio', () => {
       ddl: `${trigger('after', 'delete or update of upload_id')} alter table probe disable trigger probe_release;`,
       expected: [MISSING_DELETE, MISSING_UPDATE],
     },
+    {
+      scenario: 'gatilho só em modo réplica',
+      ddl: `${trigger('after', 'delete or update of upload_id')} alter table probe enable replica trigger probe_release;`,
+      expected: [MISSING_DELETE, MISSING_UPDATE],
+    },
+    {
+      scenario: 'gatilho nos dois eventos com outra função',
+      ddl: `create function probe_noop() returns trigger language plpgsql as $$ begin return null; end $$;
+            create trigger probe_release after delete or update of upload_id on probe
+              for each row execute function probe_noop();`,
+      expected: [MISSING_DELETE, MISSING_UPDATE],
+    },
   ])('acusa $scenario', async ({ ddl, expected }) => {
     expect(await sweepWith(`${probe()} ${ddl}`)).toEqual(expected);
   });

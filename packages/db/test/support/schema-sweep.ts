@@ -188,8 +188,8 @@ export async function findVocabularyFkViolations(
  * só, o envio fica `attached` para sempre e o objeto vaza no bucket. O gatilho lê
  * `upload_id` fixo, então a FK em outra coluna também é violação.
  *
- * Só conta gatilho `AFTER … FOR EACH ROW` habilitado (bits de `tgtype`: ROW=1,
- * BEFORE=2, DELETE=8, UPDATE=16). `UPDATE` sem lista de colunas também vale.
+ * Só conta gatilho `AFTER … FOR EACH ROW` habilitado em modo origin/always
+ * (bits de `tgtype`: ROW=1, BEFORE=2, DELETE=8, UPDATE=16). `UPDATE` sem lista de colunas também vale.
  */
 export async function findStorageReleaseViolations(client: Queryable): Promise<string[]> {
   const { rows } = await client.query<{ table: string; violation: string }>(`
@@ -216,7 +216,7 @@ export async function findStorageReleaseViolations(client: Queryable): Promise<s
        where t.tgfoid = 'public.release_storage_upload'::regproc
          and not t.tgisinternal
          and t.tgqual is null
-         and t.tgenabled <> 'D'
+         and t.tgenabled in ('O', 'A')
          and (t.tgtype & 1) <> 0
          and (t.tgtype & 2) = 0
     )
