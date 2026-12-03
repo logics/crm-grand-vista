@@ -43,9 +43,7 @@ describe('contentDisposition', () => {
 
   it.each(['', '   ', '\r\n', '/'])('nome vazio ou que some (%j) cai no nome padrão', (name) => {
     const expected = name === '/' ? '_' : FALLBACK_FILENAME;
-    expect(contentDisposition('attachment', name)).toBe(
-      `attachment; filename="${expected}"; filename*=UTF-8''${expected}`,
-    );
+    expect(contentDisposition('attachment', name)).toBe(`attachment; filename="${expected}"; filename*=UTF-8''${expected}`);
   });
 
   it('apóstrofo, parênteses e asterisco são codificados no filename*', () => {

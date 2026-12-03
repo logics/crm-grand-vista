@@ -38,7 +38,9 @@ describe('readUrl', () => {
     expect(first!.expiresAt).toBe(new Date(WINDOW_START + READ_URL_VALIDITY_MS).toISOString());
     expect(next!.expiresAt).toBe(new Date(WINDOW_START + READ_URL_WINDOW_MS + READ_URL_VALIDITY_MS).toISOString());
     // Toda URL recebida vale ao menos 6 h, mesmo no último instante da janela.
-    expect(new Date(first!.expiresAt).getTime() - (WINDOW_START + READ_URL_WINDOW_MS - 1)).toBeGreaterThanOrEqual(6 * 60 * 60 * 1000);
+    expect(new Date(first!.expiresAt).getTime() - (WINDOW_START + READ_URL_WINDOW_MS - 1)).toBeGreaterThanOrEqual(
+      6 * 60 * 60 * 1000,
+    );
   });
 
   it('a URL assina a validade de 12 h, o disposition com o nome e o tipo gravado', async () => {
@@ -80,10 +82,18 @@ describe('readUrl', () => {
 });
 
 describe('isViewable', () => {
-  it.each(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif', 'video/mp4', 'video/webm', 'video/quicktime', 'application/pdf', 'Image/JPEG; q=1'])(
-    '%s abre no navegador',
-    (type) => expect(isViewable(type)).toBe(true),
-  );
+  it.each([
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'image/gif',
+    'image/avif',
+    'video/mp4',
+    'video/webm',
+    'video/quicktime',
+    'application/pdf',
+    'Image/JPEG; q=1',
+  ])('%s abre no navegador', (type) => expect(isViewable(type)).toBe(true));
   it.each(['application/zip', 'text/plain', 'image/svg+xml', 'image/tiff', 'application/msword'])('%s baixa', (type) =>
     expect(isViewable(type)).toBe(false),
   );

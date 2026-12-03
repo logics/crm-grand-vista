@@ -4,8 +4,8 @@ import { createUploadSchema, readUploadQuerySchema, UPLOAD_NOT_FOUND_MESSAGE } f
 import { zValidator } from '@hono/zod-validator';
 import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
-import { z } from 'zod';
 import { createMiddleware } from 'hono/factory';
+import { z } from 'zod';
 import { noPermissionRequired, requireResolvedPermission } from '../authorization/route-access.js';
 import type { TenantEnv } from '../tenant-context.js';
 import { findVariantProblem, type PurposeRegistry, type UploadPurpose } from './purposes.js';
@@ -29,54 +29,58 @@ export function createUploadsRoutes({ storage, purposes }: { storage: StorageBuc
     return next();
   });
 
-  return new Hono<UploadsEnv>().post(
-    '/',
-    zValidator('json', createUploadSchema),
-    resolvePurpose,
-    requireResolvedPermission<UploadsEnv>((c) => c.var.purpose.permission),
-    async (c) => {
-      const { tenant, purpose, withTenant } = c.var;
-      const { variants } = c.req.valid('json');
+  return new Hono<UploadsEnv>()
+    .post(
+      '/',
+      zValidator('json', createUploadSchema),
+      resolvePurpose,
+      requireResolvedPermission<UploadsEnv>((c) => c.var.purpose.permission),
+      async (c) => {
+        const { tenant, purpose, withTenant } = c.var;
+        const { variants } = c.req.valid('json');
 
-      const problem = findVariantProblem(purpose, variants);
-      if (problem) {
-        const { variant, reason } = problem;
-        return c.json({ error: { ...validationError(`Variante "${variant}": ${reason}.`), variant } }, 400);
-      }
+        const problem = findVariantProblem(purpose, variants);
+        if (problem) {
+          const { variant, reason } = problem;
+          return c.json({ error: { ...validationError(`Variante "${variant}": ${reason}.`), variant } }, 400);
+        }
 
-      const upload = await withTenant((tx) => createPendingUpload(tx, { tenantId: tenant.id, purpose: purpose.name, variants }));
-      return c.json(
-        {
-          uploadId: upload.id,
-          expiresAt: upload.expiresAt.toISOString(),
-          variants: await signUploadVariants(storage, upload),
-        },
-        201,
-      );
-    },
-  ).get(
-    '/:id/url',
-    // A permissão é a da finalidade, que só se conhece depois de ler o envio: quem
-    // decide é o `authorizeRead` dela (registro consumidor + escopo de dados).
-    noPermissionRequired,
-    zValidator('query', readUploadQuerySchema),
-    async (c) => {
-      const { withTenant, access } = c.var;
-      const { variant, disposition } = c.req.valid('query');
-      const id = c.req.param('id');
-      // Todo "não posso ler" é o mesmo 404, com o mesmo corpo: a resposta não confirma que o arquivo existe.
-      if (!idSchema.safeParse(id).success) return c.json(notFound, 404);
+        const upload = await withTenant((tx) =>
+          createPendingUpload(tx, { tenantId: tenant.id, purpose: purpose.name, variants }),
+        );
+        return c.json(
+          {
+            uploadId: upload.id,
+            expiresAt: upload.expiresAt.toISOString(),
+            variants: await signUploadVariants(storage, upload),
+          },
+          201,
+        );
+      },
+    )
+    .get(
+      '/:id/url',
+      // A permissão é a da finalidade, que só se conhece depois de ler o envio: quem
+      // decide é o `authorizeRead` dela (registro consumidor + escopo de dados).
+      noPermissionRequired,
+      zValidator('query', readUploadQuerySchema),
+      async (c) => {
+        const { withTenant, access } = c.var;
+        const { variant, disposition } = c.req.valid('query');
+        const id = c.req.param('id');
+        // Todo "não posso ler" é o mesmo 404, com o mesmo corpo: a resposta não confirma que o arquivo existe.
+        if (!idSchema.safeParse(id).success) return c.json(notFound, 404);
 
-      const result = await withTenant(async (tx) => {
-        const [upload] = await tx.select().from(storageUploads).where(eq(storageUploads.id, id));
-        const purpose = upload && purposes.find(upload.purpose);
-        if (!upload || !purpose || upload.status !== 'attached') return null;
-        if (!upload.variants.some(({ name, etag }) => name === variant && etag)) return null;
-        const filename = await purpose.authorizeRead(tx, upload.id, access);
-        return filename === null ? null : { upload, filename };
-      });
-      const read = result && (await readUrl(storage, result.upload, { variant, disposition, filename: result.filename }));
-      return read ? c.json(read) : c.json(notFound, 404);
-    },
-  );
+        const result = await withTenant(async (tx) => {
+          const [upload] = await tx.select().from(storageUploads).where(eq(storageUploads.id, id));
+          const purpose = upload && purposes.find(upload.purpose);
+          if (!upload || !purpose || upload.status !== 'attached') return null;
+          if (!upload.variants.some(({ name, etag }) => name === variant && etag)) return null;
+          const filename = await purpose.authorizeRead(tx, upload.id, access);
+          return filename === null ? null : { upload, filename };
+        });
+        const read = result && (await readUrl(storage, result.upload, { variant, disposition, filename: result.filename }));
+        return read ? c.json(read) : c.json(notFound, 404);
+      },
+    );
 }

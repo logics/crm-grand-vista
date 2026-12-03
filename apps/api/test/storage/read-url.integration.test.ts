@@ -87,7 +87,9 @@ describe('GET /e/:tenant/uploads/:id/url', () => {
     );
     await db.withTenant(tenant.id, async (tx) => {
       await attachUpload(tx, verified);
-      const { rows } = await tx.execute<{ id: string }>(sql`insert into test_upload_owners (tenant_id) values (${tenant.id}) returning id`);
+      const { rows } = await tx.execute<{ id: string }>(
+        sql`insert into test_upload_owners (tenant_id) values (${tenant.id}) returning id`,
+      );
       await tx.execute(sql`
         insert into test_upload_consumers (tenant_id, owner_id, upload_id, label)
         values (${tenant.id}, ${rows[0]!.id}, ${row.id}, ${label})`);
@@ -130,7 +132,9 @@ describe('GET /e/:tenant/uploads/:id/url', () => {
 
   it('o nome é o atual: renomear o registro muda o disposition da próxima URL', async () => {
     const id = await attached(a, { label: 'Antes.jpg' });
-    await db.withTenant(a.id, (tx) => tx.execute(sql`update test_upload_consumers set label = 'Depois ção.jpg' where upload_id = ${id}`));
+    await db.withTenant(a.id, (tx) =>
+      tx.execute(sql`update test_upload_consumers set label = 'Depois ção.jpg' where upload_id = ${id}`),
+    );
 
     const { url } = await readOk(a, id);
 
@@ -179,7 +183,11 @@ describe('GET /e/:tenant/uploads/:id/url', () => {
 
     it('envio pending', async () => {
       const row = await db.withTenant(a.id, (tx) =>
-        createPendingUpload(tx, { tenantId: a.id, purpose: TEST_PURPOSE.name, variants: [{ name: 'original', contentType: 'image/jpeg', size: 10 }] }),
+        createPendingUpload(tx, {
+          tenantId: a.id,
+          purpose: TEST_PURPOSE.name,
+          variants: [{ name: 'original', contentType: 'image/jpeg', size: 10 }],
+        }),
       );
       await expectNotFound(await get(a, row.id));
     });
@@ -248,4 +256,3 @@ describe('GET /e/:tenant/uploads/:id/url', () => {
     expect(response.status).toBe(401);
   });
 });
-
