@@ -79,7 +79,7 @@ Os números (tipos e limites) são das specs consumidoras. Esta spec não regist
 3. Grava `storage_uploads` `pending`, `expires_at = now() + 24 h`.
 4. Devolve uma URL PUT por variante, válida por **15 min** (a validade vale no início do PUT: envio já começado termina depois do vencimento), com estes headers **assinados**, que o cliente envia exatamente:
    - `Content-Type` = o declarado;
-   - `Content-Length` = o declarado;
+   - `Content-Length` = o declarado (assinado, mas fora do `headers` da resposta: sai do tamanho do corpo, e o navegador proíbe defini-lo à mão);
    - `Cache-Control: private, max-age=21600, immutable`;
    - `If-None-Match: *` — a URL só **cria**, nunca sobrescreve (o segundo PUT recebe 412).
 

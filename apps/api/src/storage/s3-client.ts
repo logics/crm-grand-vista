@@ -33,6 +33,26 @@ export interface PresignPutOptions {
   ifNoneMatch?: string;
 }
 
+/** `Cache-Control` de todo arquivo: o objeto nunca muda, e o cache é só o do navegador (6 h). */
+export const UPLOAD_CACHE_CONTROL = 'private, max-age=21600, immutable';
+
+/**
+ * Os headers que o cliente manda com a URL de `presignPutUrl`. O
+ * `Content-Length`, também assinado, fica de fora: sai do tamanho do corpo, e o
+ * navegador proíbe defini-lo à mão.
+ */
+export function signedPutHeaders({
+  contentType,
+  cacheControl,
+  ifNoneMatch,
+}: Pick<PresignPutOptions, 'contentType' | 'cacheControl' | 'ifNoneMatch'>): Record<string, string> {
+  return {
+    'Content-Type': contentType,
+    ...(cacheControl ? { 'Cache-Control': cacheControl } : {}),
+    ...(ifNoneMatch ? { 'If-None-Match': ifNoneMatch } : {}),
+  };
+}
+
 /**
  * URL PUT assinada. O presigner deixa `content-type` fora da assinatura por
  * padrão, e sem ele o cliente poderia mandar outro tipo que o do pedido; por
@@ -47,8 +67,7 @@ export function presignPutUrl(client: S3Client, options: PresignPutOptions): Pro
     CacheControl: options.cacheControl,
     IfNoneMatch: options.ifNoneMatch,
   });
-  const signableHeaders = new Set(['content-type', 'content-length']);
-  if (options.cacheControl) signableHeaders.add('cache-control');
-  if (options.ifNoneMatch) signableHeaders.add('if-none-match');
+  const sent = Object.keys(signedPutHeaders(options)).map((name) => name.toLowerCase());
+  const signableHeaders = new Set(['content-length', ...sent]);
   return getSignedUrl(client, command, { expiresIn: options.expiresInSeconds, signableHeaders });
 }

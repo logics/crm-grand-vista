@@ -23,8 +23,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { createAuth } from '../src/modules/auth/auth.js';
 import { seedAccessProfiles } from '../src/provisioning/seeded-access-profiles.js';
+import { createPurposeRegistry } from '../src/storage/purposes.js';
 import { createLinkedAccessProfile, createMembership, createTenant, createUserWithPassword } from './support/fixtures.js';
 import { loginAs } from './support/http.js';
+import { TEST_PURPOSE } from './support/upload-purposes.js';
 
 const env = loadApiEnv();
 
@@ -148,6 +150,14 @@ const SAMPLES: Record<string, (actor: Actor, tenantSlug: string) => Sample> = {
   'GET /e/:tenant/farms/:id/history': (_actor, tenantSlug) => ({
     path: `/e/${tenantSlug}/farms/${sweepFarm.id}/history`,
   }),
+  'POST /e/:tenant/uploads': (_actor, tenantSlug) => ({
+    path: `/e/${tenantSlug}/uploads`,
+    body: {
+      purpose: TEST_PURPOSE.name,
+      variants: [{ name: 'original', contentType: 'image/jpeg', size: 100, ...FLAG_PROBE }],
+      ...FLAG_PROBE,
+    },
+  }),
   'GET /e/:tenant/users': (_actor, tenantSlug) => ({ path: `/e/${tenantSlug}/users` }),
   'PATCH /e/:tenant/users/:id': ({ credentials }, tenantSlug) => ({
     // Cada um altera o próprio usuário; o anônimo aponta para um id qualquer.
@@ -169,7 +179,7 @@ const SWEEP_TIMEOUT_MS = 60_000;
 describe('varredura das respostas da API', () => {
   const pool = createPool(env.DATABASE_URL);
   const db = createDatabase(pool);
-  const app = createApp({ auth: createAuth({ db, env }), db, env });
+  const app = createApp({ auth: createAuth({ db, env }), db, env, uploadPurposes: createPurposeRegistry([TEST_PURPOSE]) });
 
   // `ALL` é middleware (`use`), não rota; validador e handler repetem a mesma chave.
   const routes = [

@@ -12,16 +12,19 @@ import {
   findRouteAccessViolations,
   noPermissionRequired,
   requirePermission,
+  requireResolvedPermission,
   ROUTES_WITHOUT_TENANT,
 } from '../../src/authorization/route-access.js';
 import { createApp } from '../../src/app.js';
 import type { Auth } from '../../src/modules/auth/auth.js';
 import type { TenantEnv } from '../../src/tenant-context.js';
+import { FAKE_S3_CONFIG } from '../support/s3-config.js';
 
 const USER_ID = '0190a5e0-0000-7000-8000-000000000001';
 const OTHER_ID = '0190a5e0-0000-7000-8000-000000000002';
 
-const buildRealApp = () => createApp({ auth: {} as Auth, db: {} as Database, env: { WEB_URL: 'http://localhost:5173' } });
+const env = { WEB_URL: 'http://localhost:5173', ...FAKE_S3_CONFIG };
+const buildRealApp = () => createApp({ auth: {} as Auth, db: {} as Database, env });
 
 /** Um app de empresa com a permissão efetiva dada, como o contexto de empresa a deixaria. */
 function tenantApp(permissions: PermissionCode[], register: (app: Hono<TenantEnv>) => void) {
@@ -60,7 +63,11 @@ describe('varredura de rotas', () => {
   it('acusa a rota que não declara permissão nem noPermissionRequired, também quando há validador', () => {
     const app = tenantApp([], (routes) => {
       routes.get('/farms', handler);
-      routes.post('/farms', createMiddleware(async (_c, next) => next()), handler);
+      routes.post(
+        '/farms',
+        createMiddleware(async (_c, next) => next()),
+        handler,
+      );
     });
 
     expect(findRouteAccessViolations(app.routes)).toEqual([
@@ -80,10 +87,16 @@ describe('varredura de rotas', () => {
   it('acusa rota de negócio fora de /e/:tenant/, com permissão ou sem ela', () => {
     const app = new Hono()
       .get('/farms', requirePermission('fazendas.ver'), handler)
+      .get(
+        '/uploads',
+        requireResolvedPermission(() => 'fazendas.editar'),
+        handler,
+      )
       .get('/reports', noPermissionRequired, handler);
 
     expect(findRouteAccessViolations(app.routes)).toEqual([
       'GET /farms: rota de negócio fora de /e/:tenant/',
+      'GET /uploads: rota de negócio fora de /e/:tenant/',
       'GET /reports: fora de /e/:tenant/ e fora da lista de rotas sem empresa',
     ]);
   });
@@ -138,6 +151,23 @@ describe('middleware de permissão', () => {
       error: { code: 'forbidden', message: 'Você não tem permissão para esta ação.' },
     });
     expect(executed).toBe(false);
+  });
+
+  it('a permissão resolvida na requisição é exigida como a fixa', async () => {
+    const app = tenantApp(['fazendas.editar'], (routes) => {
+      routes.post(
+        '/uploads/:kind',
+        requireResolvedPermission((c) => (c.req.param('kind') === 'farm' ? 'fazendas.editar' : 'contatos.editar')),
+        handler,
+      );
+    });
+
+    expect((await app.request('/e/grand-vista/uploads/farm', { method: 'POST' })).status).toBe(200);
+    const refused = await app.request('/e/grand-vista/uploads/contact', { method: 'POST' });
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({
+      error: { code: 'forbidden', message: 'Você não tem permissão para esta ação.' },
+    });
   });
 
   it('a dispensa declarada na rota vale sem a permissão, e só quando é verdadeira', async () => {

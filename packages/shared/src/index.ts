@@ -385,3 +385,5 @@ export type {
   VocabularyStatus,
 } from './vocabulary.js';
 export { formatTaxId, isValidCnpj, isValidCpf, maskTaxId, normalizeTaxId, sanitizeTaxIdInput, taxIdKind } from './tax-id.js';
+export { createUploadSchema } from './upload.js';
+export type { CreateUploadInput } from './upload.js';

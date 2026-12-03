@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createS3Client, presignPutUrl, type PresignPutOptions } from '../../src/storage/s3-client.js';
-
-const config = {
-  R2_ENDPOINT: 'http://localhost:9000',
-  R2_ACCESS_KEY_ID: 'chave',
-  R2_SECRET_ACCESS_KEY: 'segredo',
-  R2_BUCKET: 'crm-test',
-  R2_REGION: 'us-east-1',
-  R2_FORCE_PATH_STYLE: true,
-};
+import { FAKE_S3_CONFIG as config } from '../support/s3-config.js';
 
 const presign = (extra: Partial<PresignPutOptions> = {}, client = createS3Client(config)) =>
   presignPutUrl(client, {

@@ -66,6 +66,7 @@ describe('varredura de schema', () => {
       'profile_permissions',
       'purchase_profiles',
       'referral_links',
+      'storage_uploads',
       'tenant_settings',
       'trading_post_municipalities',
       'trading_posts',

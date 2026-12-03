@@ -21,6 +21,7 @@ export const TABLES_WITHOUT_FIELD_METADATA: Readonly<Record<string, string>> = {
   user_profiles: 'junção sem `id`, sincronizada como conjunto',
   user_platform_permissions: 'junção sem `id`, vazia até o AdminMaster',
   municipalities: 'dado de referência do IBGE, carregado por migration; ninguém o edita nem o audita',
+  storage_uploads: 'controle interno do storage, não auditada: o histórico mostra a linha do módulo consumidor',
 };
 
 /** O que o teste precisa do registro: as colunas declaradas de cada tabela. */

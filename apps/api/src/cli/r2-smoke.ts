@@ -14,11 +14,10 @@ import {
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { loadR2SmokeEnv } from '@crm/shared/env';
-import { createS3Client, presignPutUrl } from '../storage/s3-client.js';
+import { createS3Client, presignPutUrl, signedPutHeaders, UPLOAD_CACHE_CONTROL } from '../storage/s3-client.js';
 import { CliError, runCli } from './run.js';
 
 const PREFIX = 'smoke/';
-const CACHE_CONTROL = 'private, max-age=21600, immutable';
 const MIB = 1024 * 1024;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -59,10 +58,7 @@ async function signPut(ctx: Context, options: SignedPut) {
     cacheControl,
     ifNoneMatch,
   });
-  const headers: Record<string, string> = { 'Content-Type': contentType };
-  if (cacheControl) headers['Cache-Control'] = cacheControl;
-  if (ifNoneMatch) headers['If-None-Match'] = ifNoneMatch;
-  return { key, url, headers };
+  return { key, url, headers: signedPutHeaders({ contentType, cacheControl, ifNoneMatch }) };
 }
 
 function signGet(ctx: Context, key: string, expiresInSeconds = 60, disposition?: string) {
@@ -183,11 +179,11 @@ async function acceptsPutEndingAfterExpiry(ctx: Context): Promise<Outcome> {
 }
 
 async function returnsSignedCacheControl(ctx: Context): Promise<Outcome> {
-  const { key, url, headers } = await signPut(ctx, { name: 'cache', size: 16, cacheControl: CACHE_CONTROL });
+  const { key, url, headers } = await signPut(ctx, { name: 'cache', size: 16, cacheControl: UPLOAD_CACHE_CONTROL });
   const written = await put(url, headers, bytes(16));
   if (!written.ok) return { ok: false, detail: `PUT recusado → ${written.status}` };
   const received = (await fetch(await signGet(ctx, key))).headers.get('cache-control');
-  return { ok: received === CACHE_CONTROL, detail: `GET devolve cache-control=${received ?? '(ausente)'}` };
+  return { ok: received === UPLOAD_CACHE_CONTROL, detail: `GET devolve cache-control=${received ?? '(ausente)'}` };
 }
 
 async function refusesOverwrite(ctx: Context): Promise<Outcome> {
