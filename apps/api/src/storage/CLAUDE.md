@@ -2,7 +2,7 @@
 
 Arquivos no R2: o cliente S3, o registro de finalidades e o pedido de envio do navegador direto ao bucket. Não é módulo de negócio: galerias e documentos o consomem.
 
-- **Spec:** `docs/specs/fase-1-r2.md`; ADR 0006; issues #202, #204 e #206. Leitura (#207) e limpeza (#208) ainda por fazer.
+- **Spec:** `docs/specs/fase-1-r2.md`; ADR 0006; issues #202, #204, #206 e #208. Leitura (#207) ainda por fazer.
 - **Tabela que possui:** `storage_uploads` (**não auditada**) — colunas em `docs/specs/modelo-de-dados.md`
 - **Depende de:** `@crm/db`, `@crm/shared` (`createUploadSchema`), `src/authorization`
 
@@ -14,3 +14,4 @@ Arquivos no R2: o cliente S3, o registro de finalidades e o pedido de envio do n
 - Os headers do PUT saem de `signedPutHeaders`, de onde `presignPutUrl` tira o que assina (mais o `Content-Length`); header novo entra ali e no comando. Nunca POST assinado (o R2 recusa).
 - **Confirmação** (`attach.ts`): o consumidor chama `verifyUpload(deps, uploadId, purpose)` **fora** da transação (faz `HeadObject`; 422 se não confere ou expirou, 503 se o R2 não respondeu) e `attachUpload(tx, verified)` **dentro** da transação do save (trava a linha, decide prazo e estado, grava `attached` e os `etag`). A rota traduz `UploadRejectedError` com `uploadErrorResponse`.
 - **Liberação é só gatilho.** A tabela consumidora tem a coluna `upload_id` (FK para `storage_uploads`, `UNIQUE`, `ON DELETE RESTRICT`) e o gatilho `release_storage_upload` **nos dois eventos**: `AFTER DELETE OR UPDATE OF upload_id … FOR EACH ROW`. Nenhum código de aplicação libera envio; a varredura de `packages/db` (`findStorageReleaseViolations`) falha o CI se faltar um evento ou a FK estiver em outra coluna.
+- **Limpeza** (`cleanup.ts`): tarefa `storage-cleanup` do executor genérico (`src/periodic-tasks/executor.ts`). O executor inicia **só** em `src/index.ts` (nunca no `createApp`; guard em `test/periodic-tasks/no-executor-in-app.test.ts`) e os testes chamam `runForTenant`/`runOnce`, sem timers. A tarefa reivindica com `FOR UPDATE SKIP LOCKED` e aluguel de 5 min, apaga o prefixo conferindo `Errors` do `DeleteObjects` e só apaga a linha quando uma nova listagem volta vazia. Backoff `2^attempts` min (expoente limitado a 9), teto de 6 h, sem desistir.

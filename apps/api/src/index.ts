@@ -4,6 +4,9 @@ import { fileURLToPath } from 'node:url';
 import { InvalidEnvError, loadApiEnv, loadEnvFileIfPresent, type ApiEnv } from '@crm/shared/env';
 import { createApp } from './app.js';
 import { createAuth } from './modules/auth/auth.js';
+import { createPeriodicExecutor, listTenants } from './periodic-tasks/executor.js';
+import { createStorageCleanupTask } from './storage/cleanup.js';
+import { createS3Client } from './storage/s3-client.js';
 
 // Boot que falha é o comportamento desejado: o painel mantém o processo
 // anterior, e o erro aparece no log em vez de em produção.
@@ -43,6 +46,33 @@ try {
 const db = createDatabase(pool);
 const app = createApp({ auth: createAuth({ db, env }), db, env });
 
-serve({ fetch: app.fetch, port: env.PORT }, ({ port }) => {
+// O executor de tarefas periódicas inicia aqui, no ponto de entrada do processo,
+// e nunca no `createApp`: os testes de integração montam a aplicação sem timers.
+const s3 = createS3Client(env);
+const executor = createPeriodicExecutor({
+  tasks: [createStorageCleanupTask({ storage: { client: s3, bucket: env.R2_BUCKET } })],
+  listTenants: () => listTenants(db),
+  withTenant: (tenantId, fn) => db.withTenant(tenantId, fn),
+});
+
+const server = serve({ fetch: app.fetch, port: env.PORT }, ({ port }) => {
   console.log(`API ouvindo na porta ${port} (${env.API_URL})`);
 });
+executor.start();
+
+// Desligamento: para de aceitar conexões, espera a rodada em curso do executor
+// e só então fecha o banco (a rodada ainda o usa).
+let shuttingDown = false;
+async function shutdown(signal: string): Promise<void> {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`${signal} recebido: encerrando a API.`);
+  server.close();
+  await executor.stop();
+  s3.destroy();
+  await pool.end();
+  process.exit(0);
+}
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.once(signal, () => void shutdown(signal));
+}
