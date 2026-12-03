@@ -24,6 +24,7 @@ export interface PeriodicTask {
 
 export interface TaskLogger {
   info(message: string, extra?: object): void;
+  warn(message: string, extra?: object): void;
   error(message: string, extra?: object): void;
 }
 

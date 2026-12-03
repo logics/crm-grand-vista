@@ -128,14 +128,13 @@ export function createStorageCleanupTask({
           })
           .where(eq(storageUploads.id, row.id)),
       );
-      if (attempts >= ERROR_LOG_ATTEMPTS) {
-        logger.error(`storage-cleanup: envio ${row.id} da empresa ${tenant.slug} falhou na tentativa ${attempts}.`, {
-          uploadId: row.id,
-          tenantId: tenant.id,
-          attempts,
-          error,
-        });
-      }
+      const log = attempts >= ERROR_LOG_ATTEMPTS ? logger.error : logger.warn;
+      log.call(logger, `storage-cleanup: envio ${row.id} da empresa ${tenant.slug} falhou na tentativa ${attempts}.`, {
+        uploadId: row.id,
+        tenantId: tenant.id,
+        attempts,
+        error,
+      });
     }
   }
 

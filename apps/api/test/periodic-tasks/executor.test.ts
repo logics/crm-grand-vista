@@ -12,7 +12,7 @@ const deps = (tenants = TENANTS) => ({
   withTenant: () => Promise.reject(new Error('sem banco neste teste')),
 });
 
-const logger = () => ({ info: vi.fn(), error: vi.fn() });
+const logger = () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() });
 
 const task = (overrides: Partial<PeriodicTask> = {}): PeriodicTask => ({
   name: 't',

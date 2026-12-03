@@ -1,10 +1,13 @@
 // Executor contra o Postgres real: lista as empresas (inclusive bloqueadas) e
 // dá a cada uma o contexto de tenant, como `crm_app`. Sem timers: `runOnce`.
-import { createDatabase, createPool } from '@crm/db';
+import { createDatabase, createPool, storageUploads } from '@crm/db';
 import { loadApiEnv } from '@crm/shared/env';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createPeriodicExecutor, listTenants, type PeriodicTask } from '../../src/periodic-tasks/executor.js';
+import { createStorageCleanupTask } from '../../src/storage/cleanup.js';
+import { createS3Client } from '../../src/storage/s3-client.js';
+import { createPendingUpload } from '../../src/storage/service.js';
 import { createTenant } from '../support/fixtures.js';
 
 const pool = createPool(loadApiEnv().DATABASE_URL);
@@ -40,7 +43,7 @@ describe('executor de tarefas periódicas (banco real)', () => {
     },
   });
 
-  const executorFor = (task: PeriodicTask, logger = { info: vi.fn(), error: vi.fn() }) => ({
+  const executorFor = (task: PeriodicTask, logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() }) => ({
     logger,
     executor: createPeriodicExecutor({
       tasks: [task],
@@ -65,5 +68,41 @@ describe('executor de tarefas periódicas (banco real)', () => {
     expect(Object.keys(seen).sort()).toEqual([a.id, b.id, blocked.id].sort());
     expect(logger.error).toHaveBeenCalledTimes(1);
     expect(logger.error.mock.calls[0]![0]).toContain(a.slug);
+  });
+
+  it('runOnce com a tarefa storage-cleanup real limpa as empresas, inclusive a bloqueada', async () => {
+    const storage = { client: createS3Client(loadApiEnv()), bucket: loadApiEnv().R2_BUCKET };
+    const task = createStorageCleanupTask({ storage, logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } });
+    const expired = async (tenant: { id: string }) =>
+      db.withTenant(tenant.id, async (tx) => {
+        const row = await createPendingUpload(tx, {
+          tenantId: tenant.id,
+          purpose: 'test_photo',
+          variants: [{ name: 'original', contentType: 'image/jpeg', size: 10 }],
+        });
+        await tx
+          .update(storageUploads)
+          .set({ expiresAt: sql`now() - interval '1 minute'` })
+          .where(eq(storageUploads.id, row.id));
+        return row.id;
+      });
+    const ids = [await expired(a), await expired(blocked)];
+
+    const executor = createPeriodicExecutor({
+      tasks: [task],
+      listTenants: () => listTenants(db),
+      withTenant: (tenantId, fn) => db.withTenant(tenantId, fn),
+      logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+    });
+    await executor.runOnce('storage-cleanup');
+    storage.client.destroy();
+
+    for (const [tenant, id] of [
+      [a, ids[0]!],
+      [blocked, ids[1]!],
+    ] as const) {
+      const rows = await db.withTenant(tenant.id, (tx) => tx.select().from(storageUploads).where(eq(storageUploads.id, id)));
+      expect(rows).toEqual([]);
+    }
   });
 });

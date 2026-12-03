@@ -54,7 +54,7 @@ s3.middlewareStack.add(
 
 type Tenant = { id: string; slug: string };
 
-const logger = { info: vi.fn(), error: vi.fn() };
+const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 const task = createStorageCleanupTask({ storage, logger });
 const ctxOf = (tenant: Tenant): TenantTaskContext => ({
   tenant,
@@ -268,12 +268,14 @@ describe('limpeza do storage', () => {
       await db.withTenant(a.id, (tx) => tx.delete(storageUploads).where(eq(storageUploads.id, row.id)));
     });
 
-    it('falha com attempts ≥ 10 loga em nível de erro; abaixo disso, não', async () => {
+    it('falha com attempts ≥ 10 loga em nível de erro; abaixo disso, só aviso', async () => {
       const low = await make(a, { attempts: 2 });
       deletes.failNext = 1;
       logger.error.mockClear();
+      logger.warn.mockClear();
       await run(a);
       expect(logger.error).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledTimes(1);
 
       const high = await make(a, { attempts: 9 });
       deletes.failNext = 1;
@@ -352,26 +354,74 @@ describe('limpeza do storage', () => {
       expect(await keysOf(row)).toEqual(['original']);
     });
 
-    it('limpeza que reivindicou primeiro faz o attach responder upload_expired, sem quebrar', async () => {
+    it('limpeza que reivindicou primeiro (ainda sem commit) faz o attach esperar e responder upload_expired', async () => {
       const row = await make(a, { status: 'pending', declared: ['original'] });
-      const verified = await verifyUpload({ withTenant: (fn) => db.withTenant(a.id, fn), storage }, row.id, {
-        ...TEST_PURPOSE,
+      const verified = await verifyUpload({ withTenant: (fn) => db.withTenant(a.id, fn), storage }, row.id, TEST_PURPOSE);
+
+      // A transação 1 da limpeza só devolve depois do portão: a reivindicação fica travada, sem commit.
+      let claimed!: () => void;
+      const claimedSignal = new Promise<void>((resolve) => (claimed = resolve));
+      let open!: () => void;
+      const gate = new Promise<void>((resolve) => (open = resolve));
+      let first = true;
+      const gated: TenantTaskContext = {
+        tenant: a,
+        withTenant: <T>(fn: (tx: Transaction) => Promise<T>) => {
+          if (!first) return db.withTenant(a.id, fn);
+          first = false;
+          return db.withTenant(a.id, async (tx) => {
+            const result = await fn(tx);
+            claimed();
+            await gate;
+            return result;
+          });
+        },
+      };
+      const blockedLocks = () =>
+        db.withTenant(a.id, async (tx) => {
+          const { rows } = await tx.execute<{ n: number }>(sql`select count(*)::int as n from pg_locks where not granted`);
+          return rows[0]!.n;
+        });
+
+      deletes.failNext = 1; // a linha termina `deleting`, para provar o estado
+      let running!: Promise<void>;
+      const error = await db.withTenant(a.id, async (tx) => {
+        // O `now()` desta transação já está fixado: o prazo vence logo depois, por outra conexão.
+        await db.withTenant(a.id, (other) =>
+          other
+            .update(storageUploads)
+            .set({ expiresAt: sql`clock_timestamp()` })
+            .where(eq(storageUploads.id, row.id)),
+        );
+        running = task.runForTenant(gated);
+        await claimedSignal;
+        const attaching = attachUpload(tx, verified).then(
+          () => undefined,
+          (reason: unknown) => reason,
+        );
+        // Sem o attach de fato esperando o lock, o teste seria sequencial sem aviso.
+        for (let tries = 0; (await blockedLocks()) === 0; tries += 1) {
+          if (tries > 250) throw new Error('O attach não ficou esperando o lock da reivindicação.');
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        open();
+        // O attach segura o lock da linha até o fim desta transação: a limpeza só termina depois.
+        return attaching;
       });
+
+      await running;
+      expect(error).toBeInstanceOf(UploadRejectedError);
+      expect(error).toMatchObject({ status: 422, code: 'upload_expired' });
+      expect((await rowOf(a, row.id))?.status).toBe('deleting');
       await db.withTenant(a.id, (tx) =>
         tx
           .update(storageUploads)
-          .set({ expiresAt: sql`now() - interval '1 minute'` })
+          .set({ nextAttemptAt: sql`now() - interval '1 second'` })
           .where(eq(storageUploads.id, row.id)),
       );
-      deletes.failNext = 1; // a linha fica `deleting`, para provar também esse estado
       await run(a);
-      expect((await rowOf(a, row.id))?.status).toBe('deleting');
-
-      const attach = db.withTenant(a.id, (tx) => attachUpload(tx, verified));
-      await expect(attach).rejects.toBeInstanceOf(UploadRejectedError);
-      await expect(attach).rejects.toMatchObject({ status: 422, code: 'upload_expired' });
-      expect((await rowOf(a, row.id))?.status).toBe('deleting');
-      await run(a).catch(() => undefined);
+      expect(await rowOf(a, row.id)).toBeUndefined();
+      expect(await keysOf(row)).toEqual([]);
     });
   });
 
