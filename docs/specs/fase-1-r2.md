@@ -217,13 +217,13 @@ Erros com as mensagens desta spec: 400 de finalidade e variantes, 422 de expirad
 13. **Unitário:** guarda do registro (5 GiB, tipos proibidos, `original` obrigatória); header de `Content-Disposition` com fallback ASCII; `requestChecksumCalculation` e `content-type` assinável no cliente (a URL gerada não tem `x-amz-checksum-*` e tem `content-type` em `X-Amz-SignedHeaders`); env com `R2_REGION`/`R2_FORCE_PATH_STYLE` padrão e as quatro obrigatórias nomeadas no erro.
 14. **Unitário (front, transporte falso):** `uploadFile` agrega progresso por bytes de duas variantes; cancelamento aborta o PUT em curso e não inicia o seguinte; falha num PUT rejeita a promessa.
 15. **E2E (Playwright, contra o Silo):** no navegador, `putToSignedUrl` com URL assinada pelo suporte do teste envia um arquivo de alguns MB com progresso crescente até 100; um segundo envio cancelado no meio rejeita com abort e não deixa objeto completo. Exercita o CORS do bucket.
-16. Smoke executado contra o bucket da homologação, resultado registrado em `docs/deploy.md`, e esta spec ajustada pelos casos 3, 5 e 7.
+16. Smoke executado pelo `/wizard` na homologação, resultado registrado em `docs/deploy.md`, e esta spec ajustada pelos casos 3, 5 e 7.
 17. `tsc --noEmit`, `pnpm lint`, migrations de banco zerado e a suíte inteira verdes; a API sobe em dev com o Silo do compose.
 
 ## Fora de escopo
 
 - Tela: nenhuma. Visualizador em modal, galerias e documentos são das specs consumidoras.
-- Multipart e retomada de envio. **Aviso à spec de vídeos:** um PUT único de 2 GB no 4G cai fácil, e cancelar com retomada só existe com multipart;
+- Multipart e retomada de envio. **Aviso à spec de vídeos:** um PUT único de 2 GB no 4G cai fácil, e cancelar com retomada só existe com multipart.
 - Geração de variantes. **Aviso à spec de galerias:** Chrome e Android não decodificam HEIC em canvas, e o `sharp` pré-compilado também não; foto HEIC do iPhone precisa de resposta lá. Sugestão de tamanhos para ela: `thumb` 640 px, `display` 2048 px em WebP, `original` intocado.
 - Image Transformations / geração sob demanda: pedem leitura pública ou um Worker que autentique.
 - Checksum de integridade no PUT: TLS cobre o transporte, HEAD cobre o tamanho.

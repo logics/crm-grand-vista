@@ -23,7 +23,7 @@ fi
 TOTAL_STAGES=0
 
 _STAGE_INDEX=0
-ENV_FILE="${ENV_FILE:-.env.r2-homolog}"
+ENV_FILE="${ENV_FILE:-.env.r2-staging}"
 WRITTEN_ENV=()    # KEYs written to ENV_FILE this run
 WRITTEN_SECRET=() # secret NAMEs set this run
 SKIPPED=()        # things we couldn't do (e.g. gh missing)
@@ -180,7 +180,7 @@ finish() {
 }
 # ──────────────────────────────────────────────────────────────────────────
 # STAGES: R2 da homologação (conta Cloudflare da Logics). Spec: docs/specs/fase-1-r2.md
-# O ENV_FILE padrão (.env.r2-homolog) é local, só para o smoke; não vai ao git.
+# O ENV_FILE padrão (.env.r2-staging) é local, só para o smoke; não vai ao git.
 # ──────────────────────────────────────────────────────────────────────────
 
 TOTAL_STAGES=5
@@ -194,10 +194,14 @@ open_url "https://dash.cloudflare.com/?to=/:account/r2/new"
 step "Nome: $BUCKET. Localização: automática. Classe: Standard."
 step "NÃO ative acesso público (r2.dev nem domínio customizado)."
 step "Não crie regra de ciclo de vida: a limpeza é da tarefa da API."
-ask R2_ACCOUNT_ID "ID da conta (R2 → Overview, lado direito):"
+until ask R2_ACCOUNT_ID "ID da conta (R2 → Overview, lado direito):"; [[ -n "$R2_ACCOUNT_ID" ]]; do
+  warn "o ID da conta é obrigatório."
+done
+write_env R2_ACCOUNT_ID "$R2_ACCOUNT_ID"
 write_env R2_BUCKET "$BUCKET"
 write_env R2_ENDPOINT "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
 write_env R2_REGION "auto"
+write_env R2_FORCE_PATH_STYLE "false"
 
 stage "CORS do bucket"
 ask WEB_URL "WEB_URL da homologação (origem exata, sem barra final):"
@@ -253,8 +257,13 @@ if confirm "Rodar agora?"; then
 else
   SKIPPED+=("pnpm test:r2-smoke --origin $WEB_URL")
 fi
-say "Registre a saída em docs/deploy.md (seção R2): data, versão do SDK e resultado dos 7 casos."
-note "Apague $ENV_FILE ao terminar: ele guarda o secret do token."
-pause "Copie a saída do smoke; o próximo passo limpa a tela. Enter para encerrar."
+say "Registre a saída em docs/deploy.md (seção R2): data, versão do SDK e resultado de cada caso."
+pause "Copie a saída do smoke antes de seguir."
+if confirm "Apagar $ENV_FILE agora? Ele guarda o secret do token."; then
+  rm -f "$ENV_FILE"
+  note "$ENV_FILE apagado."
+else
+  SKIPPED+=("apagar $ENV_FILE (guarda o secret do token)")
+fi
 
 finish

@@ -1,8 +1,9 @@
 // Teste de fumaça contra o R2 real. Uso:
-//   pnpm test:r2-smoke [--slow] [--origin <WEB_URL da homologação>]
-// Fora do CI (ele não guarda credencial de R2). Lê as `R2_*` do ambiente e só
-// escreve e apaga sob `smoke/`. Os casos 3, 5 e 7 não são só pass/fail: o
-// resultado decide o caminho A/B da leitura, a validade do PUT e o `immutable`.
+//   pnpm test:r2-smoke --origin <WEB_URL da homologação> [--slow]
+// Fora do CI (ele não guarda credencial de R2). Lê as `R2_*` só do ambiente,
+// sem o `.env` da raiz (que aponta para o emulador), e só escreve e apaga sob
+// `smoke/`. Os casos 3, 5 e 7 sustentam regras da spec (disposition na URL de
+// leitura, validade do PUT, `If-None-Match` + `immutable`).
 import { parseArgs } from 'node:util';
 import {
   DeleteObjectsCommand,
@@ -18,6 +19,7 @@ import { CliError, runCli } from './run.js';
 
 const PREFIX = 'smoke/';
 const CACHE_CONTROL = 'private, max-age=21600, immutable';
+const MIB = 1024 * 1024;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 interface Outcome {
@@ -29,191 +31,187 @@ interface Context {
   client: S3Client;
   bucket: string;
   origin: string;
-  runId: string;
-  keys: string[];
+  /** Prefixo desta execução, sob `smoke/`. */
+  prefix: string;
 }
 
-const newKey = (ctx: Context, name: string): string => {
-  const key = `${PREFIX}${ctx.runId}/${name}`;
-  ctx.keys.push(key);
-  return key;
-};
+interface SignedPut {
+  name: string;
+  size: number;
+  contentType?: string;
+  expiresInSeconds?: number;
+  cacheControl?: string;
+  ifNoneMatch?: string;
+}
 
 const bytes = (size: number): Buffer => Buffer.alloc(size, 'a');
 
-/** PUT com os headers assinados, como o navegador faria. */
-function put(url: string, headers: Record<string, string>, body: Buffer | ReadableStream<Uint8Array>) {
-  return fetch(url, {
-    method: 'PUT',
-    headers,
-    body,
-    duplex: 'half',
-  });
-}
-
-async function seed(ctx: Context, key: string, contentType: string, extra: { cacheControl?: string } = {}) {
-  await ctx.client.send(
-    new PutObjectCommand({
-      Bucket: ctx.bucket,
-      Key: key,
-      Body: bytes(16),
-      ContentType: contentType,
-      CacheControl: extra.cacheControl,
-    }),
-  );
-}
-
-async function case1(ctx: Context): Promise<Outcome> {
-  const url = await presignPutUrl(ctx.client, {
-    bucket: ctx.bucket,
-    key: newKey(ctx, 'c1'),
-    contentType: 'text/plain',
-    contentLength: 100,
-    expiresInSeconds: 60,
-  });
-  const response = await put(url, { 'Content-Type': 'text/plain' }, bytes(110));
-  return { ok: !response.ok, detail: `PUT com 110 bytes (assinado 100) → ${response.status}` };
-}
-
-async function case2(ctx: Context): Promise<Outcome> {
-  const url = await presignPutUrl(ctx.client, {
-    bucket: ctx.bucket,
-    key: newKey(ctx, 'c2'),
-    contentType: 'image/png',
-    contentLength: 100,
-    expiresInSeconds: 60,
-  });
-  const response = await put(url, { 'Content-Type': 'text/plain' }, bytes(100));
-  return { ok: !response.ok, detail: `PUT com text/plain (assinado image/png) → ${response.status}` };
-}
-
-async function case3(ctx: Context): Promise<Outcome> {
-  const key = newKey(ctx, 'c3');
-  await seed(ctx, key, 'application/pdf');
-  const disposition = `attachment; filename="Matricula 123.pdf"; filename*=UTF-8''Matr%C3%ADcula%20123.pdf`;
-  const url = await getSignedUrl(
-    ctx.client,
-    new GetObjectCommand({ Bucket: ctx.bucket, Key: key, ResponseContentDisposition: disposition }),
-    { expiresIn: 60 },
-  );
-  const response = await fetch(url);
-  const received = response.headers.get('content-disposition');
-  return {
-    ok: received === disposition,
-    detail: `${response.status}, content-disposition=${received ?? '(ausente)'} → caminho ${received === disposition ? 'A' : 'B'} da leitura`,
-  };
-}
-
-async function case4(ctx: Context): Promise<Outcome> {
-  const key = newKey(ctx, 'c4');
-  await seed(ctx, key, 'text/plain');
-  const url = await getSignedUrl(ctx.client, new GetObjectCommand({ Bucket: ctx.bucket, Key: key }), {
-    expiresIn: 1,
-  });
-  await sleep(2500);
-  const response = await fetch(url, { headers: { Origin: ctx.origin } });
-  const cors = response.headers.get('access-control-allow-origin');
-  return {
-    ok: response.status === 403 && cors === null,
-    detail: `${response.status}, access-control-allow-origin=${cors ?? '(ausente)'}`,
-  };
-}
-
-/** Corpo que entrega o envio em pedaços ao longo de `durationMs`. */
-function slowBody(totalBytes: number, durationMs: number, chunks: number): ReadableStream<Uint8Array> {
-  const chunkSize = totalBytes / chunks;
-  let sent = 0;
-  return new ReadableStream({
-    async pull(controller) {
-      if (sent > 0) await sleep(durationMs / chunks);
-      controller.enqueue(new Uint8Array(chunkSize).fill(97));
-      sent += 1;
-      if (sent === chunks) controller.close();
-    },
-  });
-}
-
-async function case5(ctx: Context): Promise<Outcome> {
-  const size = 4096;
-  const url = await presignPutUrl(ctx.client, {
-    bucket: ctx.bucket,
-    key: newKey(ctx, 'c5'),
-    contentType: 'text/plain',
-    contentLength: size,
-    expiresInSeconds: 5,
-  });
-  const started = Date.now();
-  const response = await put(url, { 'Content-Type': 'text/plain', 'Content-Length': String(size) }, slowBody(size, 9000, 4));
-  const elapsed = ((Date.now() - started) / 1000).toFixed(1);
-  return {
-    ok: response.ok,
-    detail: `URL de 5 s, envio de ${elapsed} s → ${response.status}${response.ok ? ' (a validade vale no início do PUT)' : ''}`,
-  };
-}
-
-async function case6(ctx: Context): Promise<Outcome> {
-  const key = newKey(ctx, 'c6');
+/** URL PUT assinada e os headers que o navegador mandaria com ela. */
+async function signPut(ctx: Context, options: SignedPut) {
+  const { name, size, contentType = 'text/plain', expiresInSeconds = 60, cacheControl, ifNoneMatch } = options;
+  const key = `${ctx.prefix}${name}`;
   const url = await presignPutUrl(ctx.client, {
     bucket: ctx.bucket,
     key,
-    contentType: 'text/plain',
-    contentLength: 16,
-    expiresInSeconds: 60,
-    cacheControl: CACHE_CONTROL,
-  });
-  const put1 = await put(url, { 'Content-Type': 'text/plain', 'Cache-Control': CACHE_CONTROL }, bytes(16));
-  if (!put1.ok) return { ok: false, detail: `PUT recusado → ${put1.status}` };
-  const read = await fetch(
-    await getSignedUrl(ctx.client, new GetObjectCommand({ Bucket: ctx.bucket, Key: key }), { expiresIn: 60 }),
-  );
-  const received = read.headers.get('cache-control');
-  return { ok: received === CACHE_CONTROL, detail: `GET devolve cache-control=${received ?? '(ausente)'}` };
-}
-
-async function case7(ctx: Context): Promise<Outcome> {
-  const url = await presignPutUrl(ctx.client, {
-    bucket: ctx.bucket,
-    key: newKey(ctx, 'c7'),
-    contentType: 'text/plain',
-    contentLength: 16,
-    expiresInSeconds: 60,
-    ifNoneMatch: '*',
-  });
-  const headers = { 'Content-Type': 'text/plain', 'If-None-Match': '*' };
-  const first = await put(url, headers, bytes(16));
-  const second = await put(url, headers, bytes(16));
-  return {
-    ok: first.ok && second.status === 412,
-    detail: `1º PUT → ${first.status}, 2º PUT → ${second.status}${second.status === 412 ? ' (If-None-Match vale: manter immutable)' : ' (risco aceito de sobrescrita; tirar immutable)'}`,
-  };
-}
-
-async function case8(ctx: Context): Promise<Outcome> {
-  const size = 1024 ** 3;
-  const url = await presignPutUrl(ctx.client, {
-    bucket: ctx.bucket,
-    key: newKey(ctx, 'c8'),
-    contentType: 'application/octet-stream',
+    contentType,
     contentLength: size,
-    expiresInSeconds: 3600,
+    expiresInSeconds,
+    cacheControl,
+    ifNoneMatch,
   });
-  const chunk = new Uint8Array(8 * 1024 * 1024);
+  const headers: Record<string, string> = { 'Content-Type': contentType };
+  if (cacheControl) headers['Cache-Control'] = cacheControl;
+  if (ifNoneMatch) headers['If-None-Match'] = ifNoneMatch;
+  return { key, url, headers };
+}
+
+function signGet(ctx: Context, key: string, expiresInSeconds = 60, disposition?: string) {
+  const command = new GetObjectCommand({ Bucket: ctx.bucket, Key: key, ResponseContentDisposition: disposition });
+  return getSignedUrl(ctx.client, command, { expiresIn: expiresInSeconds });
+}
+
+function put(url: string, headers: Record<string, string>, body: Buffer | ReadableStream<Uint8Array>) {
+  return fetch(url, { method: 'PUT', headers, body, duplex: 'half' });
+}
+
+/** Corpo em stream, em pedaços, com pausa opcional entre eles. */
+function chunkedBody(totalBytes: number, chunkBytes: number, pauseMs = 0): ReadableStream<Uint8Array> {
+  const chunk = new Uint8Array(chunkBytes).fill(97);
   let sent = 0;
-  const body = new ReadableStream<Uint8Array>({
-    pull(controller) {
-      controller.enqueue(chunk);
-      sent += chunk.length;
-      if (sent >= size) controller.close();
+  return new ReadableStream({
+    async pull(controller) {
+      if (sent > 0 && pauseMs > 0) await sleep(pauseMs);
+      const next = chunk.subarray(0, Math.min(chunkBytes, totalBytes - sent));
+      controller.enqueue(next);
+      sent += next.length;
+      if (sent >= totalBytes) controller.close();
     },
   });
+}
+
+/** PUT em stream com o tamanho declarado, devolvendo também quanto durou. */
+async function timedPut(url: string, headers: Record<string, string>, size: number, body: ReadableStream<Uint8Array>) {
   const started = Date.now();
-  const response = await put(url, { 'Content-Type': 'application/octet-stream', 'Content-Length': String(size) }, body);
-  return { ok: response.ok, detail: `PUT de 1 GB em ${((Date.now() - started) / 1000).toFixed(0)} s → ${response.status}` };
+  const response = await put(url, { ...headers, 'Content-Length': String(size) }, body);
+  return { response, seconds: (Date.now() - started) / 1000 };
+}
+
+async function seed(ctx: Context, name: string, contentType: string): Promise<string> {
+  const key = `${ctx.prefix}${name}`;
+  await ctx.client.send(new PutObjectCommand({ Bucket: ctx.bucket, Key: key, Body: bytes(16), ContentType: contentType }));
+  return key;
 }
 
 /**
- * Credencial, endpoint ou bucket errados fazem todo PUT ser recusado, e os casos
- * 1 e 2, que esperam recusa, passariam sem provar nada: aborta antes deles.
+ * Recusa só prova algo se o PUT correto na mesma URL for aceito: sem o controle,
+ * token somente leitura ou URL mal assinada também passariam.
+ */
+async function rejectsThenAccepts(
+  url: string,
+  divergent: { headers: Record<string, string>; body: Buffer },
+  correct: { headers: Record<string, string>; body: Buffer },
+  label: string,
+): Promise<Outcome> {
+  const rejected = await put(url, divergent.headers, divergent.body);
+  const control = await put(url, correct.headers, correct.body);
+  return {
+    ok: [400, 403].includes(rejected.status) && control.ok,
+    detail: `${label} → ${rejected.status}; PUT correto na mesma URL → ${control.status}`,
+  };
+}
+
+async function rejectsLengthMismatch(ctx: Context): Promise<Outcome> {
+  const { url, headers } = await signPut(ctx, { name: 'length', size: 100 });
+  return rejectsThenAccepts(
+    url,
+    { headers, body: bytes(110) },
+    { headers, body: bytes(100) },
+    'PUT com 110 bytes (assinado 100)',
+  );
+}
+
+async function rejectsTypeMismatch(ctx: Context): Promise<Outcome> {
+  const { url, headers } = await signPut(ctx, { name: 'type', size: 100, contentType: 'image/png' });
+  return rejectsThenAccepts(
+    url,
+    { headers: { 'Content-Type': 'text/plain' }, body: bytes(100) },
+    { headers, body: bytes(100) },
+    'PUT com text/plain (assinado image/png)',
+  );
+}
+
+async function honorsResponseDisposition(ctx: Context): Promise<Outcome> {
+  const key = await seed(ctx, 'disposition', 'application/pdf');
+  const disposition = `attachment; filename="Matricula 123.pdf"; filename*=UTF-8''Matr%C3%ADcula%20123.pdf`;
+  const response = await fetch(await signGet(ctx, key, 60, disposition));
+  const received = response.headers.get('content-disposition');
+  return {
+    ok: response.ok && received === disposition,
+    detail: `${response.status}, content-disposition=${received ?? '(ausente)'}`,
+  };
+}
+
+async function deniesExpiredUrlWithoutCors(ctx: Context): Promise<Outcome> {
+  const key = await seed(ctx, 'expired', 'text/plain');
+  const expiresInSeconds = 5;
+  const url = await signGet(ctx, key, expiresInSeconds);
+  const read = async () => {
+    const response = await fetch(url, { headers: { Origin: ctx.origin } });
+    await response.arrayBuffer();
+    return { status: response.status, cors: response.headers.get('access-control-allow-origin') };
+  };
+  // Controle: sem o CORS presente antes do vencimento, a ausência depois não prova nada.
+  const before = await read();
+  await sleep((expiresInSeconds + 2) * 1000);
+  const after = await read();
+  const describe = ({ status, cors }: typeof before) => `${status}, access-control-allow-origin=${cors ?? '(ausente)'}`;
+  return {
+    ok: before.status === 200 && before.cors === ctx.origin && after.status === 403 && after.cors === null,
+    detail: `antes do vencimento: ${describe(before)}; depois: ${describe(after)}`,
+  };
+}
+
+async function acceptsPutEndingAfterExpiry(ctx: Context): Promise<Outcome> {
+  const size = 4096;
+  const expiresInSeconds = 5;
+  const { url, headers } = await signPut(ctx, { name: 'slow', size, expiresInSeconds });
+  const { response, seconds } = await timedPut(url, headers, size, chunkedBody(size, size / 4, 3000));
+  return {
+    ok: response.ok && seconds > expiresInSeconds,
+    detail: `URL de ${expiresInSeconds} s, envio de ${seconds.toFixed(1)} s → ${response.status}`,
+  };
+}
+
+async function returnsSignedCacheControl(ctx: Context): Promise<Outcome> {
+  const { key, url, headers } = await signPut(ctx, { name: 'cache', size: 16, cacheControl: CACHE_CONTROL });
+  const written = await put(url, headers, bytes(16));
+  if (!written.ok) return { ok: false, detail: `PUT recusado → ${written.status}` };
+  const received = (await fetch(await signGet(ctx, key))).headers.get('cache-control');
+  return { ok: received === CACHE_CONTROL, detail: `GET devolve cache-control=${received ?? '(ausente)'}` };
+}
+
+async function refusesOverwrite(ctx: Context): Promise<Outcome> {
+  const { url, headers } = await signPut(ctx, { name: 'overwrite', size: 16, ifNoneMatch: '*' });
+  const first = await put(url, headers, bytes(16));
+  const second = await put(url, headers, bytes(16));
+  return { ok: first.ok && second.status === 412, detail: `1º PUT → ${first.status}, 2º PUT → ${second.status}` };
+}
+
+async function acceptsOneGigabyte(ctx: Context): Promise<Outcome> {
+  const size = 1024 * MIB;
+  const { url, headers } = await signPut(ctx, {
+    name: 'large',
+    size,
+    contentType: 'application/octet-stream',
+    expiresInSeconds: 3600,
+  });
+  const { response, seconds } = await timedPut(url, headers, size, chunkedBody(size, 8 * MIB));
+  return { ok: response.ok, detail: `PUT de 1 GB em ${seconds.toFixed(0)} s → ${response.status}` };
+}
+
+/**
+ * Credencial, endpoint ou bucket errados fazem todos os casos falharem pelo mesmo
+ * motivo: aborta antes, com uma mensagem só.
  */
 async function preflight(ctx: Context): Promise<void> {
   try {
@@ -225,50 +223,62 @@ async function preflight(ctx: Context): Promise<void> {
   }
 }
 
-/** Apaga o que o run criou e confere que o prefixo do run ficou vazio. */
-async function cleanup(ctx: Context): Promise<string> {
-  const prefix = `${PREFIX}${ctx.runId}/`;
-  const listed = await ctx.client.send(new ListObjectsV2Command({ Bucket: ctx.bucket, Prefix: prefix }));
-  const keys = (listed.Contents ?? []).flatMap((object) => (object.Key ? [{ Key: object.Key }] : []));
-  if (keys.length > 0) {
-    const result = await ctx.client.send(new DeleteObjectsCommand({ Bucket: ctx.bucket, Delete: { Objects: keys } }));
-    if (result.Errors?.length) return `FALHA ao apagar ${result.Errors.length} objeto(s) sob ${prefix}`;
-  }
-  const after = await ctx.client.send(new ListObjectsV2Command({ Bucket: ctx.bucket, Prefix: prefix }));
-  return (after.Contents?.length ?? 0) === 0 ? `limpo (${keys.length} objeto(s) apagados)` : `RESTOU objeto sob ${prefix}`;
+async function listKeys(ctx: Context): Promise<string[]> {
+  const listed = await ctx.client.send(new ListObjectsV2Command({ Bucket: ctx.bucket, Prefix: ctx.prefix }));
+  return (listed.Contents ?? []).flatMap((object) => (object.Key ? [object.Key] : []));
 }
+
+/** Apaga o que a execução criou; só vale como limpo se o prefixo listar vazio. */
+async function cleanup(ctx: Context): Promise<Outcome> {
+  const keys = await listKeys(ctx);
+  if (keys.length > 0) {
+    await ctx.client.send(new DeleteObjectsCommand({ Bucket: ctx.bucket, Delete: { Objects: keys.map((Key) => ({ Key })) } }));
+  }
+  const left = await listKeys(ctx);
+  return left.length === 0
+    ? { ok: true, detail: `${keys.length} objeto(s) apagados` }
+    : { ok: false, detail: `restaram sob ${ctx.prefix}: ${left.join(', ')}` };
+}
+
+const CASES: [string, (ctx: Context) => Promise<Outcome>][] = [
+  ['1 Content-Length divergente recusado', rejectsLengthMismatch],
+  ['2 Content-Type divergente recusado', rejectsTypeMismatch],
+  ['3 response-content-disposition respeitado', honorsResponseDisposition],
+  ['4 URL vencida: 403 sem CORS', deniesExpiredUrlWithoutCors],
+  ['5 PUT que termina após o vencimento aceito', acceptsPutEndingAfterExpiry],
+  ['6 Cache-Control assinado volta no GET', returnsSignedCacheControl],
+  ['7 segundo PUT com If-None-Match: * → 412', refusesOverwrite],
+];
 
 await runCli(async () => {
   const { values } = parseArgs({ options: { slow: { type: 'boolean', default: false }, origin: { type: 'string' } } });
+  if (!values.origin) throw new CliError('Informe --origin <WEB_URL>: a origem liberada no CORS do bucket.');
   const env = loadR2SmokeEnv();
   const ctx: Context = {
     client: createS3Client(env),
     bucket: env.R2_BUCKET,
-    origin: values.origin ?? 'https://crm.example.invalid',
-    runId: new Date().toISOString().replace(/[:.]/g, '-'),
-    keys: [],
+    origin: values.origin,
+    prefix: `${PREFIX}${new Date().toISOString().replace(/[:.]/g, '-')}/`,
   };
-
-  const cases: [string, () => Promise<Outcome>][] = [
-    ['1 Content-Length divergente recusado', () => case1(ctx)],
-    ['2 Content-Type divergente recusado', () => case2(ctx)],
-    ['3 response-content-disposition respeitado', () => case3(ctx)],
-    ['4 URL vencida: 403 sem CORS', () => case4(ctx)],
-    ['5 PUT que termina após o vencimento aceito', () => case5(ctx)],
-    ['6 Cache-Control assinado volta no GET', () => case6(ctx)],
-    ['7 segundo PUT com If-None-Match: * → 412', () => case7(ctx)],
-  ];
-  if (values.slow) cases.push(['8 PUT de 1 GB', () => case8(ctx)]);
+  const cases = values.slow ? [...CASES, ['8 PUT de 1 GB', acceptsOneGigabyte] as const] : CASES;
 
   await preflight(ctx);
+  console.log(`R2 smoke — ${env.R2_ENDPOINT}, bucket ${env.R2_BUCKET}, prefixo ${ctx.prefix}\n`);
 
-  console.log(`R2 smoke — bucket ${env.R2_BUCKET}, prefixo ${PREFIX}${ctx.runId}/\n`);
   let failed = 0;
+  const finish = async () => {
+    const cleaned = await cleanup(ctx);
+    console.log(`\nLimpeza ${cleaned.ok ? 'OK' : 'FALHOU'}: ${cleaned.detail}`);
+    if (!cleaned.ok) process.exitCode = 1;
+  };
+  // Ctrl-C (o caso 8 é demorado) não pode deixar objeto no bucket.
+  const interrupt = () => void finish().finally(() => process.exit(130));
+  process.once('SIGINT', interrupt);
   try {
     for (const [name, run] of cases) {
       let outcome: Outcome;
       try {
-        outcome = await run();
+        outcome = await run(ctx);
       } catch (error) {
         outcome = { ok: false, detail: `erro: ${(error as Error).message}` };
       }
@@ -276,7 +286,8 @@ await runCli(async () => {
       console.log(`${outcome.ok ? 'OK  ' : 'FAIL'} ${name}\n       ${outcome.detail}`);
     }
   } finally {
-    console.log(`\nLimpeza: ${await cleanup(ctx)}`);
+    process.removeListener('SIGINT', interrupt);
+    await finish();
   }
   if (failed > 0) {
     console.log(`${failed} caso(s) fora do esperado.`);
