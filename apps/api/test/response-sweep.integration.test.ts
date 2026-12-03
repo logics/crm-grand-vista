@@ -14,6 +14,7 @@ import {
   crops,
   farms,
   referralLinks,
+  storageUploads,
   userProfiles,
   users,
 } from '@crm/db';
@@ -58,6 +59,12 @@ const FLAG_PROBE = { is_super_admin: true, isSuperAdmin: true };
  * rotas de empresa usam o slug da empresa da varredura.
  */
 /** Fazenda e o status comercial da empresa da varredura. */
+/** Envio confirmado que a amostra de leitura aponta; criado no `beforeAll`. */
+const sweepUpload = { id: '' };
+
+/** A finalidade de teste sem a tabela consumidora (que esta varredura não cria): lê o nome de uma constante. */
+const SWEEP_PURPOSE = { ...TEST_PURPOSE, authorizeRead: async () => 'foto.jpg' };
+
 const sweepFarm = { id: '', status: '', deactivatedStatus: '', delete: '' };
 
 const SAMPLES: Record<string, (actor: Actor, tenantSlug: string) => Sample> = {
@@ -158,6 +165,7 @@ const SAMPLES: Record<string, (actor: Actor, tenantSlug: string) => Sample> = {
       ...FLAG_PROBE,
     },
   }),
+  'GET /e/:tenant/uploads/:id/url': (_actor, tenantSlug) => ({ path: `/e/${tenantSlug}/uploads/${sweepUpload.id}/url` }),
   'GET /e/:tenant/users': (_actor, tenantSlug) => ({ path: `/e/${tenantSlug}/users` }),
   'PATCH /e/:tenant/users/:id': ({ credentials }, tenantSlug) => ({
     // Cada um altera o próprio usuário; o anônimo aponta para um id qualquer.
@@ -179,7 +187,7 @@ const SWEEP_TIMEOUT_MS = 60_000;
 describe('varredura das respostas da API', () => {
   const pool = createPool(env.DATABASE_URL);
   const db = createDatabase(pool);
-  const app = createApp({ auth: createAuth({ db, env }), db, env, uploadPurposes: createPurposeRegistry([TEST_PURPOSE]) });
+  const app = createApp({ auth: createAuth({ db, env }), db, env, uploadPurposes: createPurposeRegistry([SWEEP_PURPOSE]) });
 
   // `ALL` é middleware (`use`), não rota; validador e handler repetem a mesma chave.
   const routes = [
@@ -248,6 +256,17 @@ describe('varredura das respostas da API', () => {
           },
         ])
         .returning({ id: farms.id });
+      const [upload] = await tx
+        .insert(storageUploads)
+        .values({
+          tenantId: tenant.id,
+          purpose: TEST_PURPOSE.name,
+          status: 'attached',
+          variants: [{ name: 'original', content_type: 'image/jpeg', size_bytes: 10, etag: '"abc"' }],
+          expiresAt: new Date(Date.now() + 60_000),
+        })
+        .returning({ id: storageUploads.id });
+      sweepUpload.id = upload!.id;
       sweepFarm.id = farm!.id;
       sweepFarm.delete = deletable!.id;
     });

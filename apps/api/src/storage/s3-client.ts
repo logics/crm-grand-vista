@@ -1,6 +1,6 @@
 // Único cliente S3 da API. O R2 fala o protocolo S3; o mesmo cliente serve ao
 // emulador (Silo) em dev e no CI, e o que muda é só o ambiente (`R2_*`).
-import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import type { ApiEnv } from '@crm/shared/env';
 
@@ -70,4 +70,31 @@ export function presignPutUrl(client: S3Client, options: PresignPutOptions): Pro
   const sent = Object.keys(signedPutHeaders(options)).map((name) => name.toLowerCase());
   const signableHeaders = new Set(['content-length', ...sent]);
   return getSignedUrl(client, command, { expiresIn: options.expiresInSeconds, signableHeaders });
+}
+
+export interface PresignGetOptions {
+  bucket: string;
+  key: string;
+  /** Vai em `response-content-type`: o navegador recebe o tipo gravado. */
+  contentType: string;
+  /** Vai em `response-content-disposition`: abrir ou baixar, com o nome atual. */
+  contentDisposition: string;
+  /** Data de assinatura. Fixa dentro da janela: é o que torna a URL a mesma. */
+  signingDate: Date;
+  expiresInSeconds: number;
+}
+
+/**
+ * URL GET assinada. Sem headers assinados além do `host`: o navegador a abre
+ * como está (`<img>`, `<a>`). A `signingDate` é de quem chama, e a URL só muda
+ * quando ela muda — assinar não tem sal nem relógio escondido.
+ */
+export function presignGetUrl(client: S3Client, options: PresignGetOptions): Promise<string> {
+  const command = new GetObjectCommand({
+    Bucket: options.bucket,
+    Key: options.key,
+    ResponseContentType: options.contentType,
+    ResponseContentDisposition: options.contentDisposition,
+  });
+  return getSignedUrl(client, command, { expiresIn: options.expiresInSeconds, signingDate: options.signingDate });
 }
