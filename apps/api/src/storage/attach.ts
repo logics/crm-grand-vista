@@ -73,8 +73,11 @@ export async function verifyUpload(deps: VerifyDeps, uploadId: string, purpose: 
   const etags: Record<string, string | null> = {};
   row.variants.forEach((declared, index) => {
     const head = heads[index]!;
+    const rule = purpose.variants[declared.name];
+    // Variante que a finalidade não conhece não passa em silêncio como opcional.
+    if (!rule) throw uploadMismatch();
     if (head.status === 'rejected') {
-      if (purpose.variants[declared.name]?.required) throw uploadMismatch();
+      if (rule.required) throw uploadMismatch();
       etags[declared.name] = null;
       return;
     }

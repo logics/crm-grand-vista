@@ -184,6 +184,13 @@ describe('confirmação e liberação do envio', () => {
       expect(before.status).toBe('pending');
     });
 
+    it('variante que a finalidade não declara é 422 de divergência', async () => {
+      const upload = await pendingUpload(a, { declared: [original, { name: 'extra', contentType: 'image/jpeg', size: 10 }] });
+
+      await expectRejected(verifyUpload(depsOf(a), upload.id, TEST_PURPOSE), MISMATCH);
+      expect((await rowOf(a, upload.id)).status).toBe('pending');
+    });
+
     it.each([
       { scenario: 'tipo', contentType: 'image/webp', size: 100 },
       { scenario: 'tamanho', contentType: 'image/jpeg', size: 101 },
