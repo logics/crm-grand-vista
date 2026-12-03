@@ -101,6 +101,24 @@ describe('uploadFile', () => {
     expect(onProgress).toHaveBeenLastCalledWith(100);
   });
 
+  it('ignora variante opcional ausente: não vai ao pedido nem gera PUT', async () => {
+    const fetchMock = stubFetch();
+    const { put, calls } = fakeTransport();
+
+    const done = createUploadFile(put)(
+      'grand-vista',
+      { purpose: 'farm_photo', variants: { original: blob(300, 'image/jpeg'), thumb: undefined } },
+      { onProgress: vi.fn(), signal: new AbortController().signal },
+    );
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    calls[0]!.resolve();
+    await done;
+
+    const sent = JSON.parse(String(fetchMock.mock.calls[0]![1]?.body)) as { variants: { name: string }[] };
+    expect(sent.variants.map((variant) => variant.name)).toEqual(['original']);
+    expect(calls).toHaveLength(1);
+  });
+
   it('cancelar aborta o PUT em curso e não inicia o seguinte', async () => {
     const fetchMock = stubFetch();
     const { put, calls } = fakeTransport();

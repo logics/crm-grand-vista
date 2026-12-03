@@ -4,8 +4,8 @@ import { putToSignedUrl, type PutToSignedUrl } from './put-to-signed-url.js';
 
 export type UploadFileRequest = {
   purpose: string;
-  /** `original` é obrigatória; as demais variantes seguem a finalidade. */
-  variants: { original: Blob } & Record<string, Blob>;
+  /** `original` é obrigatória; as demais variantes seguem a finalidade e `undefined` é ignorada (ex.: `thumb` opcional). */
+  variants: { original: Blob } & Record<string, Blob | undefined>;
 };
 
 export type UploadFileResult = { uploadId: string };
@@ -28,7 +28,8 @@ export function createUploadFile(put: PutToSignedUrl) {
     signal.throwIfAborted();
 
     const { original, ...others } = request.variants;
-    const blobs = new Map<string, Blob>([['original', original], ...Object.entries(others)]);
+    const optional = Object.entries(others).filter((entry): entry is [string, Blob] => entry[1] !== undefined);
+    const blobs = new Map<string, Blob>([['original', original], ...optional]);
 
     const response = await api.e[':tenant'].uploads.$post(
       {
