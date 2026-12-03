@@ -27,6 +27,7 @@ import {
   referralLinks,
   profileDataScopes,
   profilePermissions,
+  storageUploads,
   tenantSettings,
   tenants,
   tradingPostMunicipalities,
@@ -146,6 +147,9 @@ export async function createTenantWithBusinessData(db: Database, name: string): 
     for (const table of [contactClassifications, documentCategories, leadSources]) {
       await tx.insert(table).values({ tenantId, name: 'Exemplo' });
     }
+    await tx
+      .insert(storageUploads)
+      .values({ tenantId, purpose: 'exemplo', status: 'pending', variants: [], expiresAt: new Date() });
     await tx
       .insert(auditLog)
       .values({ tenantId, entity: 'access_profiles', entityId: profileId, field: 'name', newValue: name, userId });

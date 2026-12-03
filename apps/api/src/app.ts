@@ -13,20 +13,27 @@ import { createMunicipalitiesRoutes } from './modules/municipalities/routes.js';
 import { createPermissionsRoutes } from './modules/permissions/routes.js';
 import { createSettingsRoutes } from './modules/settings/routes.js';
 import { createUsersRoutes } from './modules/users/routes.js';
+import { createPurposeRegistry, type PurposeRegistry } from './storage/purposes.js';
+import { createUploadsRoutes } from './storage/routes.js';
+import { createS3Client, type S3Config } from './storage/s3-client.js';
 import { createTenantContext, TENANT_PARAM, type TenantEnv } from './tenant-context.js';
 
 interface AppDependencies {
   auth: Auth;
   db: Database;
-  env: Pick<ApiEnv, 'WEB_URL'>;
+  env: Pick<ApiEnv, 'WEB_URL' | 'R2_BUCKET'> & S3Config;
   loginRateLimit?: LoginRateLimit;
+  /** Finalidades de envio dos módulos consumidores. Ainda não há nenhum. */
+  uploadPurposes?: PurposeRegistry;
 }
 
 // Router raiz. Fora de `/e/:tenant/` ficam só a saúde e a autenticação; cada
 // módulo de negócio (`src/modules/<nome>`) se registra em `tenantRoutes`. Toda
 // rota declara `requirePermission` ou `noPermissionRequired` (`src/authorization/`): o
 // app não é criado com uma rota que não declare.
-export function createApp({ auth, db, env, loginRateLimit }: AppDependencies) {
+export function createApp({ auth, db, env, loginRateLimit, uploadPurposes = createPurposeRegistry([]) }: AppDependencies) {
+  const storage = { client: createS3Client(env), bucket: env.R2_BUCKET };
+
   // A resolução da empresa vem antes de qualquer rota e vale para todas: não
   // há como registrar um módulo aqui sem passar por ela.
   const tenantRoutes = new Hono<TenantEnv>()
@@ -36,6 +43,7 @@ export function createApp({ auth, db, env, loginRateLimit }: AppDependencies) {
     .route('/municipalities', createMunicipalitiesRoutes())
     .route('/permissions', createPermissionsRoutes())
     .route('/settings', createSettingsRoutes())
+    .route('/uploads', createUploadsRoutes({ storage, purposes: uploadPurposes }))
     .route('/users', createUsersRoutes());
 
   const app = new Hono()

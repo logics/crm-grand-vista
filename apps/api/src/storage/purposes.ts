@@ -1,0 +1,68 @@
+// Registro de finalidades de envio: cada módulo consumidor declara a sua e a
+// entrega na montagem da aplicação (`createApp`). Sem estado global, e módulo
+// novo não toca o storage.
+import type { Transaction } from '@crm/db';
+import type { PermissionCode } from '@crm/shared';
+import type { EffectiveAccess } from '../authorization/effective-access.js';
+
+export interface UploadVariantRule {
+  required: boolean;
+  /** `content-type` exatos. */
+  contentTypes: readonly string[];
+  maxBytes: number;
+}
+
+export interface UploadPurpose {
+  /** Vai para `storage_uploads.purpose` e para a chave no bucket. */
+  name: string;
+  /** Permissão exigida para **enviar**. */
+  permission: PermissionCode;
+  /** Por nome da variante. `original` é obrigatória em toda finalidade. */
+  variants: Readonly<Record<string, UploadVariantRule>>;
+  /**
+   * Se quem pede pode ler o envio, pelo registro consumidor e pelo escopo de
+   * dados do módulo: o nome atual do arquivo, ou nulo (vira 404).
+   */
+  authorizeRead: (tx: Transaction, uploadId: string, access: EffectiveAccess) => Promise<string | null>;
+}
+
+export interface PurposeRegistry {
+  find(name: string): UploadPurpose | undefined;
+}
+
+/** Limite do PUT único do R2; multipart está fora de escopo. */
+export const MAX_VARIANT_BYTES = 5 * 1024 ** 3;
+
+/** Tipos que o navegador executaria ao abrir o arquivo. */
+const FORBIDDEN_CONTENT_TYPES: ReadonlySet<string> = new Set([
+  'text/html',
+  'application/xhtml+xml',
+  'image/svg+xml',
+  'text/javascript',
+  'application/javascript',
+]);
+
+/** Sem os parâmetros nem a caixa: `Text/HTML; charset=utf-8` também é HTML. */
+const mediaTypeOf = (contentType: string) => contentType.split(';', 1)[0]!.trim().toLowerCase();
+
+function violationsOf({ name, variants }: UploadPurpose): string[] {
+  const violations = Object.entries(variants).flatMap(([variant, { contentTypes, maxBytes }]) => [
+    ...(maxBytes > MAX_VARIANT_BYTES ? [`${name}.${variant}: tamanho máximo acima de 5 GiB`] : []),
+    ...contentTypes
+      .filter((contentType) => FORBIDDEN_CONTENT_TYPES.has(mediaTypeOf(contentType)))
+      .map((contentType) => `${name}.${variant}: tipo proibido (${contentType})`),
+  ]);
+  if (!variants.original?.required) violations.push(`${name}: a variante original precisa existir e ser obrigatória`);
+  return violations;
+}
+
+/** Recusa o registro com qualquer finalidade inválida: o app não é criado com ela. */
+export function createPurposeRegistry(purposes: readonly UploadPurpose[]): PurposeRegistry {
+  const byName = new Map(purposes.map((purpose) => [purpose.name, purpose]));
+  const repeated = purposes.filter(({ name }, index) => purposes.findIndex((other) => other.name === name) !== index);
+  const violations = [...repeated.map(({ name }) => `${name}: registrada mais de uma vez`), ...purposes.flatMap(violationsOf)];
+  if (violations.length > 0) {
+    throw new Error(`Finalidades de envio inválidas:\n${violations.map((line) => `- ${line}`).join('\n')}`);
+  }
+  return { find: (name) => byName.get(name) };
+}

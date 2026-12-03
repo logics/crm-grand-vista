@@ -7,10 +7,12 @@ import { createMiddleware } from 'hono/factory';
 import type { RouterRoute } from 'hono/types';
 import { TENANT_PARAM, type TenantEnv } from '../tenant-context.js';
 
-type RouteAccess = { kind: 'permission'; code: PermissionCode } | { kind: 'no_permission' };
+type RouteAccess = { kind: 'permission'; code: PermissionCode } | { kind: 'resolved_permission' } | { kind: 'no_permission' };
 
 /** Os middlewares de declaração, reconhecidos pela identidade — não há outro jeito de forjar um. */
 const declarations = new WeakMap<object, RouteAccess>();
+
+const forbidden = (c: Context) => c.json({ error: { code: 'forbidden', message: FORBIDDEN_MESSAGE } }, 403);
 
 interface RequirePermissionOptions {
   /**
@@ -24,17 +26,28 @@ interface RequirePermissionOptions {
  * O handler só executa se a permissão efetiva contiver `code`; senão, 403. Só
  * existe sob `/e/:tenant/`, onde a permissão efetiva já foi resolvida.
  */
-export function requirePermission(
-  code: PermissionCode,
-  { unless }: RequirePermissionOptions = {},
-): MiddlewareHandler<TenantEnv> {
+export function requirePermission(code: PermissionCode, { unless }: RequirePermissionOptions = {}): MiddlewareHandler<TenantEnv> {
   const middleware = createMiddleware<TenantEnv>(async (c, next) => {
     if (!c.var.access.permissions.has(code) && !unless?.(c)) {
-      return c.json({ error: { code: 'forbidden', message: FORBIDDEN_MESSAGE } }, 403);
+      return forbidden(c);
     }
     return next();
   });
   declarations.set(middleware, { kind: 'permission', code });
+  return middleware;
+}
+
+/**
+ * Como `requirePermission`, para a rota cuja permissão depende da requisição (a
+ * da finalidade de envio). Um middleware anterior resolve quem a declara, e
+ * `resolve` a lê do contexto.
+ */
+export function requireResolvedPermission<E extends TenantEnv>(resolve: (c: Context<E>) => PermissionCode): MiddlewareHandler<E> {
+  const middleware = createMiddleware<E>(async (c, next) => {
+    if (!c.var.access.permissions.has(resolve(c))) return forbidden(c);
+    return next();
+  });
+  declarations.set(middleware, { kind: 'resolved_permission' });
   return middleware;
 }
 
@@ -64,8 +77,7 @@ const isUnderTenant = (path: string) => path === TENANT_PREFIX || path.startsWit
 // Subapp com `onError` próprio tem o handler embrulhado pelo Hono, que guarda o
 // original nesta chave.
 const COMPOSED_HANDLER = '__COMPOSED_HANDLER';
-const unwrap = (handler: object): object =>
-  (handler as Record<string, object | undefined>)[COMPOSED_HANDLER] ?? handler;
+const unwrap = (handler: object): object => (handler as Record<string, object | undefined>)[COMPOSED_HANDLER] ?? handler;
 
 // `use()` registra o middleware como `ALL` num caminho terminado em `*`; `all()`
 // num caminho concreto é rota, e é varrida como as outras.
@@ -93,7 +105,7 @@ export function findRouteAccessViolations(routes: readonly RouterRoute[]): strin
 
     const path = key.slice(key.indexOf(' ') + 1);
     if (isUnderTenant(path)) return [];
-    if (access.kind === 'permission') return [`${key}: rota de negócio fora de ${TENANT_PREFIX}/`];
+    if (access.kind !== 'no_permission') return [`${key}: rota de negócio fora de ${TENANT_PREFIX}/`];
     if (!ROUTES_WITHOUT_TENANT.includes(key)) return [`${key}: fora de ${TENANT_PREFIX}/ e fora da lista de rotas sem empresa`];
     return [];
   });
