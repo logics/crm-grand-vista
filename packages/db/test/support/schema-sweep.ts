@@ -181,3 +181,64 @@ export async function findVocabularyFkViolations(
   );
   return rows.map((row) => row.description);
 }
+
+/**
+ * Toda FK para `storage_uploads` precisa do gatilho `release_storage_upload` nos
+ * dois eventos que desfazem a referência: `DELETE` e `UPDATE OF upload_id`. Com um
+ * só, o envio fica `attached` para sempre e o objeto vaza no bucket. O gatilho lê
+ * `upload_id` fixo, então a FK em outra coluna também é violação.
+ *
+ * Só conta gatilho `AFTER … FOR EACH ROW` habilitado (bits de `tgtype`: ROW=1,
+ * BEFORE=2, DELETE=8, UPDATE=16). `UPDATE` sem lista de colunas também vale.
+ */
+export async function findStorageReleaseViolations(client: Queryable): Promise<string[]> {
+  const { rows } = await client.query<{ table: string; violation: string }>(`
+    with refs as (
+      select k.conrelid,
+             (select format('%s.%s', c.relnamespace::regnamespace, c.relname) from pg_class c where c.oid = k.conrelid) as "table",
+             k.conkey,
+             (select array_agg(a.attname order by a.attnum)
+                from pg_attribute a
+               where a.attrelid = k.conrelid and a.attnum = any (k.conkey)) as columns
+        from pg_constraint k
+        join pg_namespace n on n.oid = k.connamespace
+       where k.contype = 'f'
+         and k.confrelid = 'public.storage_uploads'::regclass
+         and n.nspname not in ('information_schema', 'drizzle')
+         and n.nspname !~ '^pg_'
+    ),
+    releases as (
+      select t.tgrelid,
+             (t.tgtype & 8) <> 0 as on_delete,
+             (t.tgtype & 16) <> 0 as on_update,
+             t.tgattr::int2[] as update_columns
+        from pg_trigger t
+       where t.tgfoid = 'public.release_storage_upload'::regproc
+         and not t.tgisinternal
+         and t.tgenabled <> 'D'
+         and (t.tgtype & 1) <> 0
+         and (t.tgtype & 2) = 0
+    )
+    select r."table",
+           case
+             when r.columns <> array['upload_id']::name[]
+               then format('coluna %s referencia storage_uploads; o gatilho só libera upload_id',
+                           array_to_string(r.columns, ', '))
+             when not exists (select 1 from releases l where l.tgrelid = r.conrelid and l.on_delete)
+               then 'sem release_storage_upload em DELETE'
+           end as violation
+      from refs r
+    union all
+    select r."table", 'sem release_storage_upload em UPDATE OF upload_id'
+      from refs r
+     where r.columns = array['upload_id']::name[]
+       and not exists (
+         select 1
+           from releases l
+          where l.tgrelid = r.conrelid
+            and l.on_update
+            and (cardinality(l.update_columns) = 0 or r.conkey[1] = any (l.update_columns)))
+    order by 1, 2
+  `);
+  return rows.filter((row) => row.violation).map((row) => `${row.table}: ${row.violation}`);
+}
