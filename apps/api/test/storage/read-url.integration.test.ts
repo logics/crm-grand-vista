@@ -184,6 +184,15 @@ describe('GET /e/:tenant/uploads/:id/url', () => {
       await expectNotFound(await get(a, row.id));
     });
 
+    it('envio deleting com o registro consumidor ainda de pé: só o estado o recusa', async () => {
+      const id = await attached(a);
+      expect((await get(a, id)).status).toBe(200);
+
+      await db.withTenant(a.id, (tx) => tx.update(storageUploads).set({ status: 'deleting' }).where(eq(storageUploads.id, id)));
+
+      await expectNotFound(await get(a, id));
+    });
+
     it('envio deleting, liberado pelo gatilho ao apagar a linha consumidora', async () => {
       const id = await attached(a);
       expect((await get(a, id)).status).toBe(200);
