@@ -3,6 +3,7 @@
 Arquivos no R2: o cliente S3, o registro de finalidades e o pedido de envio do navegador direto ao bucket. Não é módulo de negócio: galerias e documentos o consomem.
 
 - **Spec:** `docs/specs/fase-1-r2.md`; ADR 0006; issues #202, #204, #206 e #207. Limpeza (#208) ainda por fazer.
+- **Contraparte no front:** `apps/web/src/storage` (transporte XHR e `uploadFile`, #205).
 - **Tabela que possui:** `storage_uploads` (**não auditada**) — colunas em `docs/specs/modelo-de-dados.md`
 - **Depende de:** `@crm/db`, `@crm/shared` (`createUploadSchema`), `src/authorization`
 
