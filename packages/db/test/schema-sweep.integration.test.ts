@@ -5,7 +5,12 @@
 import { loadApiEnv, loadMigrationEnv } from '@crm/shared/env';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { findIsolationViolations, listBusinessTables, TABLES_OUTSIDE_RLS } from './support/schema-sweep.js';
+import {
+  findIsolationViolations,
+  findStorageReleaseViolations,
+  listBusinessTables,
+  TABLES_OUTSIDE_RLS,
+} from './support/schema-sweep.js';
 
 const ISOLATION_POLICY = `
   create policy tenant_isolation on probe for all
@@ -191,6 +196,112 @@ describe('varredura de schema', () => {
     ])('$scenario', async ({ ddl, expected }) => {
       expect(await sweepWith(ddl)).toContain(expected);
     });
+  });
+});
+
+describe('gatilho de liberação de envio', () => {
+  const { MIGRATION_DATABASE_URL } = loadMigrationEnv();
+  const owner = new pg.Client({ connectionString: MIGRATION_DATABASE_URL });
+
+  beforeAll(() => owner.connect());
+  afterAll(() => owner.end());
+
+  const probe = (column = 'upload_id') => `
+    create table probe (id uuid primary key, ${column} uuid references storage_uploads);
+  `;
+  const trigger = (timing: string, events: string, each = 'row') => `
+    create trigger probe_release ${timing} ${events} on probe
+      for each ${each} execute function release_storage_upload();
+  `;
+  const MISSING_DELETE = 'public.probe: sem release_storage_upload em DELETE';
+  const MISSING_UPDATE = 'public.probe: sem release_storage_upload em UPDATE OF upload_id';
+
+  /** Roda a varredura com o DDL aplicado numa transação que é sempre desfeita. */
+  const sweepWith = async (ddl: string): Promise<string[]> => {
+    await owner.query('begin');
+    try {
+      await owner.query(ddl);
+      return await findStorageReleaseViolations(owner);
+    } finally {
+      await owner.query('rollback');
+    }
+  };
+
+  it('o schema atual não tem FK para storage_uploads sem o gatilho', async () => {
+    expect(await findStorageReleaseViolations(owner)).toEqual([]);
+  });
+
+  it.each([
+    { scenario: 'um gatilho nos dois eventos', ddl: trigger('after', 'delete or update of upload_id') },
+    {
+      scenario: 'dois gatilhos, um por evento',
+      ddl: `${trigger('after', 'delete')}
+            create trigger probe_release_update after update of upload_id on probe
+              for each row execute function release_storage_upload();`,
+    },
+    { scenario: 'UPDATE sem lista de colunas', ddl: trigger('after', 'delete or update') },
+  ])('não acusa $scenario', async ({ ddl }) => {
+    expect(await sweepWith(`${probe()} ${ddl}`)).toEqual([]);
+  });
+
+  it.each([
+    { scenario: 'sem gatilho', ddl: '', expected: [MISSING_DELETE, MISSING_UPDATE] },
+    { scenario: 'só AFTER DELETE', ddl: trigger('after', 'delete'), expected: [MISSING_UPDATE] },
+    { scenario: 'só AFTER UPDATE OF upload_id', ddl: trigger('after', 'update of upload_id'), expected: [MISSING_DELETE] },
+    {
+      scenario: 'UPDATE OF de outra coluna, mais DELETE',
+      ddl: `alter table probe add column label text; ${trigger('after', 'delete or update of label')}`,
+      expected: [MISSING_UPDATE],
+    },
+    {
+      scenario: 'gatilho BEFORE',
+      ddl: trigger('before', 'delete or update of upload_id'),
+      expected: [MISSING_DELETE, MISSING_UPDATE],
+    },
+    {
+      scenario: 'gatilho FOR EACH STATEMENT',
+      ddl: trigger('after', 'delete or update of upload_id', 'statement'),
+      expected: [MISSING_DELETE, MISSING_UPDATE],
+    },
+    {
+      scenario: 'gatilho com WHEN',
+      ddl: `create trigger probe_release after delete or update of upload_id on probe
+              for each row when (false) execute function release_storage_upload();`,
+      expected: [MISSING_DELETE, MISSING_UPDATE],
+    },
+    {
+      scenario: 'gatilho desabilitado',
+      ddl: `${trigger('after', 'delete or update of upload_id')} alter table probe disable trigger probe_release;`,
+      expected: [MISSING_DELETE, MISSING_UPDATE],
+    },
+    {
+      scenario: 'gatilho só em modo réplica',
+      ddl: `${trigger('after', 'delete or update of upload_id')} alter table probe enable replica trigger probe_release;`,
+      expected: [MISSING_DELETE, MISSING_UPDATE],
+    },
+    {
+      scenario: 'gatilho nos dois eventos com outra função',
+      ddl: `create function probe_noop() returns trigger language plpgsql as $$ begin return null; end $$;
+            create trigger probe_release after delete or update of upload_id on probe
+              for each row execute function probe_noop();`,
+      expected: [MISSING_DELETE, MISSING_UPDATE],
+    },
+  ])('acusa $scenario', async ({ ddl, expected }) => {
+    expect(await sweepWith(`${probe()} ${ddl}`)).toEqual(expected);
+  });
+
+  it('acusa FK numa coluna que não se chama upload_id', async () => {
+    expect(await sweepWith(`${probe('poster_id')} ${trigger('after', 'delete or update')}`)).toEqual([
+      'public.probe: coluna poster_id referencia storage_uploads; o gatilho só libera upload_id',
+    ]);
+  });
+
+  it('acusa a consumidora de outro schema, com o schema no nome', async () => {
+    const ddl = `create schema outro; create table outro.probe (id uuid primary key, upload_id uuid references storage_uploads);`;
+    expect(await sweepWith(ddl)).toEqual([
+      'outro.probe: sem release_storage_upload em DELETE',
+      'outro.probe: sem release_storage_upload em UPDATE OF upload_id',
+    ]);
   });
 });
 
