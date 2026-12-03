@@ -11,3 +11,13 @@ export const TEST_PURPOSE: UploadPurpose = {
   },
   authorizeRead: async () => 'foto.jpg',
 };
+
+/** Segunda finalidade, para provar que o envio de uma não serve à outra. */
+export const TEST_DOCUMENT_PURPOSE: UploadPurpose = {
+  name: 'test_document',
+  permission: 'fazendas.editar',
+  variants: {
+    original: { required: true, contentTypes: ['application/pdf'], maxBytes: 1024 },
+  },
+  authorizeRead: async () => 'documento.pdf',
+};
