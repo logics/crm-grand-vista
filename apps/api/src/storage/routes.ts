@@ -1,16 +1,22 @@
 // Rotas do storage, montadas sob `/e/:tenant/uploads`.
-import { createUploadSchema } from '@crm/shared';
+import { storageUploads } from '@crm/db';
+import { createUploadSchema, readUploadQuerySchema, UPLOAD_NOT_FOUND_MESSAGE } from '@crm/shared';
 import { zValidator } from '@hono/zod-validator';
+import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
-import { requireResolvedPermission } from '../authorization/route-access.js';
+import { z } from 'zod';
+import { noPermissionRequired, requireResolvedPermission } from '../authorization/route-access.js';
 import type { TenantEnv } from '../tenant-context.js';
 import { findVariantProblem, type PurposeRegistry, type UploadPurpose } from './purposes.js';
-import { createPendingUpload, signUploadVariants, type StorageBucket } from './service.js';
+import { createPendingUpload, readUrl, signUploadVariants, type StorageBucket } from './service.js';
 
 interface UploadsEnv extends TenantEnv {
   Variables: TenantEnv['Variables'] & { purpose: UploadPurpose };
 }
+
+const idSchema = z.uuid();
+const notFound = { error: { code: 'not_found', message: UPLOAD_NOT_FOUND_MESSAGE } } as const;
 
 const validationError = (message: string) => ({ code: 'validation_error', message }) as const;
 
@@ -23,7 +29,7 @@ export function createUploadsRoutes({ storage, purposes }: { storage: StorageBuc
     return next();
   });
 
-  return new Hono<UploadsEnv>().post(
+  const routes = new Hono<UploadsEnv>().post(
     '/',
     zValidator('json', createUploadSchema),
     resolvePurpose,
@@ -47,6 +53,32 @@ export function createUploadsRoutes({ storage, purposes }: { storage: StorageBuc
         },
         201,
       );
+    },
+  );
+
+  return routes.get(
+    '/:id/url',
+    // A permissão é a da finalidade, que só se conhece depois de ler o envio: quem
+    // decide é o `authorizeRead` dela (registro consumidor + escopo de dados).
+    noPermissionRequired,
+    zValidator('query', readUploadQuerySchema),
+    async (c) => {
+      const { withTenant, access } = c.var;
+      const { variant, disposition } = c.req.valid('query');
+      const id = c.req.param('id');
+      // Todo "não posso ler" é o mesmo 404, com o mesmo corpo: a resposta não confirma que o arquivo existe.
+      if (!idSchema.safeParse(id).success) return c.json(notFound, 404);
+
+      const result = await withTenant(async (tx) => {
+        const [upload] = await tx.select().from(storageUploads).where(eq(storageUploads.id, id));
+        const purpose = upload && purposes.find(upload.purpose);
+        if (!upload || !purpose || upload.status !== 'attached') return null;
+        if (!upload.variants.some(({ name, etag }) => name === variant && etag)) return null;
+        const filename = await purpose.authorizeRead(tx, upload.id, access);
+        return filename === null ? null : { upload, filename };
+      });
+      const read = result && (await readUrl(storage, result.upload, { variant, disposition, filename: result.filename }));
+      return read ? c.json(read) : c.json(notFound, 404);
     },
   );
 }
