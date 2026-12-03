@@ -1,7 +1,7 @@
 // Guarda do registro de finalidades: o registro com qualquer invariante quebrado
 // não é criado, então vale para toda finalidade que um app registre.
 import { describe, expect, it } from 'vitest';
-import { createPurposeRegistry, MAX_VARIANT_BYTES, type UploadPurpose } from '../../src/storage/purposes.js';
+import { createPurposeRegistry, findVariantProblem, MAX_VARIANT_BYTES, type UploadPurpose } from '../../src/storage/purposes.js';
 import { TEST_PURPOSE } from '../support/upload-purposes.js';
 
 const GIB = 1024 ** 3;
@@ -57,5 +57,26 @@ describe('registro de finalidades de envio', () => {
 
   it('recusa duas finalidades com o mesmo nome', () => {
     expect(() => createPurposeRegistry([TEST_PURPOSE, TEST_PURPOSE])).toThrow(/test_photo: registrada mais de uma vez/);
+  });
+});
+
+describe('variantes declaradas no pedido', () => {
+  const original = { name: 'original', contentType: 'image/jpeg', size: 1024 };
+  const thumb = { name: 'thumb', contentType: 'image/webp', size: 1 };
+
+  it('aceita a obrigatória sozinha ou com a opcional, até o tamanho máximo', () => {
+    expect(findVariantProblem(TEST_PURPOSE, [original])).toBeNull();
+    expect(findVariantProblem(TEST_PURPOSE, [thumb, original])).toBeNull();
+  });
+
+  it.each([
+    [[], 'original', 'obrigatória, mas não informada'],
+    [[original, { ...thumb, name: 'toString' }], 'toString', 'não existe nesta finalidade'],
+    [[original, original], 'original', 'repetida'],
+    [[{ ...original, contentType: 'IMAGE/JPEG' }], 'original', 'tipo "IMAGE/JPEG" não aceito'],
+    [[{ ...original, size: 1025 }], 'original', 'tamanho acima do máximo de 1024 bytes'],
+    [[{ ...original, size: 0 }], 'original', 'tamanho deve ser maior que zero'],
+  ])('recusa %j', (declared, variant, reason) => {
+    expect(findVariantProblem(TEST_PURPOSE, declared)).toEqual({ variant, reason });
   });
 });

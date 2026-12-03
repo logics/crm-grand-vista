@@ -67,8 +67,7 @@ export function presignPutUrl(client: S3Client, options: PresignPutOptions): Pro
     CacheControl: options.cacheControl,
     IfNoneMatch: options.ifNoneMatch,
   });
-  const signableHeaders = new Set(['content-type', 'content-length']);
-  if (options.cacheControl) signableHeaders.add('cache-control');
-  if (options.ifNoneMatch) signableHeaders.add('if-none-match');
+  const sent = Object.keys(signedPutHeaders(options)).map((name) => name.toLowerCase());
+  const signableHeaders = new Set(['content-length', ...sent]);
   return getSignedUrl(client, command, { expiresIn: options.expiresInSeconds, signableHeaders });
 }

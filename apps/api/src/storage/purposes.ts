@@ -2,7 +2,7 @@
 // entrega na montagem da aplicação (`createApp`). Sem estado global, e módulo
 // novo não toca o storage.
 import type { Transaction } from '@crm/db';
-import type { PermissionCode } from '@crm/shared';
+import type { CreateUploadInput, PermissionCode } from '@crm/shared';
 import type { EffectiveAccess } from '../authorization/effective-access.js';
 
 export interface UploadVariantRule {
@@ -25,6 +25,9 @@ export interface UploadPurpose {
    */
   authorizeRead: (tx: Transaction, uploadId: string, access: EffectiveAccess) => Promise<string | null>;
 }
+
+/** Uma variante como o cliente a declara no pedido. */
+export type DeclaredVariant = CreateUploadInput['variants'][number];
 
 export interface PurposeRegistry {
   find(name: string): UploadPurpose | undefined;
@@ -65,4 +68,24 @@ export function createPurposeRegistry(purposes: readonly UploadPurpose[]): Purpo
     throw new Error(`Finalidades de envio inválidas:\n${violations.map((line) => `- ${line}`).join('\n')}`);
   }
   return { find: (name) => byName.get(name) };
+}
+
+/** A primeira variante que a finalidade não aceita, com o motivo; nulo se todas valem. */
+export function findVariantProblem(
+  purpose: UploadPurpose,
+  declared: readonly DeclaredVariant[],
+): { variant: string; reason: string } | null {
+  const seen = new Set<string>();
+  for (const { name, contentType, size } of declared) {
+    const problem = (reason: string) => ({ variant: name, reason });
+    const rule = Object.hasOwn(purpose.variants, name) ? purpose.variants[name] : undefined;
+    if (!rule) return problem('não existe nesta finalidade');
+    if (seen.has(name)) return problem('repetida');
+    seen.add(name);
+    if (!rule.contentTypes.includes(contentType)) return problem(`tipo "${contentType}" não aceito`);
+    if (size <= 0) return problem('tamanho deve ser maior que zero');
+    if (size > rule.maxBytes) return problem(`tamanho acima do máximo de ${rule.maxBytes} bytes`);
+  }
+  const missing = Object.entries(purpose.variants).find(([name, { required }]) => required && !seen.has(name));
+  return missing ? { variant: missing[0], reason: 'obrigatória, mas não informada' } : null;
 }

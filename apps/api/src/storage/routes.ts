@@ -5,8 +5,8 @@ import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import { requireResolvedPermission } from '../authorization/route-access.js';
 import type { TenantEnv } from '../tenant-context.js';
-import type { PurposeRegistry, UploadPurpose } from './purposes.js';
-import { createPendingUpload, findVariantProblem, signUploadVariants, type Storage } from './service.js';
+import { findVariantProblem, type PurposeRegistry, type UploadPurpose } from './purposes.js';
+import { createPendingUpload, signUploadVariants, type StorageBucket } from './service.js';
 
 interface UploadsEnv extends TenantEnv {
   Variables: TenantEnv['Variables'] & { purpose: UploadPurpose };
@@ -14,7 +14,7 @@ interface UploadsEnv extends TenantEnv {
 
 const validationError = (message: string) => ({ code: 'validation_error', message }) as const;
 
-export function createUploadsRoutes({ storage, purposes }: { storage: Storage; purposes: PurposeRegistry }) {
+export function createUploadsRoutes({ storage, purposes }: { storage: StorageBucket; purposes: PurposeRegistry }) {
   /** Finalidade fora do registro é 400 antes da permissão: é ela que diz qual é. */
   const resolvePurpose = createMiddleware<UploadsEnv, string, { out: { json: { purpose: string } } }>(async (c, next) => {
     const purpose = purposes.find(c.req.valid('json').purpose);

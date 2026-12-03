@@ -29,7 +29,7 @@ interface AppDependencies {
 
 // Router raiz. Fora de `/e/:tenant/` ficam só a saúde e a autenticação; cada
 // módulo de negócio (`src/modules/<nome>`) se registra em `tenantRoutes`. Toda
-// rota declara `requirePermission` ou `noPermissionRequired` (`src/authorization/`): o
+// rota declara o acesso (`src/authorization/route-access.ts`): o
 // app não é criado com uma rota que não declare.
 export function createApp({ auth, db, env, loginRateLimit, uploadPurposes = createPurposeRegistry([]) }: AppDependencies) {
   const storage = { client: createS3Client(env), bucket: env.R2_BUCKET };

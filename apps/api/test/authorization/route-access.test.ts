@@ -18,19 +18,12 @@ import {
 import { createApp } from '../../src/app.js';
 import type { Auth } from '../../src/modules/auth/auth.js';
 import type { TenantEnv } from '../../src/tenant-context.js';
+import { FAKE_S3_CONFIG } from '../support/s3-config.js';
 
 const USER_ID = '0190a5e0-0000-7000-8000-000000000001';
 const OTHER_ID = '0190a5e0-0000-7000-8000-000000000002';
 
-const env = {
-  WEB_URL: 'http://localhost:5173',
-  R2_ENDPOINT: 'http://localhost:9000',
-  R2_ACCESS_KEY_ID: 'chave',
-  R2_SECRET_ACCESS_KEY: 'segredo',
-  R2_BUCKET: 'crm-test',
-  R2_REGION: 'us-east-1',
-  R2_FORCE_PATH_STYLE: true,
-};
+const env = { WEB_URL: 'http://localhost:5173', ...FAKE_S3_CONFIG };
 const buildRealApp = () => createApp({ auth: {} as Auth, db: {} as Database, env });
 
 /** Um app de empresa com a permissão efetiva dada, como o contexto de empresa a deixaria. */
