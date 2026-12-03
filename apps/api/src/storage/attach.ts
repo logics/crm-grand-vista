@@ -100,10 +100,7 @@ export async function verifyUpload(deps: VerifyDeps, uploadId: string, purpose: 
  * `etag`. Já `attached` passa sem regravar (retry do mesmo save). Devolve tipo e
  * tamanho da `original` como o banco os tem.
  */
-export async function attachUpload(
-  tx: Transaction,
-  verified: VerifiedUpload,
-): Promise<{ contentType: string; size: number }> {
+export async function attachUpload(tx: Transaction, verified: VerifiedUpload): Promise<{ contentType: string; size: number }> {
   const [row] = await tx
     .select({
       purpose: storageUploads.purpose,

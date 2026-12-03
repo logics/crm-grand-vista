@@ -101,7 +101,10 @@ describe('confirmação e liberação do envio', () => {
 
   const expire = (tenant: Tenant, id: string) =>
     db.withTenant(tenant.id, (tx) =>
-      tx.update(storageUploads).set({ expiresAt: sql`now() - interval '1 minute'` }).where(eq(storageUploads.id, id)),
+      tx
+        .update(storageUploads)
+        .set({ expiresAt: sql`now() - interval '1 minute'` })
+        .where(eq(storageUploads.id, id)),
     );
 
   const insertOwner = async (tx: Transaction, tenant: Tenant) => {
@@ -302,7 +305,11 @@ describe('confirmação e liberação do envio', () => {
 
     /** Lê o envio no mesmo `tx`, antes do commit: prova que a liberação é da transação. */
     const inTx = (tx: Transaction, id: string) =>
-      tx.select().from(storageUploads).where(eq(storageUploads.id, id)).then(([row]) => row!);
+      tx
+        .select()
+        .from(storageUploads)
+        .where(eq(storageUploads.id, id))
+        .then(([row]) => row!);
 
     it('DELETE da linha consumidora passa o envio a deleting, com next_attempt_at = now(), na mesma transação', async () => {
       const { uploadId, consumerId } = await adopted();
