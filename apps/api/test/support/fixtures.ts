@@ -56,11 +56,11 @@ export async function createUserWithPassword(
 export async function createTenant(
   db: Database,
   name: string,
-  options: { slug?: string } = {},
+  options: { slug?: string; blocked?: boolean } = {},
 ): Promise<{ id: string; slug: string; name: string }> {
   const slug = options.slug ?? `${name}-${uuidv7()}`;
   const [tenant] = await db.semTenant({ reason: 'cli' }, (tx) =>
-    tx.insert(tenants).values({ slug, name }).returning({ id: tenants.id }),
+    tx.insert(tenants).values({ slug, name, blocked: options.blocked ?? false }).returning({ id: tenants.id }),
   );
   if (!tenant) throw new Error(`A empresa "${name}" não foi criada.`);
   return { id: tenant.id, slug, name };

@@ -41,4 +41,13 @@ describe('empresa obrigatória', () => {
     expect(callback).not.toHaveBeenCalled();
     expect(connect).not.toHaveBeenCalled();
   });
+
+  it('semTenant com motivo desconhecido estoura erro, sem chamar o callback nem conectar', async () => {
+    // @ts-expect-error — o tipo só aceita os motivos nominais; a guarda é para o valor em runtime.
+    const unknown = db.semTenant({ reason: 'nope' }, callback);
+
+    await expect(unknown).rejects.toBeInstanceOf(MissingTenantError);
+    expect(callback).not.toHaveBeenCalled();
+    expect(connect).not.toHaveBeenCalled();
+  });
 });

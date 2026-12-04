@@ -123,6 +123,8 @@ Genérico, em `apps/api`, reaproveitado pela Fase 4:
 - uma rodada por vez por tarefa dentro do processo; a rodada percorre as empresas lendo `tenants` (fora do RLS) — **inclusive bloqueadas**, porque a exclusão é obrigação — e chama `runForTenant` com o contexto de tenant de cada uma;
 - falha numa empresa é logada e não interrompe as outras;
 - **sem advisory lock**: a segurança contra concorrência (várias instâncias) é da tarefa, por `SKIP LOCKED` e aluguel. Lock de sessão não serve com pool.
+- a primeira rodada vem **após `intervalMs`**, não na partida (evita rodada a cada reinício do `tsx watch`); `runOnce(name)` roda uma rodada sem timers, e com rodada em curso devolve a dela.
+- o backoff usa o `attempts` lido da linha (1ª falha → 1 min) com o expoente limitado a 9: `interval` estoura com 2^38 min, e a exclusão não tem limite de tentativas.
 
 Caminho de evolução (ADR 0006): dentro da API → processo separado (outro ponto de entrada, mesmo código) → fila (pg-boss), cada degrau só quando o anterior não servir.
 
