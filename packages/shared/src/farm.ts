@@ -520,8 +520,11 @@ export const farmSchema = z.object({
 });
 export type Farm = z.infer<typeof farmSchema>;
 
-/** A fazenda com a cadeia de indicação: `GET /:id`, `POST` e `PATCH`; a lista não a carrega. */
-export const farmDetailSchema = farmSchema.extend({ referralChain: referralChainOutputSchema });
+/** A fazenda com a cadeia de indicação e a contagem de documentos: `GET /:id`, `POST` e `PATCH`; a lista não os carrega. */
+export const farmDetailSchema = farmSchema.extend({
+  referralChain: referralChainOutputSchema,
+  documentCount: z.number().int().min(0),
+});
 export type FarmDetail = z.infer<typeof farmDetailSchema>;
 
 export const FARM_SORT_FIELDS = ['createdAt', 'name', 'totalAreaHa', 'askingPrice'] as const;

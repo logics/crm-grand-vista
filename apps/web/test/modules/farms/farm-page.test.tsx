@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { session, stubFakeApi } from '../../support/fake-api.js';
 import { renderApp } from '../../support/render-app.js';
 
-const farm = (systemMeaning: string, statusName: string) => ({
+const farm = (systemMeaning: string, statusName: string, documentCount = 0) => ({
   id: 'f1',
   name: 'Fazenda Boa Vista',
   municipality: { ibgeCode: '5218805', name: 'Rio Verde', uf: 'GO' },
@@ -37,6 +37,7 @@ const farm = (systemMeaning: string, statusName: string) => ({
   crops: [],
   owners: [],
   referralChain: [],
+  documentCount,
   createdAt: '2026-01-02T10:00:00.000Z',
 });
 
@@ -47,13 +48,18 @@ afterEach(() => {
 });
 
 /** API falsa com o DELETE da fazenda, que ela não conhece, respondendo `answer`. */
-function open(meaning: 'inactive' | 'available', permissions: string[], answer: () => Response = () => new Response(null, { status: 204 })) {
+function open(
+  meaning: 'inactive' | 'available',
+  permissions: string[],
+  answer: () => Response = () => new Response(null, { status: 204 }),
+  documentCount = 0,
+) {
   const api = stubFakeApi({
     session: session(),
     permissions: permissions as never,
     dataScopes: { fazendas: 'all' },
     records: {
-      '/e/grand-vista/farms/f1': farm(meaning, meaning === 'inactive' ? 'Desativada' : 'Disponível'),
+      '/e/grand-vista/farms/f1': farm(meaning, meaning === 'inactive' ? 'Desativada' : 'Disponível', documentCount),
       '/e/grand-vista/farms/f1/history': emptyHistory,
       '/e/grand-vista/farms': { items: [], total: 0, page: 1, pageSize: 25 },
     },
@@ -141,5 +147,42 @@ describe('excluir pela ficha da fazenda', () => {
 
     await screen.findByRole('button', { name: 'Editar' });
     expect(screen.queryByRole('button', { name: 'Excluir' })).not.toBeInTheDocument();
+  });
+});
+
+describe('aviso de documentos no diálogo de exclusão', () => {
+  const SINGULAR = 'O documento da fazenda também será apagado, sem possibilidade de recuperação.';
+  const PLURAL = 'Os 12 documentos da fazenda também serão apagados, sem possibilidade de recuperação.';
+
+  const dialogOf = async (documentCount: number) => {
+    const { api } = open('inactive', ['fazendas.ver', 'fazendas.excluir'], undefined, documentCount);
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Excluir' }));
+    return { api, dialog: await screen.findByRole('dialog') };
+  };
+
+  it('sem documentos não mostra aviso', async () => {
+    const { dialog } = await dialogOf(0);
+    expect(within(dialog).queryByText(/documento/)).toBeNull();
+  });
+
+  it('com 1 documento mostra o singular', async () => {
+    const { dialog } = await dialogOf(1);
+    expect(within(dialog).getByText(SINGULAR)).toBeInTheDocument();
+  });
+
+  it('com 12 documentos mostra o plural com a quantidade', async () => {
+    const { dialog } = await dialogOf(12);
+    expect(within(dialog).getByText(PLURAL)).toBeInTheDocument();
+  });
+
+  it('reconsulta a fazenda ao abrir o diálogo, para a contagem não ficar velha', async () => {
+    const { api } = open('inactive', ['fazendas.ver', 'fazendas.excluir']);
+    const reads = () =>
+      api.requests.filter((request) => request.method === 'GET' && request.path === '/e/grand-vista/farms/f1').length;
+    const user = userEvent.setup();
+    const button = await screen.findByRole('button', { name: 'Excluir' });
+    const before = reads();
+    await user.click(button);
+    await vi.waitFor(() => expect(reads()).toBe(before + 1));
   });
 });

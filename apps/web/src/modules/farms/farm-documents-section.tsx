@@ -13,7 +13,13 @@ import { LoadFailedState, LoadingState } from '../../shell/page-state.js';
 import { useCan } from '../../shell/tenant-access.js';
 import { tenantQueryKey, useTenantQuery, useTenantSlug } from '../../shell/tenant-query.js';
 import { uploadFile } from '../../storage/upload-file.js';
-import { attachFarmDocument, fetchDocumentCategories, fetchDocumentUrl, fetchFarmDocuments } from './farms-api.js';
+import {
+  attachFarmDocument,
+  deleteFarmDocument,
+  fetchDocumentCategories,
+  fetchDocumentUrl,
+  fetchFarmDocuments,
+} from './farms-api.js';
 
 // Seção "Documentos" da ficha da fazenda (`docs/specs/fase-1-fazendas-documentos.md`):
 // os documentos agrupados pelas categorias da empresa. O envio sobe direto ao R2 e
@@ -131,6 +137,20 @@ export function FarmDocumentsSection() {
     }
   };
 
+  const refresh = () => queryClient.invalidateQueries({ queryKey: tenantQueryKey(slug, 'farms', farmId, 'documents') });
+
+  /** Confirmada no diálogo do `DocumentManager`. A lista recarrega também na recusa (documento já removido em outra aba). */
+  const remove = async (item: DocumentItem) => {
+    try {
+      await deleteFarmDocument(slug, farmId, item.id);
+      setFailure(null);
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : 'Não foi possível remover o documento.');
+    } finally {
+      await refresh();
+    }
+  };
+
   return (
     <div className="flex flex-col gap-5">
       {failure && (
@@ -145,10 +165,11 @@ export function FarmDocumentsSection() {
         accept={FARM_DOCUMENT_ACCEPT}
         maxSize={FARM_DOCUMENT_MAX_BYTES}
         upload={canEdit ? upload : undefined}
-        onUploaded={() => void queryClient.invalidateQueries({ queryKey: tenantQueryKey(slug, 'farms', farmId, 'documents') })}
+        onUploaded={() => void refresh()}
         onDownload={(item) => void download(item)}
         onOpen={(item) => void open(item)}
         canOpen={({ contentType }) => !!contentType && isBrowserViewable(contentType)}
+        onRemove={canEdit ? (item) => void remove(item) : undefined}
       />
     </div>
   );
