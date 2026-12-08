@@ -1,6 +1,6 @@
 // Documentos da fazenda por HTTP, contra o Postgres e o emulador do R2 (Silo): pedido de
 // envio, PUT, anexar, listar, leitura assinada e o escopo de dados.
-import { DeleteObjectsCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
+import { DeleteObjectsCommand, HeadObjectCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
 import {
   auditedWrites,
   commercialStatuses,
@@ -29,8 +29,9 @@ import { createAuth } from '../../../src/modules/auth/auth.js';
 import { farmDocumentsQuery, removeFarmDocument } from '../../../src/modules/farms/documents.js';
 import { createPeriodicExecutor } from '../../../src/periodic-tasks/executor.js';
 import { SEEDED_ACCESS_PROFILES, seedAccessProfiles } from '../../../src/provisioning/seeded-access-profiles.js';
-import { createStorageCleanupTask } from '../../../src/storage/cleanup.js';
+import { STORAGE_CLEANUP_TASK, createStorageCleanupTask } from '../../../src/storage/cleanup.js';
 import { createS3Client } from '../../../src/storage/s3-client.js';
+import { storageKey } from '../../../src/storage/service.js';
 import { createLinkedAccessProfile, createMembership, createTenant, createUserWithPassword } from '../../support/fixtures.js';
 import { jsonRequest, loginAs } from '../../support/http.js';
 
@@ -593,6 +594,104 @@ describe('documentos da fazenda', () => {
       );
       expect(response.status).toBe(200);
       expect((await attachFile('Distrato.pdf')).filename).toBe('Distrato.pdf');
+    });
+  });
+
+  describe('excluir a fazenda com documentos', () => {
+    let inactiveId: string;
+
+    /** Fazenda desativada com `count` documentos; devolve ids da fazenda, dos documentos e dos envios. */
+    const inactiveFarmWith = async (count: number) => {
+      const id = await createFarm(`Fazenda a excluir ${Math.random().toString(36).slice(2, 8)}`, managerCookie);
+      const documents: DocumentBody[] = [];
+      for (let n = 1; n <= count; n += 1) documents.push(await attachFile(`Documento ${n}.pdf`, categoryId, id));
+      const patched = await app.request(farmUrl(id), jsonRequest('PATCH', { commercialStatusId: inactiveId }, managerCookie));
+      expect(patched.status).toBe(200);
+      return { id, documents, uploadIds: documents.map((document) => document.uploadId) };
+    };
+    const uploadRow = async (uploadId: string) =>
+      (await db.withTenant(tenant.id, (tx) => tx.select().from(storageUploads).where(eq(storageUploads.id, uploadId))))[0];
+    const keyOf = async (uploadId: string) => storageKey((await uploadRow(uploadId))!, 'original');
+    const objectExists = (key: string) =>
+      s3.send(new HeadObjectCommand({ Bucket: env.R2_BUCKET, Key: key })).then(
+        () => true,
+        () => false,
+      );
+    const auditRows = (entity: string, ids: string[]) =>
+      db.withTenant(tenant.id, async (tx) => {
+        const { rows } = await tx.execute<{ entity_id: string; change_id: string; field: string; new_value: string | null }>(
+          sql`select entity_id, change_id, field, new_value from audit_log where entity = ${entity} and entity_id in (${sql.join(
+            ids.map((value) => sql`${value}`),
+            sql`, `,
+          )})`,
+        );
+        return rows;
+      });
+
+    beforeAll(async () => {
+      const [status] = await db.withTenant(tenant.id, (tx) =>
+        tx
+          .insert(commercialStatuses)
+          .values({ tenantId: tenant.id, name: 'Desativada (exclusão)', systemMeaning: 'inactive' })
+          .returning(),
+      );
+      inactiveId = status!.id;
+    });
+
+    it('DELETE leva os documentos auditados no mesmo change_id e libera os envios; a limpeza apaga os objetos (teste 13)', async () => {
+      const { id, documents, uploadIds } = await inactiveFarmWith(2);
+      const keys = await Promise.all(uploadIds.map(keyOf));
+      for (const key of keys) expect(await objectExists(key)).toBe(true);
+
+      const response = await app.request(farmUrl(id), { method: 'DELETE', headers: { cookie: managerCookie } });
+      expect(response.status).toBe(204);
+
+      const farmRows = await auditRows('farms', [id]);
+      // as linhas de criação (anexar) têm outro change_id: só importam as da exclusão (valor novo nulo)
+      const documentRows = (
+        await auditRows(
+          'farm_documents',
+          documents.map((document) => document.id),
+        )
+      ).filter((row) => row.new_value === null);
+      expect(new Set(documentRows.map((row) => row.entity_id))).toEqual(new Set(documents.map((document) => document.id)));
+      // a exclusão é a linha com valor novo nulo; todas saem na mesma escrita da fazenda
+      const farmChange = farmRows.find((row) => row.field === 'name' && row.new_value === null)!.change_id;
+      expect(documentRows.every((row) => row.change_id === farmChange)).toBe(true);
+      expect(documentRows.some((row) => row.field === 'filename' && row.new_value === null)).toBe(true);
+
+      for (const uploadId of uploadIds) expect((await uploadRow(uploadId))?.status).toBe('deleting');
+
+      const executor = createPeriodicExecutor({
+        tasks: [createStorageCleanupTask({ storage: { client: s3, bucket: env.R2_BUCKET }, logger: console })],
+        listTenants: async () => [{ id: tenant.id, slug: tenant.slug }],
+        withTenant: (tenantId, fn) => db.withTenant(tenantId, fn),
+      });
+      await executor.runOnce(STORAGE_CLEANUP_TASK);
+      for (const key of keys) expect(await objectExists(key)).toBe(false);
+      for (const uploadId of uploadIds) expect(await uploadRow(uploadId)).toBeUndefined();
+    });
+
+    it('DELETE FROM farms direto, como crm_app na empresa, leva as linhas pelo CASCADE e libera os envios (teste 14)', async () => {
+      const { id, uploadIds } = await inactiveFarmWith(2);
+      await db.withTenant(tenant.id, (tx) => tx.execute(sql`delete from farms where id = ${id}`));
+      const remaining = await db.withTenant(tenant.id, (tx) =>
+        tx.select().from(farmDocuments).where(eq(farmDocuments.farmId, id)),
+      );
+      expect(remaining).toEqual([]);
+      for (const uploadId of uploadIds) expect((await uploadRow(uploadId))?.status).toBe('deleting');
+    });
+
+    it('GET /farms/:id traz documentCount', async () => {
+      const { id } = await inactiveFarmWith(3);
+      const read = async (path: string) =>
+        json<{ documentCount: number }>(await app.request(farmUrl(id, path), { headers: { cookie: managerCookie } }));
+      expect((await read('')).documentCount).toBe(3);
+      const empty = await createFarm('Fazenda sem documentos', managerCookie);
+      expect(
+        (await json<{ documentCount: number }>(await app.request(farmUrl(empty), { headers: { cookie: managerCookie } })))
+          .documentCount,
+      ).toBe(0);
     });
   });
 });
