@@ -409,7 +409,7 @@ describe('DocumentManager — categoria inativa', () => {
   const old: DocumentItem = { ...documents[0]!, id: 'velho', name: 'registro-1998.pdf', categoryId: 'antiga' };
 
   it('sem documento não aparece; com documento aparece, sem "Adicionar"', () => {
-    render(<DocumentManager categories={inactive} documents={[...documents, old]} upload={fakeUpload()} />);
+    render(<DocumentManager categories={inactive} documents={[...documents, old]} upload={fakeUpload().upload} />);
     expect(screen.queryByRole('region', { name: 'Sem uso' })).not.toBeInTheDocument();
     expect(rowsOf('Cartório antigo')).toEqual(['registro-1998.pdf']);
     expect(within(group('Cartório antigo')).queryByRole('button', { name: /Adicionar/ })).not.toBeInTheDocument();

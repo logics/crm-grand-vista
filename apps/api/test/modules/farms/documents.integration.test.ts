@@ -463,7 +463,7 @@ describe('documentos da fazenda', () => {
     });
   });
 
-  describe('editar (#218)', () => {
+  describe('editar', () => {
     let editFarm: string;
     let carId: string;
     let ccirId: string;
