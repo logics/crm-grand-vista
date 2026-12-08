@@ -3,6 +3,7 @@ import { cn } from '../lib/cn.js';
 import { documentKind } from '../lib/document-kind.js';
 import { formatBytes, type RejectedFile, screenFiles } from '../lib/media-files.js';
 import { matchesSearch } from '../lib/search-text.js';
+import { textLink } from '../lib/styles.js';
 import { type UploadEntry, type UploadOptions, useUploadQueue } from '../lib/upload-queue.js';
 import {
   Dialog,
@@ -63,6 +64,10 @@ export type DocumentManagerProps<T> = Omit<ComponentProps<'div'>, 'children'> & 
   /** Envio concluído: o resultado de `upload`, o arquivo e a categoria. */
   onUploaded?: (result: T, document: { file: File; categoryId: string }) => void;
   onDownload?: (document: DocumentItem) => void;
+  /** Abre o documento (aba nova, a critério de quem usa). Só vale onde `canOpen` permite. */
+  onOpen?: (document: DocumentItem) => void;
+  /** Se o documento pode ser aberto no navegador; sem ela, nenhum nome vira botão de abrir. */
+  canOpen?: (document: DocumentItem) => boolean;
   /** Novo nome e nota, ao salvar a edição. */
   onEdit?: (document: DocumentItem, changes: DocumentChanges) => void;
   /** Remoção confirmada. */
@@ -97,6 +102,8 @@ export function DocumentManager<T>({
   upload,
   onUploaded,
   onDownload,
+  onOpen,
+  canOpen,
   onEdit,
   onRemove,
   accept = '',
@@ -186,6 +193,8 @@ export function DocumentManager<T>({
                 key={item.id}
                 name={item.name}
                 contentType={item.contentType}
+                onOpen={onOpen && canOpen?.(item) ? () => onOpen(item) : undefined}
+                disabled={disabled}
                 meta={
                   <>
                     <span className="gv-num">{formatBytes(item.size)}</span> · {formatDate(item.uploadedAt)}
@@ -336,10 +345,13 @@ type DocumentRowProps = {
   meta: ReactNode;
   notes?: string;
   actions: ReactNode;
+  /** Presente quando o documento abre no navegador: o nome vira o botão. */
+  onOpen?: () => void;
+  disabled?: boolean;
 };
 
 /** Linha da lista: ícone do tipo, nome, detalhes e as ações no fim. */
-function DocumentRow({ name, contentType, meta, notes, actions }: DocumentRowProps) {
+function DocumentRow({ name, contentType, meta, notes, actions, onOpen, disabled }: DocumentRowProps) {
   const kind = documentKind(name, contentType);
   return (
     <li aria-label={name} className="flex items-center gap-5 border-b border-border-subtle py-4 last:border-b-0">
@@ -347,7 +359,22 @@ function DocumentRow({ name, contentType, meta, notes, actions }: DocumentRowPro
         <Icon name={kind.icon} size="sm" title={kind.label} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="truncate text-sm font-medium leading-snug text-text-body">{name}</span>
+        {onOpen ? (
+          <button
+            type="button"
+            aria-label={`Abrir ${name}`}
+            disabled={disabled}
+            onClick={onOpen}
+            className={cn(
+              textLink,
+              'max-w-full justify-start text-left text-sm leading-snug disabled:cursor-not-allowed disabled:opacity-60',
+            )}
+          >
+            <span className="truncate">{name}</span>
+          </button>
+        ) : (
+          <span className="truncate text-sm font-medium leading-snug text-text-body">{name}</span>
+        )}
         <span className="text-xs leading-snug text-text-faint">{meta}</span>
         {notes && <span className="text-xs leading-snug text-text-muted">{notes}</span>}
       </span>
