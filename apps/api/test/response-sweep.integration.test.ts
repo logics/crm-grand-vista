@@ -14,6 +14,7 @@ import {
   createPool,
   crops,
   documentCategories,
+  farmDocuments,
   farms,
   referralLinks,
   storageUploads,
@@ -71,6 +72,9 @@ const sweepDocument = { uploadId: '', categoryId: '' };
 
 /** A finalidade de teste sem a tabela consumidora (que esta varredura não cria): lê o nome de uma constante. */
 const SWEEP_PURPOSE = { ...TEST_PURPOSE, authorizeRead: async () => 'foto.jpg' };
+
+/** Documento já anexado, que a amostra do `DELETE /farms/:id/documents/:documentId` remove; criado no `beforeAll`. */
+const sweepRemovable = { id: '' };
 
 const sweepFarm = { id: '', status: '', deactivatedStatus: '', delete: '' };
 
@@ -167,6 +171,9 @@ const SAMPLES: Record<string, (actor: Actor, tenantSlug: string) => Sample> = {
   'POST /e/:tenant/farms/:id/documents': (_actor, tenantSlug) => ({
     path: `/e/${tenantSlug}/farms/${sweepFarm.id}/documents`,
     body: { ...sweepDocument, filename: 'varredura.pdf', ...FLAG_PROBE },
+  }),
+  'DELETE /e/:tenant/farms/:id/documents/:documentId': (_actor, tenantSlug) => ({
+    path: `/e/${tenantSlug}/farms/${sweepFarm.id}/documents/${sweepRemovable.id}`,
   }),
   'GET /e/:tenant/farms/:id/history': (_actor, tenantSlug) => ({
     path: `/e/${tenantSlug}/farms/${sweepFarm.id}/history`,
@@ -286,6 +293,23 @@ describe('varredura das respostas da API', () => {
       sweepDocument.categoryId = category!.id;
       sweepFarm.id = farm!.id;
       sweepFarm.delete = deletable!.id;
+      const [removableUpload] = await tx
+        .insert(storageUploads)
+        .values({ tenantId: tenant.id, purpose: 'farm_document', status: 'attached', variants: [], expiresAt: new Date() })
+        .returning({ id: storageUploads.id });
+      const [removable] = await tx
+        .insert(farmDocuments)
+        .values({
+          tenantId: tenant.id,
+          farmId: farm!.id,
+          documentCategoryId: category!.id,
+          uploadId: removableUpload!.id,
+          filename: 'a-remover.pdf',
+          contentType: 'application/pdf',
+          sizeBytes: 1,
+        })
+        .returning({ id: farmDocuments.id });
+      sweepRemovable.id = removable!.id;
     });
 
     // Envio de documento de verdade: o `POST` confere o objeto no bucket.
