@@ -175,3 +175,26 @@ export const ListaTruncada: Story = {
 export const Desabilitado: Story = {
   args: { documents, disabled: true },
 };
+
+export const CategoriaInativa: Story = {
+  name: 'Categoria inativa',
+  args: {
+    categories: [
+      ...categories,
+      { id: 'antiga', name: 'Cartório antigo', active: false },
+      { id: 'vazia', name: 'Sem uso', active: false },
+    ],
+    documents: [
+      ...documents,
+      {
+        id: 'registro-antigo',
+        categoryId: 'antiga',
+        name: 'registro-1998.pdf',
+        size: 1.1 * MB,
+        contentType: 'application/pdf',
+        uploadedAt: '2026-05-10',
+      },
+    ],
+  },
+  render: (args) => <StatefulDocuments {...args} />,
+};
