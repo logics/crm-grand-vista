@@ -1,9 +1,4 @@
-import {
-  FARM_DOCUMENT_ACCEPT,
-  FARM_DOCUMENT_MAX_BYTES,
-  farmDocumentTypeOf,
-  type FarmDocument,
-} from '@crm/shared';
+import { FARM_DOCUMENT_ACCEPT, FARM_DOCUMENT_MAX_BYTES, farmDocumentTypeOf, type FarmDocument } from '@crm/shared';
 import { DocumentManager, type DocumentItem, type DocumentUploadOptions } from '@crm/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -35,7 +30,8 @@ function categoriesOf(active: { id: string; name: string }[], documents: readonl
   const known = new Set(active.map(({ id }) => id));
   const inactive = new Map<string, { id: string; name: string }>();
   for (const { category } of documents) {
-    if (!known.has(category.id) && !inactive.has(category.id)) inactive.set(category.id, { id: category.id, name: category.name });
+    if (!known.has(category.id) && !inactive.has(category.id))
+      inactive.set(category.id, { id: category.id, name: category.name });
   }
   return [...active, ...inactive.values()];
 }
@@ -122,9 +118,7 @@ export function FarmDocumentsSection() {
         accept={FARM_DOCUMENT_ACCEPT}
         maxSize={FARM_DOCUMENT_MAX_BYTES}
         upload={canEdit ? upload : undefined}
-        onUploaded={() =>
-          void queryClient.invalidateQueries({ queryKey: tenantQueryKey(slug, 'farms', farmId, 'documents') })
-        }
+        onUploaded={() => void queryClient.invalidateQueries({ queryKey: tenantQueryKey(slug, 'farms', farmId, 'documents') })}
         onDownload={(item) => void download(item)}
       />
     </div>

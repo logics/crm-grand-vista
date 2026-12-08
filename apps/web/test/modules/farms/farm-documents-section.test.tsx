@@ -111,7 +111,10 @@ describe('seção "Documentos" da ficha da fazenda', () => {
     const posted: { purpose: string; variants: { name: string; contentType: string; size: number }[] }[] = [];
     const user = userEvent.setup();
 
-    await user.upload(await screen.findByLabelText('Selecionar arquivos para Mapas'), new File(['<kml/>'], 'Perímetro.KML', { type: '' }));
+    await user.upload(
+      await screen.findByLabelText('Selecionar arquivos para Mapas'),
+      new File(['<kml/>'], 'Perímetro.KML', { type: '' }),
+    );
 
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]).toEqual({
@@ -124,9 +127,16 @@ describe('seção "Documentos" da ficha da fazenda', () => {
   });
 
   it('"Baixar" pede a URL com attachment só no clique e baixa por ela', async () => {
-    const { api } = open({ items: [document({ filename: 'Foto.heic', contentType: 'image/heic' })], truncated: false }, undefined, {
-      '/e/grand-vista/uploads/u1/url?disposition=attachment': { url: 'https://r2.test/arquivo?assinatura=1', expiresAt: '2026-07-25T00:00:00.000Z' },
-    });
+    const { api } = open(
+      { items: [document({ filename: 'Foto.heic', contentType: 'image/heic' })], truncated: false },
+      undefined,
+      {
+        '/e/grand-vista/uploads/u1/url?disposition=attachment': {
+          url: 'https://r2.test/arquivo?assinatura=1',
+          expiresAt: '2026-07-25T00:00:00.000Z',
+        },
+      },
+    );
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
     const user = userEvent.setup();
 
