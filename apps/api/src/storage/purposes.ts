@@ -2,7 +2,7 @@
 // entrega na montagem da aplicação (`createApp`). Sem estado global, e módulo
 // novo não toca o storage.
 import type { Transaction } from '@crm/db';
-import type { CreateUploadInput, PermissionCode } from '@crm/shared';
+import { formatBytes, type CreateUploadInput, type PermissionCode } from '@crm/shared';
 import type { EffectiveAccess } from '../authorization/effective-access.js';
 
 export interface UploadVariantRule {
@@ -74,7 +74,7 @@ export function createPurposeRegistry(purposes: readonly UploadPurpose[]): Purpo
 export function findVariantProblem(
   purpose: UploadPurpose,
   declared: readonly DeclaredVariant[],
-): { variant: string; reason: string } | null {
+): { variant: string; reason: string; message?: string } | null {
   const seen = new Set<string>();
   for (const { name, contentType, size } of declared) {
     const problem = (reason: string) => ({ variant: name, reason });
@@ -84,7 +84,14 @@ export function findVariantProblem(
     seen.add(name);
     if (!rule.contentTypes.includes(contentType)) return problem(`tipo "${contentType}" não aceito`);
     if (size <= 0) return problem('tamanho deve ser maior que zero');
-    if (size > rule.maxBytes) return problem(`tamanho acima do máximo de ${rule.maxBytes} bytes`);
+    if (size > rule.maxBytes) {
+      const limit = formatBytes(rule.maxBytes);
+      return {
+        ...problem(`tamanho acima do máximo de ${limit}`),
+        // Chega à tela de quem anexa: sem o nome técnico da variante, com o que fazer.
+        message: `O arquivo tem ${formatBytes(size, { roundUp: true })} e passa do limite de ${limit} por arquivo. Comprima ou divida em partes menores.`,
+      };
+    }
   }
   const missing = Object.entries(purpose.variants).find(([name, { required }]) => required && !seen.has(name));
   return missing ? { variant: missing[0], reason: 'obrigatória, mas não informada' } : null;

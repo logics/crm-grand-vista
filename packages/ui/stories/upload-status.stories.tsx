@@ -30,8 +30,11 @@ export const Recusados: Story = {
   render: () => (
     <RejectedFiles
       files={[
-        { file: new File([], 'planta-da-sede.dwg'), reason: 'tipo de arquivo não aceito' },
-        { file: new File([], 'georreferenciamento.zip'), reason: 'maior que 20 MB' },
+        { file: new File([], 'planta-da-sede.dwg'), reason: 'não é de um tipo aceito aqui. Escolha outro arquivo.' },
+        {
+          file: new File([], 'paparazzifotografia_fotos-paparazzi-cana-brava_2025-12-19_1500.zip'),
+          reason: 'tem 312 MB e passa do limite de 200 MB por arquivo. Comprima ou divida em partes menores.',
+        },
       ]}
     />
   ),

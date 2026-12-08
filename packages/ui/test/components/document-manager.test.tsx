@@ -324,8 +324,10 @@ describe('DocumentManager — envio', () => {
       pdf('ok.pdf'),
     ], { applyAccept: false });
 
-    expect(screen.getByRole('alert')).toHaveTextContent('grande.pdf: maior que 1 KB');
-    expect(screen.getByRole('alert')).toHaveTextContent('foto.jpg: tipo de arquivo não aceito');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '“grande.pdf” tem 2 KB e passa do limite de 1 KB por arquivo. Comprima ou divida em partes menores.',
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('“foto.jpg” não é de um tipo aceito aqui. Escolha outro arquivo.');
     expect(upload).toHaveBeenCalledOnce();
   });
 });
