@@ -402,14 +402,23 @@ export {
   FARM_DOCUMENT_FILENAME_MAX_LENGTH,
   FARM_DOCUMENT_FILENAME_REQUIRED_MESSAGE,
   FARM_DOCUMENT_FILENAME_TOO_LONG_MESSAGE,
+  FARM_DOCUMENT_EXTENSION_LOCKED_MESSAGE,
   FARM_DOCUMENT_MAX_BYTES,
+  FARM_DOCUMENT_NOTES_MAX_LENGTH,
   FARM_DOCUMENT_TYPES,
   FARM_DOCUMENT_TYPE_MISMATCH_MESSAGE,
   FARM_DOCUMENT_TYPE_NOT_ACCEPTED_MESSAGE,
   attachFarmDocumentSchema,
+  farmDocumentExtensionKept,
   farmDocumentFilenameSchema,
   farmDocumentMatchesType,
   farmDocumentTypeOf,
   fileExtensionOf,
+  updateFarmDocumentSchema,
 } from './farm-document.js';
-export type { AttachFarmDocumentInput, FarmDocument, FarmDocumentList } from './farm-document.js';
+export type {
+  AttachFarmDocumentInput,
+  FarmDocument,
+  FarmDocumentList,
+  UpdateFarmDocumentInput,
+} from './farm-document.js';

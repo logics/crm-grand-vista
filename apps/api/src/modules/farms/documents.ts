@@ -7,12 +7,15 @@ import {
   FARM_DOCUMENT_CATEGORY_INACTIVE_MESSAGE,
   FARM_DOCUMENT_CATEGORY_UNKNOWN_MESSAGE,
   FARM_DOCUMENT_CONTENT_TYPES,
+  FARM_DOCUMENT_EXTENSION_LOCKED_MESSAGE,
   FARM_DOCUMENT_MAX_BYTES,
   FARM_DOCUMENT_TYPE_MISMATCH_MESSAGE,
+  farmDocumentExtensionKept,
   farmDocumentMatchesType,
   type AttachFarmDocumentInput,
   type FarmDocument,
   type FarmDocumentList,
+  type UpdateFarmDocumentInput,
 } from '@crm/shared';
 import { and, eq, sql } from 'drizzle-orm';
 import type { EffectiveAccess } from '../../authorization/effective-access.js';
@@ -170,5 +173,54 @@ export async function attachFarmDocument(
     .from(farmDocuments)
     .innerJoin(documentCategories, eq(documentCategories.id, farmDocuments.documentCategoryId))
     .where(eq(farmDocuments.id, created.id));
+  return serialize(row!);
+}
+
+/**
+ * Edita nome, nota e categoria; grava só o que mudou. A fazenda no escopo e o documento dela
+ * (404 nos dois casos); a extensão do nome é travada; a categoria só é conferida quando troca
+ * (a que já estava gravada e ficou inativa continua valendo). Sem mudança efetiva, nada é escrito.
+ */
+export async function updateFarmDocument(
+  tx: Transaction,
+  actor: AuditActor & { tenantId: string },
+  access: EffectiveAccess,
+  farmId: string,
+  documentId: string,
+  input: UpdateFarmDocumentInput,
+): Promise<FarmDocument | 'not-found' | FarmRejection> {
+  const [farm] = await tx
+    .select({ id: farms.id })
+    .from(farms)
+    .where(and(eq(farms.id, farmId), farmScopeOf(access)))
+    .for('key share', { of: farms });
+  if (!farm) return 'not-found';
+  const [current] = await tx
+    .select()
+    .from(farmDocuments)
+    .where(and(eq(farmDocuments.id, documentId), eq(farmDocuments.farmId, farmId)))
+    .for('update');
+  if (!current) return 'not-found';
+
+  const set: Partial<typeof farmDocuments.$inferInsert> = {};
+  if (input.filename !== undefined && input.filename !== current.filename) {
+    if (!farmDocumentExtensionKept(current.filename, input.filename)) {
+      return { rejected: FARM_DOCUMENT_EXTENSION_LOCKED_MESSAGE, field: 'filename' };
+    }
+    set.filename = input.filename;
+  }
+  if (input.notes !== undefined && input.notes !== current.notes) set.notes = input.notes;
+  if (input.categoryId !== undefined && input.categoryId !== current.documentCategoryId) {
+    const rejection = await categoryRejection(tx, input.categoryId);
+    if (rejection) return rejection;
+    set.documentCategoryId = input.categoryId;
+  }
+  if (Object.keys(set).length > 0) await auditedWrites(tx, actor).update(farmDocuments, set, eq(farmDocuments.id, documentId));
+
+  const [row] = await tx
+    .select(documentColumns)
+    .from(farmDocuments)
+    .innerJoin(documentCategories, eq(documentCategories.id, farmDocuments.documentCategoryId))
+    .where(eq(farmDocuments.id, documentId));
   return serialize(row!);
 }

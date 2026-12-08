@@ -10,6 +10,7 @@ import {
   farmListQuerySchema,
   farmOptionsQuerySchema,
   attachFarmDocumentSchema,
+  updateFarmDocumentSchema,
   updateFarmSchema,
 } from '@crm/shared';
 import { zValidator } from '@hono/zod-validator';
@@ -18,7 +19,7 @@ import { z } from 'zod';
 import { databaseError, SQLSTATE } from '../../database-error.js';
 import { requirePermission } from '../../authorization/route-access.js';
 import { listFarmOptions } from './options.js';
-import { attachFarmDocument, checkAttachable, FARM_DOCUMENT_PURPOSE, listFarmDocuments, typeMismatch } from './documents.js';
+import { attachFarmDocument, checkAttachable, FARM_DOCUMENT_PURPOSE, listFarmDocuments, typeMismatch, updateFarmDocument } from './documents.js';
 import { UploadRejectedError, uploadErrorResponse, verifyUpload } from '../../storage/attach.js';
 import type { StorageBucket } from '../../storage/service.js';
 import { farmReferralHistoryChild, referralRefusal } from '../referrals/routes.js';
@@ -152,6 +153,21 @@ export function createFarmsRoutes({ storage }: { storage: StorageBucket }) {
       if (isRejection(result)) return c.json(rejection(result.rejected, result.field), 400);
       return c.json(result, 201);
     })
+    .patch(
+      '/:id/documents/:documentId',
+      requirePermission('fazendas.editar'),
+      zValidator('json', updateFarmDocumentSchema),
+      async (c) => {
+        if (!isId(c) || !idSchema.safeParse(c.req.param('documentId')).success) return c.json(notFound, 404);
+        const { tenant, userId, access, withTenant } = c.var;
+        const result = await withTenant((tx) =>
+          updateFarmDocument(tx, { tenantId: tenant.id, userId }, access, c.req.param('id'), c.req.param('documentId'), c.req.valid('json')),
+        );
+        if (result === 'not-found') return c.json(notFound, 404);
+        if (isRejection(result)) return c.json(rejection(result.rejected, result.field), 400);
+        return c.json(result, 200);
+      },
+    )
     .patch('/:id', requirePermission('fazendas.editar'), zValidator('json', updateFarmSchema), async (c) => {
       if (!isId(c)) return c.json(notFound, 404);
       const { tenant, userId, access, withTenant } = c.var;

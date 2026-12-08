@@ -3,6 +3,7 @@
 // A tabela é usada pelo front (`accept` e o tipo declarado no envio), pela
 // finalidade de envio da API e pela validação do nome: uma lista, três consumidores.
 import { z } from 'zod';
+import { optionalText } from './text.js';
 
 /** Extensão (sem ponto, minúscula) → `content-type` exato do envio. */
 export const FARM_DOCUMENT_TYPES: Readonly<Record<string, string>> = {
@@ -51,6 +52,8 @@ export const FARM_DOCUMENT_TYPE_MISMATCH_MESSAGE = 'A extensão do nome não cor
 export const FARM_DOCUMENT_CATEGORY_UNKNOWN_MESSAGE = 'Categoria de documento não encontrada.';
 export const FARM_DOCUMENT_CATEGORY_INACTIVE_MESSAGE = 'Esta categoria está inativa.';
 export const FARM_DOCUMENT_ALREADY_ATTACHED_MESSAGE = 'Este arquivo já foi anexado.';
+export const FARM_DOCUMENT_EXTENSION_LOCKED_MESSAGE = 'A extensão do arquivo não pode mudar.';
+export const FARM_DOCUMENT_NOTES_MAX_LENGTH = 2000;
 
 /** A extensão do nome, sem ponto e em minúscula; nula sem extensão (`.gitignore` e `nome.` também). */
 export function fileExtensionOf(filename: string): string | null {
@@ -88,6 +91,21 @@ export const attachFarmDocumentSchema = z.object({
 });
 
 export type AttachFarmDocumentInput = z.infer<typeof attachFarmDocumentSchema>;
+
+/** Se o nome novo guarda a extensão do atual, sem distinguir caixa (a extensão do documento é travada). */
+export const farmDocumentExtensionKept = (current: string, next: string) => fileExtensionOf(current) === fileExtensionOf(next);
+
+/**
+ * `PATCH /farms/:id/documents/:documentId`: qualquer subconjunto. A nota vazia vira nula e tem até
+ * 2.000 caracteres; a extensão travada é conferida pelo serviço contra o nome gravado.
+ */
+export const updateFarmDocumentSchema = z.object({
+  filename: farmDocumentFilenameSchema.optional(),
+  notes: optionalText(FARM_DOCUMENT_NOTES_MAX_LENGTH, 'A nota').optional(),
+  categoryId: z.uuid('Informe a categoria do documento.').optional(),
+});
+
+export type UpdateFarmDocumentInput = z.output<typeof updateFarmDocumentSchema>;
 
 /** Documento anexado à fazenda; a categoria vem com o nome de hoje e se está ativa. */
 export interface FarmDocument {
