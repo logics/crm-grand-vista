@@ -27,7 +27,7 @@ import { deleteFarm, fetchFarm, fetchFarmHistory } from './farms-api.js';
 
 /** Aviso do diálogo de exclusão: os documentos saem junto e os arquivos não voltam. Nulo sem documentos. */
 function documentsWarning(count: number): string | null {
-  if (count === 0) return null;
+  if (!(count > 0)) return null;
   const subject =
     count === 1 ? 'O documento da fazenda também será apagado' : `Os ${count} documentos da fazenda também serão apagados`;
   return `${subject}, sem possibilidade de recuperação.`;
