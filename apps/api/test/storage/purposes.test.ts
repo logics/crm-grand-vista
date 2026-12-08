@@ -79,6 +79,13 @@ describe('variantes declaradas no pedido', () => {
     expect(findVariantProblem(TEST_PURPOSE, declared)).toEqual({ variant, reason });
   });
 
+  it('variante derivada acima do máximo fica com o texto técnico, sem a mensagem humana', () => {
+    expect(findVariantProblem(TEST_PURPOSE, [original, { ...thumb, size: 2048 }])).toEqual({
+      variant: 'thumb',
+      reason: 'tamanho acima do máximo de 256 bytes',
+    });
+  });
+
   it('tamanho acima do máximo traz a mensagem humana, com tamanho, limite e o que fazer', () => {
     expect(findVariantProblem(TEST_PURPOSE, [{ ...original, size: 2048 }])).toEqual({
       variant: 'original',

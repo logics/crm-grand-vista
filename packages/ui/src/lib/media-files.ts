@@ -67,7 +67,7 @@ export function screenFiles(files: File[], { accept, maxSize, maxFiles, current 
 
 /**
  * Encurta o nome no meio para caber em uma linha, mantendo o começo, o fim do
- * nome e a extensão: "paparazzifotografia_fotos…_1500.zip". Nome que cabe fica
+ * nome e a extensão: "paparazzifotografi…a_2025-12-19_1500.zip". Nome que cabe fica
  * como está. Extensão muito longa (mais de 12 caracteres) é tratada como parte do nome.
  */
 export function truncateFileName(name: string, max = 40): string {

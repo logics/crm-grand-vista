@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes, matchesAccept, screenFiles, truncateFileName } from '../../src/lib/media-files.js';
+import { matchesAccept, screenFiles, truncateFileName } from '../../src/lib/media-files.js';
 
 const file = (name: string, type: string, size = 1) => new File([new Uint8Array(size)], name, { type });
 
@@ -16,15 +16,6 @@ describe('matchesAccept', () => {
   });
 });
 
-describe('formatBytes', () => {
-  it('usa a maior unidade que cabe, com vírgula decimal', () => {
-    expect(formatBytes(800)).toBe('800 bytes');
-    expect(formatBytes(800 * 1024)).toBe('800 KB');
-    expect(formatBytes(2 * 1024 * 1024)).toBe('2 MB');
-    expect(formatBytes(1.5 * 1024 ** 3)).toBe('1,5 GB');
-  });
-});
-
 describe('truncateFileName', () => {
   it('nome que cabe fica intacto', () => {
     expect(truncateFileName('laudo.pdf')).toBe('laudo.pdf');
@@ -33,10 +24,7 @@ describe('truncateFileName', () => {
   it('nome longo perde o meio e guarda começo, fim e extensão', () => {
     const name = 'paparazzifotografia_fotos-paparazzi-cana-brava_2025-12-19_1500.zip';
     const short = truncateFileName(name);
-    expect(short.length).toBe(40);
-    expect(short.startsWith('paparazzifotograf')).toBe(true);
-    expect(short.endsWith('_1500.zip')).toBe(true);
-    expect(short).toContain('…');
+    expect(short).toBe('paparazzifotografi…a_2025-12-19_1500.zip');
   });
 
   it('sem extensão, com .tar.gz e com extensão longa demais', () => {

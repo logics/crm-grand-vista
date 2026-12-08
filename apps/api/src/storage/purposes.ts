@@ -86,10 +86,14 @@ export function findVariantProblem(
     if (size <= 0) return problem('tamanho deve ser maior que zero');
     if (size > rule.maxBytes) {
       const limit = formatBytes(rule.maxBytes);
+      const found = problem(`tamanho acima do máximo de ${limit}`);
+      // Só a variante `original` é o arquivo da pessoa: a mensagem dela chega à tela, sem o nome
+      // técnico da variante e com o que fazer. As derivadas ficam com o texto técnico.
+      if (name !== 'original') return found;
+      const actual = formatBytes(size, { roundUp: true });
       return {
-        ...problem(`tamanho acima do máximo de ${limit}`),
-        // Chega à tela de quem anexa: sem o nome técnico da variante, com o que fazer.
-        message: `O arquivo tem ${formatBytes(size, { roundUp: true })} e passa do limite de ${limit} por arquivo. Comprima ou divida em partes menores.`,
+        ...found,
+        message: `O arquivo tem ${actual} e passa do limite de ${limit} por arquivo. Comprima ou divida em partes menores.`,
       };
     }
   }

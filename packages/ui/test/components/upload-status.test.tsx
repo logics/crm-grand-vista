@@ -61,8 +61,7 @@ describe('RejectedFiles', () => {
     render(<RejectedFiles files={[{ file: new File([], name), reason: 'tem 312 MB.' }]} />);
     const visible = screen.getByTitle(name);
     expect(visible).toHaveAttribute('aria-hidden', 'true');
-    expect(visible.textContent).toMatch(/^paparazzi.+….+_1500\.zip$/);
-    expect(visible.textContent!.length).toBeLessThanOrEqual(40);
+    expect(visible.textContent).toBe('paparazzifotografi…a_2025-12-19_1500.zip');
     expect(screen.getByText(name, { selector: '.sr-only' })).toBeInTheDocument();
   });
 
