@@ -105,6 +105,13 @@ As culturas que a fazenda produz ou comporta, das mesmas entradas que o comprado
 **Situação documental**:
 Resumo do estado da documentação do imóvel — regular, com pendências ou irregular —, com o detalhe em texto. Não substitui os checklists da due diligence, que aprofundam a documentação dentro de uma oportunidade.
 
+**Documento da fazenda**:
+Arquivo anexado à fazenda (matrícula, CAR, laudo, mapa…), classificado em exatamente uma categoria de documento. Quem vê a fazenda vê todos os documentos dela. Não altera a situação documental, que é juízo do corretor.
+_Avoid_: "documento" sozinho (colide com **documento do contato**, o CPF/CNPJ); "anexo" é aceitável em prosa, não como nome de entidade
+
+**Categoria de documento**:
+Cadastro auxiliar da empresa que organiza os documentos da fazenda (CAR, CCIR, Matrículas, Georreferenciamento…).
+
 ### Oportunidade e funil
 
 **Oportunidade**:

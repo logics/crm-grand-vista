@@ -142,7 +142,7 @@ Modela "o Pedro veio pelo João, que pegou com o Sebastião" e "essa fazenda vei
 | `farm_aptitudes` | `farm_id` (CASCADE), `aptitude_id`. UNIQUE `(farm_id, aptitude_id)` — a demanda casa quando a aptidão procurada está entre as da fazenda |
 | `farm_galleries` | `farm_id`, `name`, `display_order`. Sem tipo: a galeria é identificada só pelo nome |
 | `farm_media` | `farm_id`, `gallery_id`, `kind` CHECK `('photo','video')`, `upload_id` UNIQUE → `storage_uploads` `RESTRICT`, `filename`, `content_type`, `size_bytes`, `width`, `height`, `duration_seconds`, `display_order` |
-| `farm_documents` | `farm_id`, `document_category_id`, `upload_id` UNIQUE → `storage_uploads` `RESTRICT`, `filename`, `content_type`, `size_bytes`, `notes` |
+| `farm_documents` | `farm_id` (CASCADE), `document_category_id` (RESTRICT), `upload_id` UNIQUE → `storage_uploads` `RESTRICT`, `filename` (1–255), `content_type`, `size_bytes` bigint, `notes`. Índice `(farm_id, filename collate "pt-BR-x-icu", created_at, id)` — a ordem da seção. Filho declarado no histórico da fazenda (`fase-1-fazendas-documentos`) |
 
 ### Armazenamento de arquivos — **Fase 1** (`fase-1-r2`, ADR 0006)
 

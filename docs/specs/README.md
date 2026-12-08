@@ -79,7 +79,7 @@ r2 ─────────────────────────�
 | `fase-1-cotacoes.md` | `crop_quotes` por cultura, praça e data, e o cálculo puro do equivalente em reais de uma avaliação em sacas. Até ela chegar, a ficha mostra a avaliação em sacas sem equivalente | fazendas |
 | `fase-1-fazendas-galerias.md` | Galerias nomeadas e fotos | fazendas, r2 |
 | `fase-1-fazendas-videos.md` | Vídeos nas galerias — sem migration, `farm_media.kind` já aceita `video` | fazendas-galerias |
-| `fase-1-fazendas-documentos.md` | Documentos por categoria | fazendas, r2 |
+| [`fase-1-fazendas-documentos.md`](fase-1-fazendas-documentos.md) | `farm_documents` e a finalidade `farm_document` (tipos por extensão numa tabela única do `shared`, até 200 MiB); rotas sob a fazenda — listar (teto de 1.000), anexar, editar nome, nota e categoria, remover —, cada uma um save com entrada no histórico; seção "Documentos" na ficha sobre o `DocumentManager` (troca de categoria, extensão travada, categoria inativa somente leitura, abrir × baixar); exclusão da fazenda leva os documentos auditados e o arquivo some do R2 pela limpeza | fazendas, r2 |
 | [`fase-1-cadeia-de-indicacao.md`](fase-1-cadeia-de-indicacao.md) | `referral_links` nos dois lados (contato e fazenda) de uma vez, gravada no save do registro, com o `ReferralChainEditor` nos dois formulários; "Indicações feitas" na ficha do contato e o filtro "Indicado por" nas duas listas, sobre o escopo da própria listagem | contatos, fazendas |
 | `fase-1-campos-personalizados.md` | Definição em Configurações (`custom_field_defs`) e renderização e validação do `custom_fields` nas fichas de contato e de fazenda. Última da fase | contatos, fazendas |
 | `fase-1-homologacao.md` | Troca de ambientes e pipeline com aprovação — ver abaixo | fim da fase |
