@@ -151,6 +151,69 @@ describe('seção "Documentos" da ficha da fazenda', () => {
     click.mockRestore();
   });
 
+  it('com fazendas.editar, "Remover" confirma, chama o DELETE da fazenda e o documento some da lista', async () => {
+    const items = [document(), document({ id: 'd2', uploadId: 'u2', filename: 'Mapa.pdf' })];
+    open(undefined, undefined, {
+      '/e/grand-vista/farms/f1/documents': () =>
+        new Response(JSON.stringify({ items, truncated: false }), { headers: { 'content-type': 'application/json' } }),
+    });
+    const real = globalThis.fetch;
+    const deleted: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = input instanceof Request ? input : null;
+        const url = new URL(request?.url ?? String(input));
+        if ((request?.method ?? init?.method) === 'DELETE') {
+          deleted.push(url.pathname);
+          items.splice(0, 1);
+          return new Response(null, { status: 204 });
+        }
+        return real(input, init);
+      }),
+    );
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Remover Matrícula 123.pdf' }));
+    expect(deleted).toEqual([]);
+    await user.click(await screen.findByRole('button', { name: 'Remover' }));
+
+    await waitFor(() => expect(screen.queryByRole('listitem', { name: 'Matrícula 123.pdf' })).not.toBeInTheDocument());
+    expect(deleted).toEqual(['/e/grand-vista/farms/f1/documents/d1']);
+    expect(screen.getByRole('listitem', { name: 'Mapa.pdf' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Documentos · 1' })).toBeInTheDocument();
+  });
+
+  it('a recusa da API ao remover aparece no alerta da seção e a lista é recarregada', async () => {
+    const items = [document()];
+    open(undefined, undefined, {
+      '/e/grand-vista/farms/f1/documents': () =>
+        new Response(JSON.stringify({ items, truncated: false }), { headers: { 'content-type': 'application/json' } }),
+    });
+    const real = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = input instanceof Request ? input : null;
+        if ((request?.method ?? init?.method) === 'DELETE') {
+          items.length = 0;
+          return new Response(JSON.stringify({ error: { code: 'not_found', message: 'Fazenda não encontrada.' } }), {
+            status: 404,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return real(input, init);
+      }),
+    );
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Remover Matrícula 123.pdf' }));
+    await user.click(await screen.findByRole('button', { name: 'Remover' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Fazenda não encontrada.');
+    await waitFor(() => expect(screen.queryByRole('listitem', { name: 'Matrícula 123.pdf' })).not.toBeInTheDocument());
+  });
+
   it('não aparece no formulário de nova fazenda', async () => {
     stubFakeApi({ session: session(), permissions: ['fazendas.ver', 'fazendas.criar'], dataScopes: { fazendas: 'all' } });
     renderApp('/e/grand-vista/farms/new');

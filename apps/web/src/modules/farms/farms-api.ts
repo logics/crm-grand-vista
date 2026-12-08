@@ -140,6 +140,14 @@ export async function attachFarmDocument(slug: string, id: string, json: AttachF
   return (await response.json()) as FarmDocument;
 }
 
+/** Remove o documento da fazenda (204). A recusa traz a mensagem pronta da API. */
+export async function deleteFarmDocument(slug: string, id: string, documentId: string): Promise<void> {
+  const response = await api.e[':tenant'].farms[':id'].documents[':documentId'].$delete({
+    param: { tenant: slug, id, documentId },
+  });
+  if (response.status !== 204) throw await failure(response);
+}
+
 /** As categorias de documento ativas da empresa, na ordem do cadastro (leitura de apoio: basta o vínculo). */
 export async function fetchDocumentCategories(slug: string): Promise<{ id: string; name: string }[]> {
   const response = await api.e[':tenant'].settings.vocabularies[':vocabulary'].options.$get({

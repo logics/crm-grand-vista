@@ -22,12 +22,13 @@ import {
 } from '@crm/shared';
 import { loadApiEnv } from '@crm/shared/env';
 import { eq, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../../src/app.js';
+import { unrestrictedAccess } from '../../../src/authorization/effective-access.js';
 import { createAuth } from '../../../src/modules/auth/auth.js';
-import { farmDocumentsQuery } from '../../../src/modules/farms/documents.js';
-import { seedAccessProfiles } from '../../../src/provisioning/seeded-access-profiles.js';
+import { farmDocumentsQuery, removeFarmDocument } from '../../../src/modules/farms/documents.js';
 import { createPeriodicExecutor } from '../../../src/periodic-tasks/executor.js';
+import { SEEDED_ACCESS_PROFILES, seedAccessProfiles } from '../../../src/provisioning/seeded-access-profiles.js';
 import { STORAGE_CLEANUP_TASK, createStorageCleanupTask } from '../../../src/storage/cleanup.js';
 import { createS3Client } from '../../../src/storage/s3-client.js';
 import { storageKey } from '../../../src/storage/service.js';
@@ -464,14 +465,132 @@ describe('documentos da fazenda', () => {
     });
   });
 
+  const objectKeys = async (prefix: string) =>
+    ((await s3.send(new ListObjectsV2Command({ Bucket: env.R2_BUCKET, Prefix: prefix }))).Contents ?? []).map(({ Key }) => Key);
+  const uploadRow = async (id: string) =>
+    (await db.withTenant(tenant.id, (tx) => tx.select().from(storageUploads).where(eq(storageUploads.id, id))))[0];
+  const remove = (id: string, documentId: string, cookie = managerCookie) =>
+    app.request(farmUrl(id, `/documents/${documentId}`), { method: 'DELETE', headers: { cookie } });
+  /** Status de significado `inactive` da empresa de teste: o existente ou, na falta, um novo. */
+  const inactiveStatusId = async () =>
+    db.withTenant(tenant.id, async (tx) => {
+      const [found] = await tx.select().from(commercialStatuses).where(eq(commercialStatuses.systemMeaning, 'inactive'));
+      if (found) return found.id;
+      const [created] = await tx
+        .insert(commercialStatuses)
+        .values({ tenantId: tenant.id, name: 'Desativada', systemMeaning: 'inactive' })
+        .returning();
+      return created!.id;
+    });
+
+  describe('remover (critérios 9 e 12)', () => {
+    it('204: some da lista, o envio vai a deleting, o histórico diz "Documento removido" e a limpeza apaga objeto e linha', async () => {
+      const created = await attachFile('Matrícula 123 removida.pdf');
+      const key = (await objectKeys(`${tenant.id}/`)).find((candidate) => candidate!.includes(created.uploadId));
+      expect(key).toBeDefined();
+
+      const response = await remove(farmId, created.id);
+      expect(response.status).toBe(204);
+      expect(await response.text()).toBe('');
+
+      expect((await list()).items.map((item) => item.id)).not.toContain(created.id);
+      expect((await uploadRow(created.uploadId))?.status).toBe('deleting');
+      expect((await history()).entries[0]).toMatchObject({
+        title: 'Documento removido',
+        children: [{ title: 'Documento removido: Matrícula 123 removida.pdf' }],
+      });
+
+      // A limpeza real, pelo executor, só com a empresa de teste.
+      const executor = createPeriodicExecutor({
+        tasks: [
+          createStorageCleanupTask({
+            storage: { client: s3, bucket: env.R2_BUCKET },
+            logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+          }),
+        ],
+        listTenants: async () => [{ id: tenant.id, slug: tenant.slug }],
+        withTenant: (tenantId, fn) => db.withTenant(tenantId, fn),
+        logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      });
+      await executor.runOnce('storage-cleanup');
+      expect(await uploadRow(created.uploadId)).toBeUndefined();
+      expect(await objectKeys(key!)).toEqual([]);
+    });
+
+    it('o envio vai a deleting na mesma transação da remoção: visível nela e desfeito junto com o rollback', async () => {
+      const created = await attachFile('Atômico.pdf');
+      const boom = new Error('rollback forçado');
+      const inside: (string | undefined)[] = [];
+      await expect(
+        db.withTenant(tenant.id, async (tx) => {
+          const result = await removeFarmDocument(
+            tx,
+            { tenantId: tenant.id, userId: null },
+            unrestrictedAccess('x'),
+            farmId,
+            created.id,
+          );
+          expect(result).toBe('deleted');
+          inside.push((await tx.select().from(storageUploads).where(eq(storageUploads.id, created.uploadId)))[0]?.status);
+          throw boom;
+        }),
+      ).rejects.toBe(boom);
+      expect(inside).toEqual(['deleting']);
+      expect((await uploadRow(created.uploadId))?.status).toBe('attached');
+      expect((await list()).items.map((item) => item.id)).toContain(created.id);
+    });
+
+    it('o Corretor remove na própria fazenda sem fazendas.excluir', async () => {
+      const broker = SEEDED_ACCESS_PROFILES.find((profile) => profile.name === 'Corretor')!;
+      expect(broker.grants({ code: 'fazendas.excluir', module: 'fazendas' })).toBe(false);
+      expect(broker.grants({ code: 'fazendas.editar', module: 'fazendas' })).toBe(true);
+      const created = await attachFile('Do corretor.pdf', categoryId, brokerFarmId, brokerCookie);
+      expect((await remove(brokerFarmId, created.id, brokerCookie)).status).toBe(204);
+      expect((await list(brokerFarmId, brokerCookie)).items.map((item) => item.id)).not.toContain(created.id);
+    });
+
+    it('sem fazendas.editar é 403, e o documento continua', async () => {
+      const created = await attachFile('Protegido.pdf');
+      expect((await remove(farmId, created.id, viewerCookie)).status).toBe(403);
+      expect((await list()).items.map((item) => item.id)).toContain(created.id);
+    });
+
+    it('Corretor own em fazenda alheia: 404, e o documento continua', async () => {
+      const created = await attachFile('Alheio.pdf');
+      const response = await remove(farmId, created.id, brokerCookie);
+      expect(response.status).toBe(404);
+      expect((await json(response)).error).toEqual({ code: 'not_found', message: FARM_NOT_FOUND_MESSAGE });
+      expect((await uploadRow(created.uploadId))?.status).toBe('attached');
+    });
+
+    it('documento inexistente, de outra fazenda ou id malformado é 404', async () => {
+      const created = await attachFile('De outra fazenda.pdf');
+      expect((await remove(brokerFarmId, created.id, managerCookie)).status).toBe(404);
+      expect((await remove(farmId, '0197c000-0000-7000-8000-00000000ffff')).status).toBe(404);
+      expect((await remove(farmId, 'nao-e-uuid')).status).toBe(404);
+      expect((await remove('nao-e-uuid', created.id)).status).toBe(404);
+      expect((await list()).items.map((item) => item.id)).toContain(created.id);
+    });
+
+    it('em fazenda desativada, anexar e remover funcionam', async () => {
+      const inactiveFarm = await createFarm('Fazenda desativada para remover', managerCookie);
+      const patch = await app.request(
+        farmUrl(inactiveFarm),
+        jsonRequest('PATCH', { commercialStatusId: await inactiveStatusId() }, managerCookie),
+      );
+      expect(patch.status).toBe(200);
+      const created = await attachFile('Distrato.pdf', categoryId, inactiveFarm);
+      expect((await remove(inactiveFarm, created.id)).status).toBe(204);
+      expect((await list(inactiveFarm)).items).toEqual([]);
+      expect((await uploadRow(created.uploadId))?.status).toBe('deleting');
+    });
+  });
+
   describe('fazenda desativada', () => {
     it('continua aceitando documentos', async () => {
-      const [inactive] = await db.withTenant(tenant.id, (tx) =>
-        tx.insert(commercialStatuses).values({ tenantId: tenant.id, name: 'Desativada', systemMeaning: 'inactive' }).returning(),
-      );
       const response = await app.request(
         farmUrl(farmId),
-        jsonRequest('PATCH', { commercialStatusId: inactive!.id }, managerCookie),
+        jsonRequest('PATCH', { commercialStatusId: await inactiveStatusId() }, managerCookie),
       );
       expect(response.status).toBe(200);
       expect((await attachFile('Distrato.pdf')).filename).toBe('Distrato.pdf');
