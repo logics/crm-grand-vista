@@ -3,7 +3,7 @@ import { cn } from '../lib/cn.js';
 import { documentKind } from '../lib/document-kind.js';
 import { formatBytes, type RejectedFile, screenFiles } from '../lib/media-files.js';
 import { matchesSearch } from '../lib/search-text.js';
-import { textLink } from '../lib/styles.js';
+import { disabledControl, textLink } from '../lib/styles.js';
 import { type UploadEntry, type UploadOptions, useUploadQueue } from '../lib/upload-queue.js';
 import {
   Dialog,
@@ -365,10 +365,7 @@ function DocumentRow({ name, contentType, meta, notes, actions, onOpen, disabled
             aria-label={`Abrir ${name}`}
             disabled={disabled}
             onClick={onOpen}
-            className={cn(
-              textLink,
-              'max-w-full justify-start text-left text-sm leading-snug disabled:cursor-not-allowed disabled:opacity-60',
-            )}
+            className={cn(textLink, disabledControl, 'max-w-full justify-start text-left text-sm leading-snug')}
           >
             <span className="truncate">{name}</span>
           </button>
