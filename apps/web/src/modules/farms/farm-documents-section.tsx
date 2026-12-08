@@ -1,0 +1,132 @@
+import {
+  FARM_DOCUMENT_ACCEPT,
+  FARM_DOCUMENT_MAX_BYTES,
+  farmDocumentTypeOf,
+  type FarmDocument,
+} from '@crm/shared';
+import { DocumentManager, type DocumentItem, type DocumentUploadOptions } from '@crm/ui';
+import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useParams } from 'react-router';
+import { LoadFailedState, LoadingState } from '../../shell/page-state.js';
+import { useCan } from '../../shell/tenant-access.js';
+import { tenantQueryKey, useTenantQuery, useTenantSlug } from '../../shell/tenant-query.js';
+import { uploadFile } from '../../storage/upload-file.js';
+import { attachFarmDocument, fetchDocumentCategories, fetchDocumentUrl, fetchFarmDocuments } from './farms-api.js';
+
+// Seção "Documentos" da ficha da fazenda (`docs/specs/fase-1-fazendas-documentos.md`):
+// os documentos agrupados pelas categorias da empresa. O envio sobe direto ao R2 e
+// só depois o documento é anexado; baixar pede a URL assinada no clique.
+
+const useFarmDocuments = (farmId: string) =>
+  useTenantQuery(['farms', farmId, 'documents'], (slug) => fetchFarmDocuments(slug, farmId));
+
+/** Título da seção, com a contagem: "Documentos · 12" ("1.000+" quando a lista foi cortada no teto). */
+export function FarmDocumentsTitle() {
+  const farmId = useParams().id ?? '';
+  const { data } = useFarmDocuments(farmId);
+  if (!data) return 'Documentos';
+  const count = data.truncated ? `${data.items.length.toLocaleString('pt-BR')}+` : String(data.items.length);
+  return `Documentos · ${count}`;
+}
+
+/** Categorias ativas da empresa mais as inativas que ainda têm documento (o documento nunca some da tela). */
+function categoriesOf(active: { id: string; name: string }[], documents: readonly FarmDocument[]) {
+  const known = new Set(active.map(({ id }) => id));
+  const inactive = new Map<string, { id: string; name: string }>();
+  for (const { category } of documents) {
+    if (!known.has(category.id) && !inactive.has(category.id)) inactive.set(category.id, { id: category.id, name: category.name });
+  }
+  return [...active, ...inactive.values()];
+}
+
+const toItem = (document: FarmDocument): DocumentItem => ({
+  id: document.id,
+  categoryId: document.category.id,
+  name: document.filename,
+  size: document.sizeBytes,
+  contentType: document.contentType,
+  uploadedAt: document.uploadedAt,
+  ...(document.notes ? { notes: document.notes } : {}),
+});
+
+export function FarmDocumentsSection() {
+  const slug = useTenantSlug();
+  const farmId = useParams().id ?? '';
+  const canEdit = useCan('fazendas.editar');
+  const queryClient = useQueryClient();
+  const [failure, setFailure] = useState<string | null>(null);
+  const documents = useFarmDocuments(farmId);
+  const categories = useTenantQuery(['document-categories', 'active'], fetchDocumentCategories);
+
+  if (documents.isPending || categories.isPending) return <LoadingState />;
+  if (!documents.data || !categories.data) {
+    return (
+      <LoadFailedState
+        inline
+        title="Não foi possível carregar os documentos"
+        onRetry={() => {
+          void documents.refetch();
+          void categories.refetch();
+        }}
+      />
+    );
+  }
+  const { items, truncated } = documents.data;
+
+  /** O arquivo sobe com o tipo da tabela pela extensão (o `file.type` vem vazio para `.kml` e `.dwg`) e, concluído, é anexado. */
+  const upload = async (file: File, { categoryId, onProgress, signal }: DocumentUploadOptions) => {
+    const contentType = farmDocumentTypeOf(file.name);
+    if (!contentType) throw new Error('Este tipo de arquivo não é aceito como documento da fazenda.');
+    try {
+      const { uploadId } = await uploadFile(
+        slug,
+        { purpose: 'farm_document', variants: { original: new File([file], file.name, { type: contentType }) } },
+        { onProgress, signal },
+      );
+      const created = await attachFarmDocument(slug, farmId, { uploadId, categoryId, filename: file.name });
+      setFailure(null);
+      return created;
+    } catch (error) {
+      if (!signal.aborted) setFailure(error instanceof Error ? error.message : 'Não foi possível enviar o arquivo.');
+      throw error;
+    }
+  };
+
+  const download = async (item: DocumentItem) => {
+    const document = items.find(({ id }) => id === item.id);
+    if (!document) return;
+    try {
+      const url = await fetchDocumentUrl(slug, document.uploadId);
+      const link = window.document.createElement('a');
+      link.href = url;
+      link.rel = 'noopener';
+      link.click();
+      setFailure(null);
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : 'Não foi possível baixar o arquivo.');
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-5">
+      {failure && (
+        <p role="alert" className="m-0 text-sm text-status-danger-fg">
+          {failure}
+        </p>
+      )}
+      <DocumentManager
+        categories={categoriesOf(categories.data, items)}
+        documents={items.map(toItem)}
+        truncated={truncated}
+        accept={FARM_DOCUMENT_ACCEPT}
+        maxSize={FARM_DOCUMENT_MAX_BYTES}
+        upload={canEdit ? upload : undefined}
+        onUploaded={() =>
+          void queryClient.invalidateQueries({ queryKey: tenantQueryKey(slug, 'farms', farmId, 'documents') })
+        }
+        onDownload={(item) => void download(item)}
+      />
+    </div>
+  );
+}

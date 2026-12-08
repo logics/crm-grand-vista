@@ -1,10 +1,14 @@
 import { FormSubmitError } from '@crm/ui';
 import {
   farmOptionsPageSchema,
+  vocabularyOptionsPageSchema,
   type ContactFarm,
+  type AttachFarmDocumentInput,
   type CreateFarmInput,
   type Farm,
   type FarmDetail,
+  type FarmDocument,
+  type FarmDocumentList,
   type FarmDuplicate,
   type FarmDuplicatesQuery,
   type FarmListQuery,
@@ -119,4 +123,39 @@ export async function fetchFarmsByOwner(slug: string, contactId: string, page: n
   if (!response.ok) throw new Error(`Falha ao listar as fazendas do contato: HTTP ${response.status}.`);
   return (await response.json()) as ListPage<ContactFarm>;
 
+}
+
+/** Os documentos da fazenda (até o teto) e se há mais. Sem URL de leitura: ela só se pede ao clicar. */
+export async function fetchFarmDocuments(slug: string, id: string): Promise<FarmDocumentList> {
+  const response = await api.e[':tenant'].farms[':id'].documents.$get({ param: { tenant: slug, id } });
+  // 404 não vira a página de erro da ficha: a fazenda já carregou, e a seção mostra a própria falha.
+  if (!response.ok) throw new Error(`Falha ao carregar os documentos: HTTP ${response.status}.`);
+  return (await response.json()) as FarmDocumentList;
+}
+
+/** Anexa um envio já concluído na categoria. A recusa traz a mensagem pronta da API. */
+export async function attachFarmDocument(slug: string, id: string, json: AttachFarmDocumentInput): Promise<FarmDocument> {
+  const response = await api.e[':tenant'].farms[':id'].documents.$post({ param: { tenant: slug, id }, json });
+  if (response.status !== 201) throw await failure(response);
+  return (await response.json()) as FarmDocument;
+}
+
+/** As categorias de documento ativas da empresa, na ordem do cadastro (leitura de apoio: basta o vínculo). */
+export async function fetchDocumentCategories(slug: string): Promise<{ id: string; name: string }[]> {
+  const response = await api.e[':tenant'].settings.vocabularies[':vocabulary'].options.$get({
+    param: { tenant: slug, vocabulary: 'document-categories' },
+    query: { limit: '100' },
+  });
+  if (!response.ok) throw new Error(`Falha ao carregar as categorias de documento: HTTP ${response.status}.`);
+  return (await vocabularyOptionsPageSchema.parse(await response.json())).items.map(({ id, name }) => ({ id, name }));
+}
+
+/** A URL assinada de leitura do arquivo, pedida no clique: `attachment` baixa, sem abrir no navegador. */
+export async function fetchDocumentUrl(slug: string, uploadId: string): Promise<string> {
+  const response = await api.e[':tenant'].uploads[':id'].url.$get({
+    param: { tenant: slug, id: uploadId },
+    query: { disposition: 'attachment' },
+  });
+  if (!response.ok) throw new Error('Não foi possível baixar o arquivo. Tente de novo.');
+  return ((await response.json()) as { url: string }).url;
 }

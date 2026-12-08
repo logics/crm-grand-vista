@@ -329,3 +329,15 @@ describe('DocumentManager — envio', () => {
     expect(upload).toHaveBeenCalledOnce();
   });
 });
+
+describe('DocumentManager — aviso de teto', () => {
+  it('avisa que só os primeiros 1.000 aparecem quando truncated', () => {
+    render(<DocumentManager categories={categories} documents={documents} truncated />);
+    expect(screen.getByRole('status')).toHaveTextContent('Mostrando os primeiros 1.000 documentos.');
+  });
+
+  it('não avisa por padrão', () => {
+    render(<DocumentManager categories={categories} documents={documents} />);
+    expect(screen.queryByText(/Mostrando os primeiros/)).toBeNull();
+  });
+});
