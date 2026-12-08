@@ -3,7 +3,7 @@
 import { storageUploads, type Transaction } from '@crm/db';
 import type { S3Client } from '@aws-sdk/client-s3';
 import { sql } from 'drizzle-orm';
-import { contentDisposition, type DispositionType } from '@crm/shared';
+import { contentDisposition, isBrowserViewable, type DispositionType } from '@crm/shared';
 import type { DeclaredVariant } from './purposes.js';
 import { presignGetUrl, presignPutUrl, signedPutHeaders, UPLOAD_CACHE_CONTROL } from './s3-client.js';
 
@@ -65,24 +65,6 @@ export const READ_URL_WINDOW_MS = 6 * 60 * 60 * 1000;
 /** Vale a partir da data de assinatura: quem a recebe tem ao menos `VALIDITY - WINDOW` (6 h). */
 export const READ_URL_VALIDITY_MS = 12 * 60 * 60 * 1000;
 
-/** Tipos que o navegador abre sem baixar. Qualquer outro sai como `attachment`. */
-const VIEWABLE_CONTENT_TYPES: ReadonlySet<string> = new Set([
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/gif',
-  'image/avif',
-  'video/mp4',
-  'video/webm',
-  'video/quicktime',
-  'application/pdf',
-]);
-
-/** Sem parâmetros nem caixa: `Image/JPEG; q=1` é `image/jpeg`. */
-const mediaTypeOf = (contentType: string) => contentType.split(';', 1)[0]!.trim().toLowerCase();
-
-export const isViewable = (contentType: string): boolean => VIEWABLE_CONTENT_TYPES.has(mediaTypeOf(contentType));
-
 export interface ReadUrl {
   url: string;
   expiresAt: string;
@@ -117,7 +99,7 @@ export async function readUrl(
     bucket,
     key: storageKey(upload, variant),
     contentType: declared.content_type,
-    contentDisposition: contentDisposition(isViewable(declared.content_type) ? disposition : 'attachment', filename),
+    contentDisposition: contentDisposition(isBrowserViewable(declared.content_type) ? disposition : 'attachment', filename),
     signingDate,
     expiresInSeconds: READ_URL_VALIDITY_MS / 1000,
   });
