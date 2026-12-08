@@ -4,7 +4,12 @@ import { act, render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { type DocumentCategory, type DocumentItem, DocumentManager, type DocumentUploadOptions } from '../../src/index.js';
+import {
+  type DocumentCategory,
+  type DocumentItem,
+  DocumentManager,
+  type DocumentUploadOptions,
+} from '../../src/index.js';
 import { classesWithoutCss } from '../support/classes.js';
 import { compileStyles } from '../support/tailwind.js';
 import { fakeUpload } from '../support/upload.js';
@@ -76,9 +81,7 @@ describe('DocumentManager — agrupamento', () => {
     expect(within(row).getByRole('img', { name: 'PDF' })).toBeInTheDocument();
     expect(row).toHaveTextContent('2,4 MB · 24/07/2026');
     expect(row).toHaveTextContent('Cópia atualizada em julho');
-    expect(
-      within(screen.getByRole('listitem', { name: 'recibo-car.xlsx' })).getByRole('img', { name: 'Planilha' }),
-    ).toBeInTheDocument();
+    expect(within(screen.getByRole('listitem', { name: 'recibo-car.xlsx' })).getByRole('img', { name: 'Planilha' })).toBeInTheDocument();
   });
 
   it('reconhece o tipo pela extensão quando falta o content type', () => {
@@ -226,6 +229,22 @@ describe('DocumentManager — ações', () => {
     expect(onEdit).toHaveBeenCalledWith(old, expect.objectContaining({ categoryId: 'antiga' }));
   });
 
+  it('cancelar e reabrir o mesmo documento mostra de novo os valores atuais, não o rascunho', async () => {
+    render(<DocumentManager categories={categories} documents={documents} onEdit={vi.fn()} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Editar matricula-12345.pdf' }));
+    let dialog = screen.getByRole('dialog');
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Nome' }), '-rascunho');
+    await userEvent.click(within(dialog).getByRole('combobox', { name: 'Categoria' }));
+    await userEvent.click(screen.getByRole('option', { name: 'Fiscal' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Editar matricula-12345.pdf' }));
+    dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('textbox', { name: 'Nome' })).toHaveValue('matricula-12345');
+    expect(within(dialog).getByRole('combobox', { name: 'Categoria' })).toHaveTextContent('Jurídico');
+  });
+
   it('o diálogo e o seletor abertos só usam classes com CSS', async () => {
     const build = await compileStyles();
     render(<DocumentManager categories={categories} documents={documents} onEdit={vi.fn()} />);
@@ -289,10 +308,7 @@ describe('DocumentManager — busca', () => {
     render(
       <DocumentManager
         categories={categories}
-        documents={[
-          ...documents,
-          { id: 'certidao', categoryId: 'fiscal', name: 'Certidão negativa.pdf', size: 1, uploadedAt: '2026-01-01' },
-        ]}
+        documents={[...documents, { id: 'certidao', categoryId: 'fiscal', name: 'Certidão negativa.pdf', size: 1, uploadedAt: '2026-01-01' }]}
       />,
     );
     await userEvent.type(screen.getByRole('searchbox', { name: 'Buscar documentos' }), 'certidao');
@@ -385,12 +401,14 @@ describe('DocumentManager — envio', () => {
 
   it('recusa o que não é do tipo aceito ou passa do tamanho, dizendo o motivo', async () => {
     const { upload } = fakeUpload<DocumentUploadOptions>();
-    render(<DocumentManager categories={categories} upload={upload} accept="application/pdf,.docx" maxSize={1024} />);
-    await userEvent.upload(
-      screen.getByLabelText('Selecionar arquivos para Fiscal', { selector: 'input' }),
-      [pdf('grande.pdf', 2048), new File([], 'foto.jpg', { type: 'image/jpeg' }), pdf('ok.pdf')],
-      { applyAccept: false },
+    render(
+      <DocumentManager categories={categories} upload={upload} accept="application/pdf,.docx" maxSize={1024} />,
     );
+    await userEvent.upload(screen.getByLabelText('Selecionar arquivos para Fiscal', { selector: 'input' }), [
+      pdf('grande.pdf', 2048),
+      new File([], 'foto.jpg', { type: 'image/jpeg' }),
+      pdf('ok.pdf'),
+    ], { applyAccept: false });
 
     expect(screen.getByRole('alert')).toHaveTextContent(
       '“grande.pdf” tem 2 KB e passa do limite de 1 KB por arquivo. Comprima ou divida em partes menores.',

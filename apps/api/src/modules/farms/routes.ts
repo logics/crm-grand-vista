@@ -161,7 +161,14 @@ export function createFarmsRoutes({ storage }: { storage: StorageBucket }) {
         if (!isId(c) || !idSchema.safeParse(c.req.param('documentId')).success) return c.json(notFound, 404);
         const { tenant, userId, access, withTenant } = c.var;
         const result = await withTenant((tx) =>
-          updateFarmDocument(tx, { tenantId: tenant.id, userId }, access, c.req.param('id'), c.req.param('documentId'), c.req.valid('json')),
+          updateFarmDocument(
+            tx,
+            { tenantId: tenant.id, userId },
+            access,
+            c.req.param('id'),
+            c.req.param('documentId'),
+            c.req.valid('json'),
+          ),
         );
         if (result === 'not-found') return c.json(notFound, 404);
         if (isRejection(result)) return c.json(rejection(result.rejected, result.field), 400);

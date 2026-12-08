@@ -118,7 +118,7 @@ export function DocumentManager<T>({
   const [rejected, setRejected] = useState<RejectedFile[]>([]);
   // o documento fica guardado depois de fechar: o título não some durante a animação de saída
   const [removal, setRemoval] = useState<{ document: DocumentItem; open: boolean } | null>(null);
-  const [editing, setEditing] = useState<{ document: DocumentItem; open: boolean } | null>(null);
+  const [editing, setEditing] = useState<{ document: DocumentItem; open: boolean; opening: number } | null>(null);
 
   const queue = useUploadQueue<T, string>({
     // o dado de cada arquivo na fila é a categoria em que ele entra
@@ -206,19 +206,16 @@ export function DocumentManager<T>({
                 actions={
                   <>
                     {onDownload && (
-                      <RowAction
-                        icon="download"
-                        label={`Baixar ${item.name}`}
-                        disabled={disabled}
-                        onClick={() => onDownload(item)}
-                      />
+                      <RowAction icon="download" label={`Baixar ${item.name}`} disabled={disabled} onClick={() => onDownload(item)} />
                     )}
                     {onEdit && (
                       <RowAction
                         icon="pencil"
                         label={`Editar ${item.name}`}
                         disabled={disabled}
-                        onClick={() => setEditing({ document: item, open: true })}
+                        onClick={() =>
+                          setEditing((current) => ({ document: item, open: true, opening: (current?.opening ?? 0) + 1 }))
+                        }
                       />
                     )}
                     {onRemove && (
@@ -261,10 +258,14 @@ export function DocumentManager<T>({
         }}
       />
 
-      <Dialog open={editing?.open ?? false} onOpenChange={(open) => setEditing((current) => current && { ...current, open })}>
+      <Dialog
+        open={editing?.open ?? false}
+        onOpenChange={(open) => setEditing((current) => current && { ...current, open })}
+      >
         {editing && (
           <EditDocumentDialog
-            key={editing.document.id}
+            // cada abertura começa dos valores atuais, não do rascunho cancelado; o diálogo não desmonta ao fechar (animação de saída)
+            key={`${editing.document.id}:${editing.opening}`}
             document={editing.document}
             categories={categories}
             onSave={(changes) => {

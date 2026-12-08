@@ -368,9 +368,7 @@ describe('varredura das respostas da API', () => {
   afterAll(async () => {
     const { Contents = [] } = await s3.send(new ListObjectsV2Command({ Bucket: env.R2_BUCKET, Prefix: `${tenantId}/` }));
     if (Contents.length > 0) {
-      await s3.send(
-        new DeleteObjectsCommand({ Bucket: env.R2_BUCKET, Delete: { Objects: Contents.map(({ Key }) => ({ Key })) } }),
-      );
+      await s3.send(new DeleteObjectsCommand({ Bucket: env.R2_BUCKET, Delete: { Objects: Contents.map(({ Key }) => ({ Key })) } }));
     }
     s3.destroy();
     await pool.end();
