@@ -196,7 +196,7 @@ describe('MediaUploader', () => {
       dropFiles(pdf, png, photo('sede.jpg'));
 
       expect(upload.mock.calls.map(([file]) => file.name)).toEqual(['mapa.png', 'sede.jpg']);
-      expect(screen.getByRole('alert')).toHaveTextContent('matricula.pdf: tipo de arquivo não aceito');
+      expect(screen.getByRole('alert')).toHaveTextContent('“matricula.pdf” não é de um tipo aceito aqui. Escolha outro arquivo.');
     });
 
     it('recusa arquivo maior que o limite', async () => {
@@ -205,7 +205,9 @@ describe('MediaUploader', () => {
       await chooseFiles(photo('grande.jpg', 3 * 1024 * 1024), photo('pequena.jpg'));
 
       expect(upload).toHaveBeenCalledOnce();
-      expect(screen.getByRole('alert')).toHaveTextContent('grande.jpg: maior que 2 MB');
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        '“grande.jpg” tem 3 MB e passa do limite de 2 MB por arquivo. Comprima ou divida em partes menores.',
+      );
       expect(screen.getByText('Até 2 MB por arquivo')).toBeInTheDocument();
     });
 
@@ -215,7 +217,9 @@ describe('MediaUploader', () => {
       await chooseFiles(photo('a.jpg'), photo('b.jpg'), photo('c.jpg'));
 
       expect(upload.mock.calls.map(([file]) => file.name)).toEqual(['a.jpg', 'b.jpg']);
-      expect(screen.getByRole('alert')).toHaveTextContent('c.jpg: limite de 3 arquivos atingido');
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        '“c.jpg” ficou de fora: a lista aceita até 3 arquivos. Remova um arquivo da lista para incluir este.',
+      );
     });
 
     it('a nova seleção limpa as recusas anteriores', async () => {

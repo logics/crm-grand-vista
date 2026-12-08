@@ -168,6 +168,10 @@ export const SoLeitura: Story = {
   args: { documents, upload: undefined, onEdit: undefined, onRemove: undefined },
 };
 
+export const ListaTruncada: Story = {
+  args: { documents, truncated: true },
+};
+
 export const Desabilitado: Story = {
   args: { documents, disabled: true },
 };

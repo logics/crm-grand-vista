@@ -40,8 +40,8 @@ export function createUploadsRoutes({ storage, purposes }: { storage: StorageBuc
 
       const problem = findVariantProblem(purpose, variants);
       if (problem) {
-        const { variant, reason } = problem;
-        return c.json({ error: { ...validationError(`Variante "${variant}": ${reason}.`), variant } }, 400);
+        const { variant, reason, message } = problem;
+        return c.json({ error: { ...validationError(message ?? `Variante "${variant}": ${reason}.`), variant } }, 400);
       }
 
       const upload = await withTenant((tx) => createPendingUpload(tx, { tenantId: tenant.id, purpose: purpose.name, variants }));

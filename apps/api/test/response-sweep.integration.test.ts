@@ -2,6 +2,7 @@
 // de usuário, e nenhuma resposta pode trazer a flag de super admin — nem no
 // corpo, nem nos cabeçalhos. A lista de rotas vem do próprio app, não deste
 // arquivo: rota nova sem amostra aqui falha a suíte.
+import { DeleteObjectsCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
 import {
   accessProfiles,
   auditedWrites,
@@ -12,6 +13,7 @@ import {
   createDatabase,
   createPool,
   crops,
+  documentCategories,
   farms,
   referralLinks,
   storageUploads,
@@ -25,6 +27,8 @@ import { createApp } from '../src/app.js';
 import { createAuth } from '../src/modules/auth/auth.js';
 import { seedAccessProfiles } from '../src/provisioning/seeded-access-profiles.js';
 import { createPurposeRegistry } from '../src/storage/purposes.js';
+import { createS3Client } from '../src/storage/s3-client.js';
+import { createPendingUpload, signUploadVariants } from '../src/storage/service.js';
 import { createLinkedAccessProfile, createMembership, createTenant, createUserWithPassword } from './support/fixtures.js';
 import { loginAs } from './support/http.js';
 import { TEST_PURPOSE } from './support/upload-purposes.js';
@@ -61,6 +65,9 @@ const FLAG_PROBE = { is_super_admin: true, isSuperAdmin: true };
 /** Fazenda e o status comercial da empresa da varredura. */
 /** Envio confirmado que a amostra de leitura aponta; criado no `beforeAll`. */
 const sweepUpload = { id: '' };
+
+/** Envio `pending` com objeto no bucket e categoria que a amostra do `POST /farms/:id/documents` anexa; criados no `beforeAll`. */
+const sweepDocument = { uploadId: '', categoryId: '' };
 
 /** A finalidade de teste sem a tabela consumidora (que esta varredura não cria): lê o nome de uma constante. */
 const SWEEP_PURPOSE = { ...TEST_PURPOSE, authorizeRead: async () => 'foto.jpg' };
@@ -154,6 +161,13 @@ const SAMPLES: Record<string, (actor: Actor, tenantSlug: string) => Sample> = {
   'DELETE /e/:tenant/farms/:id': (_actor, tenantSlug) => ({
     path: `/e/${tenantSlug}/farms/${sweepFarm.delete}`,
   }),
+  'GET /e/:tenant/farms/:id/documents': (_actor, tenantSlug) => ({
+    path: `/e/${tenantSlug}/farms/${sweepFarm.id}/documents`,
+  }),
+  'POST /e/:tenant/farms/:id/documents': (_actor, tenantSlug) => ({
+    path: `/e/${tenantSlug}/farms/${sweepFarm.id}/documents`,
+    body: { ...sweepDocument, filename: 'varredura.pdf', ...FLAG_PROBE },
+  }),
   'GET /e/:tenant/farms/:id/history': (_actor, tenantSlug) => ({
     path: `/e/${tenantSlug}/farms/${sweepFarm.id}/history`,
   }),
@@ -187,6 +201,7 @@ const SWEEP_TIMEOUT_MS = 60_000;
 describe('varredura das respostas da API', () => {
   const pool = createPool(env.DATABASE_URL);
   const db = createDatabase(pool);
+  const s3 = createS3Client(env);
   const app = createApp({ auth: createAuth({ db, env }), db, env, uploadPurposes: createPurposeRegistry([SWEEP_PURPOSE]) });
 
   // `ALL` é middleware (`use`), não rota; validador e handler repetem a mesma chave.
@@ -267,9 +282,24 @@ describe('varredura das respostas da API', () => {
         })
         .returning({ id: storageUploads.id });
       sweepUpload.id = upload!.id;
+      const [category] = await tx.insert(documentCategories).values({ tenantId: tenant.id, name: 'Varredura' }).returning();
+      sweepDocument.categoryId = category!.id;
       sweepFarm.id = farm!.id;
       sweepFarm.delete = deletable!.id;
     });
+
+    // Envio de documento de verdade: o `POST` confere o objeto no bucket.
+    const pending = await db.withTenant(tenant.id, (tx) =>
+      createPendingUpload(tx, {
+        tenantId: tenant.id,
+        purpose: 'farm_document',
+        variants: [{ name: 'original', contentType: 'application/pdf', size: 10 }],
+      }),
+    );
+    for (const { url, headers } of await signUploadVariants({ client: s3, bucket: env.R2_BUCKET }, pending)) {
+      expect((await fetch(url, { method: 'PUT', headers, body: Buffer.alloc(10, 'a') })).status).toBe(200);
+    }
+    sweepDocument.uploadId = pending.id;
 
     for (const user of [commonUser, superAdmin]) {
       await createMembership(db, user.id, tenant.id, { isDefault: true });
@@ -304,7 +334,14 @@ describe('varredura das respostas da API', () => {
     );
   });
 
-  afterAll(() => pool.end());
+  afterAll(async () => {
+    const { Contents = [] } = await s3.send(new ListObjectsV2Command({ Bucket: env.R2_BUCKET, Prefix: `${tenantId}/` }));
+    if (Contents.length > 0) {
+      await s3.send(new DeleteObjectsCommand({ Bucket: env.R2_BUCKET, Delete: { Objects: Contents.map(({ Key }) => ({ Key })) } }));
+    }
+    s3.destroy();
+    await pool.end();
+  });
 
   /** Sessão nova por requisição: a rota de logout não derruba a amostra seguinte. */
   const cookieFor = async ({ credentials }: Actor): Promise<string | null> => (credentials ? loginAs(app, credentials) : null);

@@ -167,7 +167,6 @@ describe('POST /e/:tenant/uploads', () => {
     ['repetida', [original, original], 'original', 'repetida'],
     ['obrigatória ausente', [thumb], 'original', 'obrigatória, mas não informada'],
     ['tipo fora da lista', [{ ...original, contentType: 'image/png' }], 'original', 'tipo "image/png" não aceito'],
-    ['tamanho acima do máximo', [{ ...original, size: 1025 }], 'original', 'tamanho acima do máximo de 1024 bytes'],
     ['tamanho zero', [{ ...original, size: 0 }], 'original', 'tamanho deve ser maior que zero'],
     ['tamanho negativo', [{ ...original, size: -1 }], 'original', 'tamanho deve ser maior que zero'],
   ])('variante %s é 400 com a variante e o motivo, e nada é gravado', async (_case, variants, variant, reason) => {
@@ -178,6 +177,19 @@ describe('POST /e/:tenant/uploads', () => {
     const { error } = (await response.json()) as { error: { code: string; message: string; variant: string } };
     expect(error).toMatchObject({ code: 'validation_error', variant });
     expect(error.message).toBe(`Variante "${variant}": ${reason}.`);
+    expect(await uploadsOfTenant()).toHaveLength(before.length);
+  });
+
+  it('arquivo acima do máximo é 400 com mensagem humana, sem o nome da variante, e nada é gravado', async () => {
+    const before = await uploadsOfTenant();
+    const response = await request({ purpose: 'test_photo', variants: [{ ...original, size: 1025 }] });
+
+    expect(response.status).toBe(400);
+    const { error } = (await response.json()) as { error: { code: string; message: string; variant: string } };
+    expect(error).toMatchObject({ code: 'validation_error', variant: 'original' });
+    expect(error.message).toBe(
+      'O arquivo tem 1,1 KB e passa do limite de 1 KB por arquivo. Comprima ou divida em partes menores.',
+    );
     expect(await uploadsOfTenant()).toHaveLength(before.length);
   });
 

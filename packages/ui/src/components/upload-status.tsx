@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react';
 import { cn } from '../lib/cn.js';
-import type { RejectedFile } from '../lib/media-files.js';
+import { type RejectedFile, truncateFileName } from '../lib/media-files.js';
 import type { UploadEntry } from '../lib/upload-queue.js';
 import { Button } from './button.js';
 import { Icon } from './icon.js';
@@ -47,17 +47,33 @@ export type RejectedFilesProps = Omit<ComponentProps<'ul'>, 'children'> & {
   files: RejectedFile[];
 };
 
-/** Arquivos recusados na triagem, com o motivo; anunciados ao leitor de tela. Sem recusa, nada. */
+/** Arquivos recusados na triagem, com o motivo e o que fazer; anunciados ao leitor de tela. Sem recusa, nada. */
 export function RejectedFiles({ className, files, ...props }: RejectedFilesProps) {
   if (files.length === 0) return null;
   return (
     <ul data-slot="rejected-files" role="alert" className={cn('flex flex-col gap-2', className)} {...props}>
-      {files.map(({ file, reason }, index) => (
-        <li key={index} className="flex items-center gap-3 text-xs text-status-danger-fg">
-          <Icon name="alert-circle" size="sm" />
-          {file.name}: {reason}
-        </li>
-      ))}
+      {files.map(({ file, reason }, index) => {
+        const shortName = truncateFileName(file.name);
+        return (
+          <li key={index} className="flex items-start gap-3 text-xs text-status-danger-fg">
+            <Icon name="alert-circle" size="sm" />
+            <span className="min-w-0 break-words">
+              “
+              {shortName === file.name ? (
+                file.name
+              ) : (
+                <>
+                  <span title={file.name} aria-hidden="true">
+                    {shortName}
+                  </span>
+                  <span className="sr-only">{file.name}</span>
+                </>
+              )}
+              ” {reason}
+            </span>
+          </li>
+        );
+      })}
     </ul>
   );
 }

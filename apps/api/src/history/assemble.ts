@@ -56,9 +56,16 @@ export interface HistoryChildDeclaration<Table extends string = string> {
   /**
    * Complemento do título do filho, lido de uma coluna dele: "Indicador adicionado: João
    * (posição 1)". Só nos `kinds` pedidos — a posição aparece no cadastro, e na alteração
-   * ela já é uma linha própria ("Posição: 1 → 2").
+   * ela já é uma linha própria ("Posição: 1 → 2"). Se a coluna é uma referência nos
+   * metadados, `format` recebe o nome atual do referenciado ("Documento anexado:
+   * Matrícula.pdf (Matrículas)"), não o id.
    */
   qualifier?: { column: string; kinds: readonly HistoryKind[]; format: (value: string) => string };
+  /**
+   * O verbo do título por tipo de entrada, quando o padrão (adicionado, alterado,
+   * removido) não serve: o documento da fazenda é "anexado".
+   */
+  verbs?: Partial<Record<HistoryKind, string>>;
   /**
    * Coluna booleana que marca um filho entre os irmãos (o proprietário principal).
    * Não vira linha do filho: a troca vira uma alteração da entrada, "Proprietário
@@ -375,9 +382,15 @@ function titleOfChild(
   state: ChildState,
   shortTitle: string,
   name: string | null,
+  qualifierField: EntityField | undefined,
+  options: FormatOptions,
 ): string {
   const { qualifier } = declaration;
-  const raw = qualifier ? state[qualifier.column] : null;
+  const stored = qualifier ? state[qualifier.column] : null;
+  const raw =
+    qualifierField?.type === 'reference'
+      ? formatReference(options.references, qualifierField.references, stored ?? null)
+      : stored;
   const suffix = qualifier && raw && qualifier.kinds.includes(kind) ? ` (${qualifier.format(raw)})` : '';
   return name ? `${shortTitle}: ${name}${suffix}` : `${shortTitle}${suffix}`;
 }
@@ -401,7 +414,7 @@ function childrenOf(sources: readonly ChildSource[], changeId: string, options: 
       );
       if (kind === 'updated' && changes.length === 0) return [];
 
-      const shortTitle = labelWith(CHILD_VERBS[kind], meta);
+      const shortTitle = labelWith(declaration.verbs?.[kind] ?? CHILD_VERBS[kind], meta);
       const nameColumn = nameColumnOf(declaration, state);
       const name = childName(
         fields.find((field) => field.column === nameColumn),
@@ -411,7 +424,15 @@ function childrenOf(sources: readonly ChildSource[], changeId: string, options: 
       return [
         {
           child: {
-            title: titleOfChild(declaration, kind, state, shortTitle, name),
+            title: titleOfChild(
+            declaration,
+            kind,
+            state,
+            shortTitle,
+            name,
+            fields.find((field) => field.column === declaration.qualifier?.column),
+            options,
+          ),
             changes: changes.map(({ change }) => change),
           },
           shortTitle,

@@ -8,6 +8,7 @@ import type { LoginRateLimit } from './modules/auth/login-rate-limit.js';
 import type { Auth } from './modules/auth/auth.js';
 import { createAuthRoutes } from './modules/auth/routes.js';
 import { createContactsRoutes } from './modules/contacts/routes.js';
+import { FARM_DOCUMENT_PURPOSE } from './modules/farms/documents.js';
 import { createFarmsRoutes } from './modules/farms/routes.js';
 import { createMunicipalitiesRoutes } from './modules/municipalities/routes.js';
 import { createPermissionsRoutes } from './modules/permissions/routes.js';
@@ -23,7 +24,7 @@ interface AppDependencies {
   db: Database;
   env: Pick<ApiEnv, 'WEB_URL' | 'R2_BUCKET'> & S3Config;
   loginRateLimit?: LoginRateLimit;
-  /** Finalidades de envio dos módulos consumidores. Ainda não há nenhum. */
+  /** Finalidades de envio dos módulos consumidores. Por padrão, as de produção (hoje, `farm_document`). */
   uploadPurposes?: PurposeRegistry;
 }
 
@@ -31,7 +32,7 @@ interface AppDependencies {
 // módulo de negócio (`src/modules/<nome>`) se registra em `tenantRoutes`. Toda
 // rota declara o acesso (`src/authorization/route-access.ts`): o
 // app não é criado com uma rota que não declare.
-export function createApp({ auth, db, env, loginRateLimit, uploadPurposes = createPurposeRegistry([]) }: AppDependencies) {
+export function createApp({ auth, db, env, loginRateLimit, uploadPurposes = createPurposeRegistry([FARM_DOCUMENT_PURPOSE]) }: AppDependencies) {
   const storage = { client: createS3Client(env), bucket: env.R2_BUCKET };
 
   // A resolução da empresa vem antes de qualquer rota e vale para todas: não
@@ -39,7 +40,7 @@ export function createApp({ auth, db, env, loginRateLimit, uploadPurposes = crea
   const tenantRoutes = new Hono<TenantEnv>()
     .use(createTenantContext({ auth, db }))
     .route('/contacts', createContactsRoutes())
-    .route('/farms', createFarmsRoutes())
+    .route('/farms', createFarmsRoutes({ storage }))
     .route('/municipalities', createMunicipalitiesRoutes())
     .route('/permissions', createPermissionsRoutes())
     .route('/settings', createSettingsRoutes())

@@ -15,6 +15,7 @@ import { SpecList } from '@crm/ui';
 import type { ReactNode } from 'react';
 import { createRecordSectionRegistry } from '../../record-sections/record-sections.js';
 import { FarmReferralSection } from '../referrals/farm-referral-section.js';
+import { FarmDocumentsSection, FarmDocumentsTitle } from './farm-documents-section.js';
 import { useAreaFormatter } from '../settings/display-context.js';
 
 // Seções da ficha da fazenda, sobre o mesmo mecanismo da ficha do contato. Cada
@@ -207,4 +208,12 @@ farmSections.register({
   title: 'Cadeia de indicação',
   order: 15,
   component: FarmReferralSection,
+});
+
+farmSections.register({
+  key: 'documents',
+  title: <FarmDocumentsTitle />,
+  order: 20,
+  permission: 'fazendas.ver',
+  component: FarmDocumentsSection,
 });

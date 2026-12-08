@@ -74,6 +74,8 @@ export type DocumentManagerProps<T> = Omit<ComponentProps<'div'>, 'children'> & 
   /** Quantos arquivos sobem ao mesmo tempo. */
   concurrency?: number;
   disabled?: boolean;
+  /** Há mais documentos do que a lista traz: exibe o aviso de que só os primeiros aparecem. */
+  truncated?: boolean;
 };
 
 const dateFormat = new Intl.DateTimeFormat('pt-BR');
@@ -101,6 +103,7 @@ export function DocumentManager<T>({
   maxSize,
   concurrency = 3,
   disabled = false,
+  truncated = false,
   ...props
 }: DocumentManagerProps<T>) {
   const baseId = useId();
@@ -146,6 +149,12 @@ export function DocumentManager<T>({
       />
 
       <RejectedFiles files={rejected} />
+
+      {truncated && (
+        <p role="status" className="m-0 text-sm text-text-muted">
+          Mostrando os primeiros 1.000 documentos.
+        </p>
+      )}
 
       {categories.length === 0 ? (
         <EmptyState

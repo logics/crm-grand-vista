@@ -3,6 +3,15 @@
 // seletor do sistema já filtra o tipo, mas o que chega soltando não passa por
 // ele.
 
+import { formatBytes } from '@crm/shared';
+
+export { formatBytes };
+
+/**
+ * `reason` é a frase que segue o nome do arquivo, já com o que fazer a respeito
+ * ("tem 312 MB e passa do limite de 200 MB por arquivo. Comprima ou divida em
+ * partes menores."). Quem exibe põe o nome na frente.
+ */
 export type RejectedFile = { file: File; reason: string };
 
 export type FileRules = {
@@ -31,29 +40,44 @@ export function matchesAccept(file: File, accept: string): boolean {
   });
 }
 
-const byteUnits = ['bytes', 'KB', 'MB', 'GB'] as const;
-
-/** Tamanho em pt-BR, na maior unidade que cabe: "2 MB", "1,5 GB", "800 KB". */
-export function formatBytes(bytes: number): string {
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1024 && unit < byteUnits.length - 1) {
-    value /= 1024;
-    unit++;
-  }
-  return `${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(value)} ${byteUnits[unit]}`;
-}
-
 /** Separa o que pode subir do que é recusado, com o motivo em pt-BR. */
 export function screenFiles(files: File[], { accept, maxSize, maxFiles, current = 0 }: FileRules) {
   const room = maxFiles === undefined ? Infinity : Math.max(0, maxFiles - current);
   const accepted: File[] = [];
   const rejected: RejectedFile[] = [];
   for (const file of files) {
-    if (!matchesAccept(file, accept)) rejected.push({ file, reason: 'tipo de arquivo não aceito' });
-    else if (maxSize !== undefined && file.size > maxSize) rejected.push({ file, reason: `maior que ${formatBytes(maxSize)}` });
-    else if (accepted.length >= room) rejected.push({ file, reason: `limite de ${maxFiles} arquivos atingido` });
-    else accepted.push(file);
+    if (!matchesAccept(file, accept)) rejected.push({ file, reason: 'não é de um tipo aceito aqui. Escolha outro arquivo.' });
+    else if (maxSize !== undefined && file.size > maxSize) {
+      const size = formatBytes(file.size, { roundUp: true });
+      const limit = formatBytes(maxSize);
+      rejected.push({
+        file,
+        reason: `tem ${size} e passa do limite de ${limit} por arquivo. Comprima ou divida em partes menores.`,
+      });
+    } else if (accepted.length >= room) {
+      const limit = maxFiles === 1 ? '1 arquivo' : `${maxFiles} arquivos`;
+      rejected.push({
+        file,
+        reason: `ficou de fora: a lista aceita até ${limit}. Remova um arquivo da lista para incluir este.`,
+      });
+    } else accepted.push(file);
   }
   return { accepted, rejected };
+}
+
+/**
+ * Encurta o nome no meio para caber em uma linha, mantendo o começo, o fim do
+ * nome e a extensão: "paparazzifotografi…a_2025-12-19_1500.zip". Nome que cabe fica
+ * como está. Extensão muito longa (mais de 12 caracteres) é tratada como parte do nome.
+ */
+export function truncateFileName(name: string, max = 40): string {
+  if (name.length <= max) return name;
+  const dot = name.lastIndexOf('.');
+  const extension = dot > 0 && name.length - dot <= 12 ? name.slice(dot) : '';
+  const base = name.slice(0, name.length - extension.length);
+  const room = max - extension.length - 1;
+  if (room < 2) return `${name.slice(0, max - 1)}…`;
+  const head = Math.ceil(room / 2);
+  const tail = room - head;
+  return `${base.slice(0, head)}…${tail > 0 ? base.slice(-tail) : ''}${extension}`;
 }

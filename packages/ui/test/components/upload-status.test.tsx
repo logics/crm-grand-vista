@@ -46,8 +46,23 @@ describe('UploadStatus', () => {
 
 describe('RejectedFiles', () => {
   it('anuncia cada arquivo recusado com o motivo', () => {
-    render(<RejectedFiles files={[{ file, reason: 'maior que 10 MB' }]} />);
-    expect(screen.getByRole('alert')).toHaveTextContent('laudo.pdf: maior que 10 MB');
+    render(
+      <RejectedFiles
+        files={[{ file, reason: 'tem 12 MB e passa do limite de 10 MB por arquivo. Comprima ou divida em partes menores.' }]}
+      />,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '“laudo.pdf” tem 12 MB e passa do limite de 10 MB por arquivo. Comprima ou divida em partes menores.',
+    );
+  });
+
+  it('nome longo aparece truncado no meio, com o nome completo no título e para o leitor de tela', () => {
+    const name = 'paparazzifotografia_fotos-paparazzi-cana-brava_2025-12-19_1500.zip';
+    render(<RejectedFiles files={[{ file: new File([], name), reason: 'tem 312 MB.' }]} />);
+    const visible = screen.getByTitle(name);
+    expect(visible).toHaveAttribute('aria-hidden', 'true');
+    expect(visible.textContent).toBe('paparazzifotografi…a_2025-12-19_1500.zip');
+    expect(screen.getByText(name, { selector: '.sr-only' })).toBeInTheDocument();
   });
 
   it('sem recusa, não renderiza nada', () => {

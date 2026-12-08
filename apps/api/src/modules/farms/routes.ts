@@ -2,12 +2,14 @@
 // vê só as fazendas de que é corretor responsável) vale em toda rota que lê ou
 // grava uma fazenda: fora dele, 404.
 import {
+  FARM_DOCUMENT_ALREADY_ATTACHED_MESSAGE,
   FARM_NOT_FOUND_MESSAGE,
   FARM_OWNER_CONFLICT_MESSAGE,
   createFarmSchema,
   farmDuplicatesQuerySchema,
   farmListQuerySchema,
   farmOptionsQuerySchema,
+  attachFarmDocumentSchema,
   updateFarmSchema,
 } from '@crm/shared';
 import { zValidator } from '@hono/zod-validator';
@@ -16,6 +18,9 @@ import { z } from 'zod';
 import { databaseError, SQLSTATE } from '../../database-error.js';
 import { requirePermission } from '../../authorization/route-access.js';
 import { listFarmOptions } from './options.js';
+import { attachFarmDocument, checkAttachable, FARM_DOCUMENT_PURPOSE, listFarmDocuments, typeMismatch } from './documents.js';
+import { UploadRejectedError, uploadErrorResponse, verifyUpload } from '../../storage/attach.js';
+import type { StorageBucket } from '../../storage/service.js';
 import { farmReferralHistoryChild, referralRefusal } from '../referrals/routes.js';
 import { createHistoryRoutes } from '../../history/routes.js';
 import type { TenantEnv } from '../../tenant-context.js';
@@ -66,7 +71,7 @@ function ownersConflict(error: unknown) {
 
 const canView = () => requirePermission('fazendas.ver');
 
-export function createFarmsRoutes() {
+export function createFarmsRoutes({ storage }: { storage: StorageBucket }) {
   return new Hono<TenantEnv>()
     .get('/', canView(), zValidator('query', farmListQuerySchema), async (c) => {
       const query = c.req.valid('query');
@@ -108,6 +113,45 @@ export function createFarmsRoutes() {
       const farm = await c.var.withTenant((tx) => getFarm(tx, c.var.tenant.id, c.var.access, c.req.param('id')));
       return farm ? c.json(farm, 200) : c.json(notFound, 404);
     })
+    .get('/:id/documents', canView(), async (c) => {
+      if (!isId(c)) return c.json(notFound, 404);
+      const { access, withTenant } = c.var;
+      const id = c.req.param('id');
+      const list = await withTenant(async (tx) => ((await farmVisible(tx, access, id)) ? listFarmDocuments(tx, id) : null));
+      return list ? c.json(list, 200) : c.json(notFound, 404);
+    })
+    .post('/:id/documents', requirePermission('fazendas.editar'), zValidator('json', attachFarmDocumentSchema), async (c) => {
+      if (!isId(c)) return c.json(notFound, 404);
+      const { tenant, userId, access, withTenant } = c.var;
+      const id = c.req.param('id');
+      const input = c.req.valid('json');
+
+      // Fazenda e categoria antes de tocar o R2: o que a API recusa não custa uma ida ao bucket.
+      const attachable = await withTenant((tx) => checkAttachable(tx, access, id, input.categoryId));
+      if (attachable === 'not-found') return c.json(notFound, 404);
+      if (isRejection(attachable)) return c.json(rejection(attachable.rejected, attachable.field), 400);
+
+      let result;
+      try {
+        // `verifyUpload` fala com o R2 e roda fora da transação; `attachUpload`, dentro dela.
+        const verified = await verifyUpload({ withTenant, storage }, input.uploadId, FARM_DOCUMENT_PURPOSE);
+        const mismatch = typeMismatch(input.filename, verified);
+        if (mismatch) return c.json(rejection(mismatch.rejected, mismatch.field), 400);
+        result = await withTenant((tx) =>
+          attachFarmDocument(tx, { tenantId: tenant.id, userId }, access, id, input, verified),
+        );
+      } catch (error) {
+        if (error instanceof UploadRejectedError) return uploadErrorResponse(c, error);
+        const { code, constraint } = databaseError(error);
+        if (code === SQLSTATE.uniqueViolation && constraint === 'farm_documents_upload_id_unique') {
+          return c.json(conflict(FARM_DOCUMENT_ALREADY_ATTACHED_MESSAGE), 409);
+        }
+        throw error;
+      }
+      if (result === 'not-found') return c.json(notFound, 404);
+      if (isRejection(result)) return c.json(rejection(result.rejected, result.field), 400);
+      return c.json(result, 201);
+    })
     .patch('/:id', requirePermission('fazendas.editar'), zValidator('json', updateFarmSchema), async (c) => {
       if (!isId(c)) return c.json(notFound, 404);
       const { tenant, userId, access, withTenant } = c.var;
@@ -148,6 +192,13 @@ export function createFarmsRoutes() {
             primaryFlag: { column: 'is_primary', label: 'Proprietário principal' },
           },
           farmReferralHistoryChild,
+          {
+            entity: 'farm_documents',
+            parentColumn: 'farm_id',
+            nameColumn: 'filename',
+            verbs: { created: 'anexado' },
+            qualifier: { column: 'document_category_id', kinds: ['created'], format: (category) => category },
+          },
         ],
         access: canView(),
         isVisible: (tx, c, id) => farmVisible(tx, c.var.access, id),

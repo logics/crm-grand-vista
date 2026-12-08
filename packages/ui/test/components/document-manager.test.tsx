@@ -324,8 +324,22 @@ describe('DocumentManager — envio', () => {
       pdf('ok.pdf'),
     ], { applyAccept: false });
 
-    expect(screen.getByRole('alert')).toHaveTextContent('grande.pdf: maior que 1 KB');
-    expect(screen.getByRole('alert')).toHaveTextContent('foto.jpg: tipo de arquivo não aceito');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '“grande.pdf” tem 2 KB e passa do limite de 1 KB por arquivo. Comprima ou divida em partes menores.',
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('“foto.jpg” não é de um tipo aceito aqui. Escolha outro arquivo.');
     expect(upload).toHaveBeenCalledOnce();
+  });
+});
+
+describe('DocumentManager — aviso de teto', () => {
+  it('avisa que só os primeiros 1.000 aparecem quando truncated', () => {
+    render(<DocumentManager categories={categories} documents={documents} truncated />);
+    expect(screen.getByRole('status')).toHaveTextContent('Mostrando os primeiros 1.000 documentos.');
+  });
+
+  it('não avisa por padrão', () => {
+    render(<DocumentManager categories={categories} documents={documents} />);
+    expect(screen.queryByText(/Mostrando os primeiros/)).toBeNull();
   });
 });
