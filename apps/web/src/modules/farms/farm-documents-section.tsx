@@ -1,5 +1,17 @@
-import { FARM_DOCUMENT_ACCEPT, FARM_DOCUMENT_MAX_BYTES, farmDocumentTypeOf, type FarmDocument } from '@crm/shared';
-import { DocumentManager, type DocumentItem, type DocumentUploadOptions } from '@crm/ui';
+import {
+  FARM_DOCUMENT_ACCEPT,
+  FARM_DOCUMENT_MAX_BYTES,
+  farmDocumentTypeOf,
+  type FarmDocument,
+  type UpdateFarmDocumentInput,
+} from '@crm/shared';
+import {
+  DocumentManager,
+  type DocumentCategory,
+  type DocumentChanges,
+  type DocumentItem,
+  type DocumentUploadOptions,
+} from '@crm/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useParams } from 'react-router';
@@ -7,7 +19,13 @@ import { LoadFailedState, LoadingState } from '../../shell/page-state.js';
 import { useCan } from '../../shell/tenant-access.js';
 import { tenantQueryKey, useTenantQuery, useTenantSlug } from '../../shell/tenant-query.js';
 import { uploadFile } from '../../storage/upload-file.js';
-import { attachFarmDocument, fetchDocumentCategories, fetchDocumentUrl, fetchFarmDocuments } from './farms-api.js';
+import {
+  attachFarmDocument,
+  fetchDocumentCategories,
+  fetchDocumentUrl,
+  fetchFarmDocuments,
+  updateFarmDocument,
+} from './farms-api.js';
 
 // Seção "Documentos" da ficha da fazenda (`docs/specs/fase-1-fazendas-documentos.md`):
 // os documentos agrupados pelas categorias da empresa. O envio sobe direto ao R2 e
@@ -25,15 +43,14 @@ export function FarmDocumentsTitle() {
   return `Documentos · ${count}`;
 }
 
-/** Categorias ativas da empresa mais as inativas que ainda têm documento (o documento nunca some da tela). */
-function categoriesOf(active: { id: string; name: string }[], documents: readonly FarmDocument[]) {
+/** Categorias ativas da empresa mais as que ainda têm documento, com o `active` que a API trouxe (o documento nunca some da tela). */
+function categoriesOf(active: { id: string; name: string }[], documents: readonly FarmDocument[]): DocumentCategory[] {
   const known = new Set(active.map(({ id }) => id));
-  const inactive = new Map<string, { id: string; name: string }>();
+  const extra = new Map<string, DocumentCategory>();
   for (const { category } of documents) {
-    if (!known.has(category.id) && !inactive.has(category.id))
-      inactive.set(category.id, { id: category.id, name: category.name });
+    if (!known.has(category.id) && !extra.has(category.id)) extra.set(category.id, category);
   }
-  return [...active, ...inactive.values()];
+  return [...active.map((category) => ({ ...category, active: true })), ...extra.values()];
 }
 
 const toItem = (document: FarmDocument): DocumentItem => ({
@@ -104,6 +121,26 @@ export function FarmDocumentsSection() {
     }
   };
 
+  /** Só o que mudou vai ao `PATCH`; a nota vazia e a ausente são a mesma coisa. */
+  const edit = async (item: DocumentItem, changes: DocumentChanges) => {
+    const document = items.find(({ id }) => id === item.id);
+    if (!document) return;
+    const body: UpdateFarmDocumentInput = {
+      ...(changes.name !== document.filename ? { filename: changes.name } : {}),
+      ...(changes.notes !== (document.notes ?? '') ? { notes: changes.notes } : {}),
+      ...(changes.categoryId !== document.category.id ? { categoryId: changes.categoryId } : {}),
+    };
+    if (Object.keys(body).length === 0) return;
+    try {
+      await updateFarmDocument(slug, farmId, document.id, body);
+      setFailure(null);
+      void queryClient.invalidateQueries({ queryKey: tenantQueryKey(slug, 'farms', farmId, 'documents') });
+      void queryClient.invalidateQueries({ queryKey: tenantQueryKey(slug, 'farms', farmId, 'history') });
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : 'Não foi possível salvar o documento.');
+    }
+  };
+
   return (
     <div className="flex flex-col gap-5">
       {failure && (
@@ -120,6 +157,7 @@ export function FarmDocumentsSection() {
         upload={canEdit ? upload : undefined}
         onUploaded={() => void queryClient.invalidateQueries({ queryKey: tenantQueryKey(slug, 'farms', farmId, 'documents') })}
         onDownload={(item) => void download(item)}
+        onEdit={canEdit ? (item, changes) => void edit(item, changes) : undefined}
       />
     </div>
   );
