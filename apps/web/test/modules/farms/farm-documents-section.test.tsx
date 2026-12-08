@@ -84,6 +84,7 @@ describe('seção "Documentos" da ficha da fazenda', () => {
     await user.upload(input, new File(['x'], 'programa.exe', { type: 'application/x-msdownload' }));
 
     expect(await screen.findByText(/programa\.exe/)).toBeInTheDocument();
+    expect(screen.getByText(/tipo de arquivo não aceito/)).toBeInTheDocument();
     await user.upload(input, new File(['x'], 'semextensao', { type: '' }));
     expect(await screen.findByText(/semextensao/)).toBeInTheDocument();
     expect(api.requests.filter(({ method }) => method === 'POST')).toEqual([]);
