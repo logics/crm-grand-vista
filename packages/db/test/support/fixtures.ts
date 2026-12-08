@@ -16,6 +16,7 @@ import {
   buyerProfiles,
   buyerRegions,
   farmCrops,
+  farmDocuments,
   farmOwners,
   farms,
   commercialStatuses,
@@ -144,12 +145,26 @@ export async function createTenantWithBusinessData(db: Database, name: string): 
     await tx.insert(buyerRegions).values({ tenantId, contactId: contact!.id, uf: 'GO' });
     await tx.insert(buyerCrops).values({ tenantId, contactId: contact!.id, cropId: crop!.id });
     await tx.insert(buyerPaymentMethods).values({ tenantId, contactId: contact!.id, paymentMethodId: payment!.id });
-    for (const table of [contactClassifications, documentCategories, leadSources]) {
+    for (const table of [contactClassifications, leadSources]) {
       await tx.insert(table).values({ tenantId, name: 'Exemplo' });
     }
+    const [category] = await tx.insert(documentCategories).values({ tenantId, name: 'Exemplo' }).returning();
     await tx
       .insert(storageUploads)
       .values({ tenantId, purpose: 'exemplo', status: 'pending', variants: [], expiresAt: new Date() });
+    const [upload] = await tx
+      .insert(storageUploads)
+      .values({ tenantId, purpose: 'farm_document', status: 'attached', variants: [], expiresAt: new Date() })
+      .returning();
+    await tx.insert(farmDocuments).values({
+      tenantId,
+      farmId: farm!.id,
+      documentCategoryId: category!.id,
+      uploadId: upload!.id,
+      filename: 'Exemplo.pdf',
+      contentType: 'application/pdf',
+      sizeBytes: 1,
+    });
     await tx
       .insert(auditLog)
       .values({ tenantId, entity: 'access_profiles', entityId: profileId, field: 'name', newValue: name, userId });

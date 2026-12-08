@@ -337,6 +337,26 @@ export const FIELD_REGISTRY = {
       is_primary: { type: 'boolean', label: 'Proprietário principal' },
     },
   },
+  farm_documents: {
+    label: 'Documento',
+    gender: 'm',
+    fields: {
+      ...RECORD_COLUMNS,
+      tenant_id: HIDDEN,
+      farm_id: HIDDEN,
+      filename: { type: 'text', label: 'Nome' },
+      document_category_id: {
+        type: 'reference',
+        label: 'Categoria',
+        gender: 'f',
+        references: { table: 'document_categories', nameColumn: 'name' },
+      },
+      notes: { type: 'text', label: 'Nota' },
+      upload_id: HIDDEN,
+      content_type: HIDDEN,
+      size_bytes: HIDDEN,
+    },
+  },
   tenant_settings: {
     label: 'Parâmetros da empresa',
     gender: 'm',

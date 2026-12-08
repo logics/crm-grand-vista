@@ -736,3 +736,61 @@ describe('qualifier do filho (cadeia de indicação)', () => {
     expect(byChange['c3']?.children[0]?.title).toBe('Indicador removido: Sebastião');
   });
 });
+
+describe('verbo e qualifier por referência do filho (documento da fazenda)', () => {
+  const FARM_ID = '0190a000-0000-7000-8000-0000000000f1';
+  const DOC_ID = '0190a000-0000-7000-8000-00000000d001';
+  const CATEGORY = '0190a000-0000-7000-8000-00000000ca01';
+
+  const registry = {
+    farms: { label: 'Fazenda', gender: 'f', fields: { ...RECORD_COLUMNS, name: { type: 'text', label: 'Nome' } } },
+    farm_documents: {
+      label: 'Documento',
+      gender: 'm',
+      fields: {
+        ...RECORD_COLUMNS,
+        farm_id: HIDDEN,
+        filename: { type: 'text', label: 'Nome' },
+        document_category_id: {
+          type: 'reference',
+          label: 'Categoria',
+          gender: 'f',
+          references: { table: 'document_categories', nameColumn: 'name' },
+        },
+      },
+    },
+  } satisfies Record<string, EntityMeta>;
+
+  const declaration: HistoryChildDeclaration = {
+    entity: 'farm_documents',
+    parentColumn: 'farm_id',
+    nameColumn: 'filename',
+    verbs: { created: 'anexado' },
+    qualifier: { column: 'document_category_id', kinds: ['created'], format: (name) => name },
+  };
+  const doc = (field: string, oldValue: string | null, newValue: string | null) =>
+    row('c1', field, oldValue, newValue, { entity: 'farm_documents', entityId: DOC_ID });
+
+  const assemble = (rows: AuditRow[]) =>
+    assembleHistory(rows, {
+      ...base,
+      entity: 'farms',
+      entityId: FARM_ID,
+      registry,
+      children: [declaration],
+      references: new Map([
+        [referenceKey({ table: 'document_categories', nameColumn: 'name' }), new Map([[CATEGORY, 'Matrículas']])],
+      ]),
+    });
+
+  it('o cadastro vira "Documento anexado: nome (categoria)" e a entrada só com ele, "Documento anexado"', () => {
+    const [entry] = assemble([
+      doc('id', null, DOC_ID),
+      doc('farm_id', null, FARM_ID),
+      doc('filename', null, 'Matrícula 123.pdf'),
+      doc('document_category_id', null, CATEGORY),
+    ]);
+    expect(entry?.title).toBe('Documento anexado');
+    expect(entry?.children[0]?.title).toBe('Documento anexado: Matrícula 123.pdf (Matrículas)');
+  });
+});

@@ -389,3 +389,25 @@ export { createUploadSchema, readUploadQuerySchema, UPLOAD_NOT_FOUND_MESSAGE } f
 export type { CreateUploadInput, ReadUploadQuery } from './upload.js';
 export { contentDisposition, FALLBACK_FILENAME, MAX_FILENAME_LENGTH } from './content-disposition.js';
 export type { DispositionType } from './content-disposition.js';
+export {
+  FARM_DOCUMENTS_LIMIT,
+  FARM_DOCUMENT_ACCEPT,
+  FARM_DOCUMENT_ALREADY_ATTACHED_MESSAGE,
+  FARM_DOCUMENT_CATEGORY_INACTIVE_MESSAGE,
+  FARM_DOCUMENT_CATEGORY_UNKNOWN_MESSAGE,
+  FARM_DOCUMENT_CONTENT_TYPES,
+  FARM_DOCUMENT_FILENAME_CHARACTERS_MESSAGE,
+  FARM_DOCUMENT_FILENAME_MAX_LENGTH,
+  FARM_DOCUMENT_FILENAME_REQUIRED_MESSAGE,
+  FARM_DOCUMENT_FILENAME_TOO_LONG_MESSAGE,
+  FARM_DOCUMENT_MAX_BYTES,
+  FARM_DOCUMENT_TYPES,
+  FARM_DOCUMENT_TYPE_MISMATCH_MESSAGE,
+  FARM_DOCUMENT_TYPE_NOT_ACCEPTED_MESSAGE,
+  attachFarmDocumentSchema,
+  farmDocumentFilenameSchema,
+  farmDocumentMatchesType,
+  farmDocumentTypeOf,
+  fileExtensionOf,
+} from './farm-document.js';
+export type { AttachFarmDocumentInput, FarmDocument, FarmDocumentList } from './farm-document.js';

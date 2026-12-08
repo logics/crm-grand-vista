@@ -21,6 +21,7 @@ export { tenantSettings } from './tenant-settings.js';
 export { contacts, contactRoles } from './contacts.js';
 export { buyerCrops, buyerPaymentMethods, buyerProfiles, buyerRegions } from './buyer-profiles.js';
 export { farmAptitudes, farmCrops, farmOwners, farms } from './farms.js';
+export { farmDocuments } from './farm-documents.js';
 export { referralLinks } from './referral-links.js';
 export { storageUploads } from './storage-uploads.js';
 export type { StorageUploadVariant } from './storage-uploads.js';
