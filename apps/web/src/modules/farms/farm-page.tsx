@@ -25,6 +25,14 @@ import { tenantQueryKey, useTenantQuery, useTenantSlug } from '../../shell/tenan
 import { farmSections } from './farm-sections.js';
 import { deleteFarm, fetchFarm, fetchFarmHistory } from './farms-api.js';
 
+/** Aviso do diálogo de exclusão: os documentos saem junto e os arquivos não voltam. Nulo sem documentos. */
+function documentsWarning(count: number): string | null {
+  if (!(count > 0)) return null;
+  const subject =
+    count === 1 ? 'O documento da fazenda também será apagado' : `Os ${count} documentos da fazenda também serão apagados`;
+  return `${subject}, sem possibilidade de recuperação.`;
+}
+
 /** Ficha da fazenda: cabeçalho e as seções registradas. */
 export function FarmPage() {
   const slug = useTenantSlug();
@@ -49,6 +57,7 @@ export function FarmPage() {
   if (!farm.data)
     return <LoadFailedState inline title="Não foi possível carregar a fazenda" onRetry={() => void farm.refetch()} />;
   const record = farm.data;
+  const warning = documentsWarning(record.documentCount);
 
   return (
     <div className="flex flex-col gap-gap-shell">
@@ -66,6 +75,8 @@ export function FarmPage() {
               canDelete
                 ? () => {
                     remove.reset();
+                    // O anexo novo não invalida a ficha: reconsulta para o aviso do diálogo não usar uma contagem velha.
+                    void farm.refetch();
                     setConfirmingDelete(true);
                   }
                 : undefined
@@ -79,7 +90,12 @@ export function FarmPage() {
           open={confirmingDelete}
           onOpenChange={setConfirmingDelete}
           title={`Excluir ${record.name}?`}
-          description="A exclusão não pode ser desfeita. Os vínculos da fazenda saem junto."
+          description={
+            <>
+              A exclusão não pode ser desfeita. Os vínculos da fazenda saem junto.
+              {warning && <span className="mt-2 block font-medium">{warning}</span>}
+            </>
+          }
           confirmLabel="Excluir"
           confirmIcon="trash-2"
           confirmationText={record.name}
