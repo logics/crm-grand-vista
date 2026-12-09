@@ -10,6 +10,8 @@ import {
   DocumentManager,
   type DocumentUploadOptions,
 } from '../../src/index.js';
+import { classesWithoutCss } from '../support/classes.js';
+import { compileStyles } from '../support/tailwind.js';
 import { fakeUpload } from '../support/upload.js';
 
 const categories: DocumentCategory[] = [
@@ -178,7 +180,7 @@ describe('DocumentManager — ações', () => {
     expect(screen.getByRole('heading', { name: 'Jurídico · 1' })).toHaveFocus();
   });
 
-  it('renomeia e edita a nota, com os valores atuais preenchidos', async () => {
+  it('renomeia só o nome-base, com a extensão fixa ao lado, e entrega o nome completo, a nota e a categoria', async () => {
     const onEdit = vi.fn();
     render(<DocumentManager categories={categories} documents={documents} onEdit={onEdit} />);
 
@@ -186,16 +188,100 @@ describe('DocumentManager — ações', () => {
     const dialog = screen.getByRole('dialog', { name: 'Editar documento' });
     const name = within(dialog).getByRole('textbox', { name: 'Nome' });
     const notes = within(dialog).getByRole('textbox', { name: 'Nota' });
-    expect(name).toHaveValue('matricula-12345.pdf');
+    expect(name).toHaveValue('matricula-12345');
+    expect(within(dialog).getByText('.pdf')).toBeInTheDocument();
     expect(notes).toHaveValue('Cópia atualizada em julho');
 
     await userEvent.clear(name);
-    await userEvent.type(name, 'matricula-atualizada.pdf');
+    await userEvent.type(name, 'matricula-atualizada');
     await userEvent.clear(notes);
     await userEvent.type(notes, 'Registro de 2026{Enter}');
 
-    expect(onEdit).toHaveBeenCalledWith(documents[0], { name: 'matricula-atualizada.pdf', notes: 'Registro de 2026' });
+    expect(onEdit).toHaveBeenCalledWith(documents[0], {
+      name: 'matricula-atualizada.pdf',
+      notes: 'Registro de 2026',
+      categoryId: 'juridico',
+    });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('o ponto dentro do nome-base não confunde a extensão', async () => {
+    const onEdit = vi.fn();
+    const numbered: DocumentItem = { ...documents[0]!, id: 'n', name: 'Matrícula nº 4.512.pdf' };
+    render(<DocumentManager categories={categories} documents={[numbered]} onEdit={onEdit} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Editar Matrícula nº 4.512.pdf' }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('textbox', { name: 'Nome' })).toHaveValue('Matrícula nº 4.512');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+    expect(onEdit).toHaveBeenCalledWith(numbered, expect.objectContaining({ name: 'Matrícula nº 4.512.pdf' }));
+  });
+
+  it('a troca de categoria oferece só as ativas e entrega a escolhida', async () => {
+    const onEdit = vi.fn();
+    const withInactive = [...categories, { id: 'antiga', name: 'Cartório antigo', active: false }];
+    render(<DocumentManager categories={withInactive} documents={documents} onEdit={onEdit} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Editar matricula-12345.pdf' }));
+    const dialog = screen.getByRole('dialog');
+    const select = within(dialog).getByRole('combobox', { name: 'Categoria' });
+    expect(select).toHaveTextContent('Jurídico');
+    await userEvent.click(select);
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Jurídico', 'Ambiental', 'Fiscal']);
+    await userEvent.click(screen.getByRole('option', { name: 'Fiscal' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+
+    expect(onEdit).toHaveBeenCalledWith(documents[0], expect.objectContaining({ categoryId: 'fiscal' }));
+  });
+
+  it('documento em categoria inativa mostra a atual selecionada, sem outras inativas', async () => {
+    const withInactive = [
+      ...categories,
+      { id: 'antiga', name: 'Cartório antigo', active: false },
+      { id: 'outra', name: 'Outra aposentada', active: false },
+    ];
+    const old: DocumentItem = { ...documents[0]!, id: 'velho', name: 'registro-1998.pdf', categoryId: 'antiga' };
+    const onEdit = vi.fn();
+    render(<DocumentManager categories={withInactive} documents={[old]} onEdit={onEdit} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Editar registro-1998.pdf' }));
+    const dialog = screen.getByRole('dialog');
+    const select = within(dialog).getByRole('combobox', { name: 'Categoria' });
+    expect(select).toHaveTextContent('Cartório antigo');
+    await userEvent.click(select);
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Jurídico',
+      'Ambiental',
+      'Fiscal',
+      'Cartório antigo',
+    ]);
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+    expect(onEdit).toHaveBeenCalledWith(old, expect.objectContaining({ categoryId: 'antiga' }));
+  });
+
+  it('cancelar e reabrir o mesmo documento mostra de novo os valores atuais, não o rascunho', async () => {
+    render(<DocumentManager categories={categories} documents={documents} onEdit={vi.fn()} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Editar matricula-12345.pdf' }));
+    let dialog = screen.getByRole('dialog');
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Nome' }), '-rascunho');
+    await userEvent.click(within(dialog).getByRole('combobox', { name: 'Categoria' }));
+    await userEvent.click(screen.getByRole('option', { name: 'Fiscal' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Editar matricula-12345.pdf' }));
+    dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('textbox', { name: 'Nome' })).toHaveValue('matricula-12345');
+    expect(within(dialog).getByRole('combobox', { name: 'Categoria' })).toHaveTextContent('Jurídico');
+  });
+
+  it('o diálogo e o seletor abertos só usam classes com CSS', async () => {
+    const build = await compileStyles();
+    render(<DocumentManager categories={categories} documents={documents} onEdit={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Editar matricula-12345.pdf' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('combobox', { name: 'Categoria' }));
+    expect(screen.getAllByRole('option').length).toBeGreaterThan(0);
+    expect(classesWithoutCss(build)).toEqual([]);
   });
 
   it('Escape fecha a edição sem salvar e devolve o foco ao botão', async () => {
@@ -360,6 +446,28 @@ describe('DocumentManager — envio', () => {
     );
     expect(screen.getByRole('alert')).toHaveTextContent('“foto.jpg” não é de um tipo aceito aqui. Escolha outro arquivo.');
     expect(upload).toHaveBeenCalledOnce();
+  });
+});
+
+describe('DocumentManager — categoria inativa', () => {
+  const inactive: DocumentCategory[] = [
+    ...categories,
+    { id: 'antiga', name: 'Cartório antigo', active: false },
+    { id: 'sem-uso', name: 'Sem uso', active: false },
+  ];
+  const old: DocumentItem = { ...documents[0]!, id: 'velho', name: 'registro-1998.pdf', categoryId: 'antiga' };
+
+  it('sem documento não aparece; com documento aparece, sem "Adicionar"', () => {
+    render(<DocumentManager categories={inactive} documents={[...documents, old]} upload={fakeUpload().upload} />);
+    expect(screen.queryByRole('region', { name: 'Sem uso' })).not.toBeInTheDocument();
+    expect(rowsOf('Cartório antigo')).toEqual(['registro-1998.pdf']);
+    expect(within(group('Cartório antigo')).queryByRole('button', { name: /Adicionar/ })).not.toBeInTheDocument();
+    expect(within(group('Jurídico')).getByRole('button', { name: 'Adicionar em Jurídico' })).toBeInTheDocument();
+  });
+
+  it('só categorias inativas sem documento: diz que faltam categorias', () => {
+    render(<DocumentManager categories={[{ id: 'a', name: 'Aposentada', active: false }]} />);
+    expect(screen.getByText('Nenhuma categoria de documento')).toBeInTheDocument();
   });
 });
 

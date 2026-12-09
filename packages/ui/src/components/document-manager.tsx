@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from '../primitives/dialog.js';
 import { Input } from '../primitives/input.js';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../primitives/select.js';
 import { Button } from './button.js';
 import { ConfirmDialog } from './confirm-dialog.js';
 import { EmptyState } from './empty-state.js';
@@ -30,7 +31,12 @@ import { RejectedFiles, UploadStatus, uploadDismissLabel } from './upload-status
 // do `MediaUploader`; baixar, editar e remover são de quem usa. Cada ação só
 // aparece quando quem usa passa a função dela.
 
-export type DocumentCategory = { id: string; name: string };
+export type DocumentCategory = {
+  id: string;
+  name: string;
+  /** Categoria inativa só aparece se tem documento, sem "Adicionar" e sem ser oferecida na troca. Omitido, é ativa. */
+  active?: boolean;
+};
 
 /** Documento já enviado. */
 export type DocumentItem = {
@@ -52,8 +58,8 @@ export type DocumentUploadOptions = UploadOptions & {
   categoryId: string;
 };
 
-/** O que a edição de um documento muda. */
-export type DocumentChanges = { name: string; notes: string };
+/** O que a edição de um documento traz: o nome **completo** (a extensão é fixa), a nota e a categoria (a atual, se não trocou). */
+export type DocumentChanges = { name: string; notes: string; categoryId: string };
 
 export type DocumentManagerProps<T> = Omit<ComponentProps<'div'>, 'children'> & {
   /** Categorias da empresa, na ordem de exibição; cada uma vira um grupo, mesmo vazia. */
@@ -68,7 +74,7 @@ export type DocumentManagerProps<T> = Omit<ComponentProps<'div'>, 'children'> & 
   onOpen?: (document: DocumentItem) => void;
   /** Se o documento pode ser aberto no navegador; sem ela, nenhum nome vira botão de abrir. */
   canOpen?: (document: DocumentItem) => boolean;
-  /** Novo nome e nota, ao salvar a edição. */
+  /** Nome, nota e categoria, ao salvar a edição. */
   onEdit?: (document: DocumentItem, changes: DocumentChanges) => void;
   /** Remoção confirmada. */
   onRemove?: (document: DocumentItem) => void;
@@ -119,7 +125,7 @@ export function DocumentManager<T>({
   const [rejected, setRejected] = useState<RejectedFile[]>([]);
   // o documento fica guardado depois de fechar: o título não some durante a animação de saída
   const [removal, setRemoval] = useState<{ document: DocumentItem; open: boolean } | null>(null);
-  const [editing, setEditing] = useState<{ document: DocumentItem; open: boolean } | null>(null);
+  const [editing, setEditing] = useState<{ document: DocumentItem; open: boolean; opening: number } | null>(null);
 
   const queue = useUploadQueue<T, string>({
     // o dado de cada arquivo na fila é a categoria em que ele entra
@@ -134,7 +140,12 @@ export function DocumentManager<T>({
     queue.add(screened.accepted, () => category.id);
   };
 
-  const groups = categories
+  // categoria inativa só aparece com documento (o documento nunca some da tela)
+  const visibleCategories = categories.filter(
+    (category) => category.active !== false || documents.some((item) => item.categoryId === category.id),
+  );
+
+  const groups = visibleCategories
     .map((category) => ({
       category,
       documents: documents.filter((item) => item.categoryId === category.id && matchesSearch(item.name, query)),
@@ -163,7 +174,7 @@ export function DocumentManager<T>({
         </p>
       )}
 
-      {categories.length === 0 ? (
+      {visibleCategories.length === 0 ? (
         <EmptyState
           compact
           icon="file-text"
@@ -186,7 +197,7 @@ export function DocumentManager<T>({
             count={listed.length}
             accept={accept}
             disabled={disabled}
-            onAdd={upload && ((files) => add(category, files))}
+            onAdd={upload && category.active !== false ? (files) => add(category, files) : undefined}
           >
             {listed.map((item) => (
               <DocumentRow
@@ -211,7 +222,9 @@ export function DocumentManager<T>({
                         icon="pencil"
                         label={`Editar ${item.name}`}
                         disabled={disabled}
-                        onClick={() => setEditing({ document: item, open: true })}
+                        onClick={() =>
+                          setEditing((current) => ({ document: item, open: true, opening: (current?.opening ?? 0) + 1 }))
+                        }
                       />
                     )}
                     {onRemove && (
@@ -260,8 +273,10 @@ export function DocumentManager<T>({
       >
         {editing && (
           <EditDocumentDialog
-            key={editing.document.id}
+            // cada abertura começa dos valores atuais, não do rascunho cancelado; o diálogo não desmonta ao fechar (animação de saída)
+            key={`${editing.document.id}:${editing.opening}`}
             document={editing.document}
+            categories={categories}
             onSave={(changes) => {
               onEdit?.(editing.document, changes);
               setEditing({ ...editing, open: false });
@@ -405,14 +420,25 @@ function RowAction(props: Omit<IconButtonProps, 'size' | 'variant'>) {
 
 type EditDocumentDialogProps = {
   document: DocumentItem;
+  categories: DocumentCategory[];
   onSave: (changes: DocumentChanges) => void;
 };
 
-/** Renomear e editar a nota; o nome não fica vazio. */
-function EditDocumentDialog({ document, onSave }: EditDocumentDialogProps) {
-  const [name, setName] = useState(document.name);
+/** Separa o nome-base da extensão (com o ponto); sem extensão, ela é vazia. */
+function splitExtension(name: string) {
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? { base: name.slice(0, dot), extension: name.slice(dot) } : { base: name, extension: '' };
+}
+
+/** Renomear (só o nome-base: a extensão é fixa), editar a nota e trocar a categoria; o nome não fica vazio. */
+function EditDocumentDialog({ document, categories, onSave }: EditDocumentDialogProps) {
+  const { base, extension } = splitExtension(document.name);
+  const [name, setName] = useState(base);
   const [notes, setNotes] = useState(document.notes ?? '');
+  const [categoryId, setCategoryId] = useState(document.categoryId);
   const [missingName, setMissingName] = useState(false);
+  // só as ativas são oferecidas, mais a atual (mesmo inativa)
+  const options = categories.filter((category) => category.active !== false || category.id === document.categoryId);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -420,7 +446,7 @@ function EditDocumentDialog({ document, onSave }: EditDocumentDialogProps) {
       setMissingName(true);
       return;
     }
-    onSave({ name: name.trim(), notes: notes.trim() });
+    onSave({ name: `${name.trim()}${extension}`, notes: notes.trim(), categoryId });
   };
 
   return (
@@ -434,11 +460,26 @@ function EditDocumentDialog({ document, onSave }: EditDocumentDialogProps) {
           <Field label="Nome" required error={missingName && 'Informe o nome do documento.'}>
             <Input
               value={name}
+              suffix={extension || undefined}
               onChange={(event) => {
                 setName(event.target.value);
                 setMissingName(false);
               }}
             />
+          </Field>
+          <Field label="Categoria">
+            <Select value={categoryId} onValueChange={setCategoryId}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {options.map((category) => (
+                  <SelectItem key={category.id} value={category.id}>
+                    {category.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </Field>
           <Field label="Nota">
             <Input value={notes} onChange={(event) => setNotes(event.target.value)} />

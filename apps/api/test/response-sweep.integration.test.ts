@@ -70,6 +70,9 @@ const sweepUpload = { id: '' };
 /** Envio `pending` com objeto no bucket e categoria que a amostra do `POST /farms/:id/documents` anexa; criados no `beforeAll`. */
 const sweepDocument = { uploadId: '', categoryId: '' };
 
+/** Documento já anexado à fazenda da varredura, que a amostra do `PATCH` edita; criado no `beforeAll`. */
+const sweepAttached = { id: '' };
+
 /** A finalidade de teste sem a tabela consumidora (que esta varredura não cria): lê o nome de uma constante. */
 const SWEEP_PURPOSE = { ...TEST_PURPOSE, authorizeRead: async () => 'foto.jpg' };
 
@@ -171,6 +174,10 @@ const SAMPLES: Record<string, (actor: Actor, tenantSlug: string) => Sample> = {
   'POST /e/:tenant/farms/:id/documents': (_actor, tenantSlug) => ({
     path: `/e/${tenantSlug}/farms/${sweepFarm.id}/documents`,
     body: { ...sweepDocument, filename: 'varredura.pdf', ...FLAG_PROBE },
+  }),
+  'PATCH /e/:tenant/farms/:id/documents/:documentId': (_actor, tenantSlug) => ({
+    path: `/e/${tenantSlug}/farms/${sweepFarm.id}/documents/${sweepAttached.id}`,
+    body: { notes: 'Nota da varredura', ...FLAG_PROBE },
   }),
   'DELETE /e/:tenant/farms/:id/documents/:documentId': (_actor, tenantSlug) => ({
     path: `/e/${tenantSlug}/farms/${sweepFarm.id}/documents/${sweepRemovable.id}`,
@@ -291,6 +298,29 @@ describe('varredura das respostas da API', () => {
       sweepUpload.id = upload!.id;
       const [category] = await tx.insert(documentCategories).values({ tenantId: tenant.id, name: 'Varredura' }).returning();
       sweepDocument.categoryId = category!.id;
+      const [documentUpload] = await tx
+        .insert(storageUploads)
+        .values({
+          tenantId: tenant.id,
+          purpose: 'farm_document',
+          status: 'attached',
+          variants: [],
+          expiresAt: new Date(Date.now() + 60_000),
+        })
+        .returning({ id: storageUploads.id });
+      const [attached] = await tx
+        .insert(farmDocuments)
+        .values({
+          tenantId: tenant.id,
+          farmId: farm!.id,
+          documentCategoryId: category!.id,
+          uploadId: documentUpload!.id,
+          filename: 'anexado.pdf',
+          contentType: 'application/pdf',
+          sizeBytes: 10,
+        })
+        .returning({ id: farmDocuments.id });
+      sweepAttached.id = attached!.id;
       sweepFarm.id = farm!.id;
       sweepFarm.delete = deletable!.id;
       const [removableUpload] = await tx

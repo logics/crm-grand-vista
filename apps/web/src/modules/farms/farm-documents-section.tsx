@@ -4,8 +4,15 @@ import {
   farmDocumentTypeOf,
   isBrowserViewable,
   type FarmDocument,
+  type UpdateFarmDocumentInput,
 } from '@crm/shared';
-import { DocumentManager, type DocumentItem, type DocumentUploadOptions } from '@crm/ui';
+import {
+  DocumentManager,
+  type DocumentCategory,
+  type DocumentChanges,
+  type DocumentItem,
+  type DocumentUploadOptions,
+} from '@crm/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useParams } from 'react-router';
@@ -19,6 +26,7 @@ import {
   fetchDocumentCategories,
   fetchDocumentUrl,
   fetchFarmDocuments,
+  updateFarmDocument,
 } from './farms-api.js';
 
 // Seção "Documentos" da ficha da fazenda (`docs/specs/fase-1-fazendas-documentos.md`):
@@ -37,15 +45,14 @@ export function FarmDocumentsTitle() {
   return `Documentos · ${count}`;
 }
 
-/** Categorias ativas da empresa mais as inativas que ainda têm documento (o documento nunca some da tela). */
-function categoriesOf(active: { id: string; name: string }[], documents: readonly FarmDocument[]) {
+/** Categorias ativas da empresa mais as que ainda têm documento, com o `active` que a API trouxe (o documento nunca some da tela). */
+function categoriesOf(active: { id: string; name: string }[], documents: readonly FarmDocument[]): DocumentCategory[] {
   const known = new Set(active.map(({ id }) => id));
-  const inactive = new Map<string, { id: string; name: string }>();
+  const extra = new Map<string, DocumentCategory>();
   for (const { category } of documents) {
-    if (!known.has(category.id) && !inactive.has(category.id))
-      inactive.set(category.id, { id: category.id, name: category.name });
+    if (!known.has(category.id) && !extra.has(category.id)) extra.set(category.id, category);
   }
-  return [...active, ...inactive.values()];
+  return [...active.map((category) => ({ ...category, active: true })), ...extra.values()];
 }
 
 const toItem = (document: FarmDocument): DocumentItem => ({
@@ -116,6 +123,26 @@ export function FarmDocumentsSection() {
     }
   };
 
+  /** Só o que mudou vai ao `PATCH`; a nota vazia e a ausente são a mesma coisa. */
+  const edit = async (item: DocumentItem, changes: DocumentChanges) => {
+    const document = items.find(({ id }) => id === item.id);
+    if (!document) return;
+    const body: UpdateFarmDocumentInput = {
+      ...(changes.name !== document.filename ? { filename: changes.name } : {}),
+      ...(changes.notes !== (document.notes ?? '') ? { notes: changes.notes } : {}),
+      ...(changes.categoryId !== document.category.id ? { categoryId: changes.categoryId } : {}),
+    };
+    if (Object.keys(body).length === 0) return;
+    try {
+      await updateFarmDocument(slug, farmId, document.id, body);
+      setFailure(null);
+      void queryClient.invalidateQueries({ queryKey: tenantQueryKey(slug, 'farms', farmId, 'documents') });
+      void queryClient.invalidateQueries({ queryKey: tenantQueryKey(slug, 'farms', farmId, 'history') });
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : 'Não foi possível salvar o documento.');
+    }
+  };
+
   /**
    * A aba abre já no clique, antes do pedido da URL: aberta depois do `await`, o
    * navegador a trataria como pop-up e a barraria. Pedida a URL, a aba segue para
@@ -169,6 +196,7 @@ export function FarmDocumentsSection() {
         onDownload={(item) => void download(item)}
         onOpen={(item) => void open(item)}
         canOpen={({ contentType }) => !!contentType && isBrowserViewable(contentType)}
+        onEdit={canEdit ? (item, changes) => void edit(item, changes) : undefined}
         onRemove={canEdit ? (item) => void remove(item) : undefined}
       />
     </div>

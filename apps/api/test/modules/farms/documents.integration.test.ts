@@ -15,6 +15,8 @@ import {
   FARM_DOCUMENTS_LIMIT,
   FARM_DOCUMENT_ALREADY_ATTACHED_MESSAGE,
   FARM_DOCUMENT_CATEGORY_INACTIVE_MESSAGE,
+  FARM_DOCUMENT_EXTENSION_LOCKED_MESSAGE,
+  FARM_DOCUMENT_NOTES_MAX_LENGTH,
   FARM_DOCUMENT_TYPE_MISMATCH_MESSAGE,
   FARM_NOT_FOUND_MESSAGE,
   UPLOAD_NOT_FOUND_MESSAGE,
@@ -58,7 +60,7 @@ interface ListBody {
   truncated: boolean;
 }
 interface HistoryBody {
-  entries: { title: string; children: { title: string }[] }[];
+  entries: { title: string; children: { title: string; changes: { field: string; from: string | null; to: string | null }[] }[] }[];
 }
 
 describe('documentos da fazenda', () => {
@@ -476,6 +478,133 @@ describe('documentos da fazenda', () => {
     });
   });
 
+  describe('editar', () => {
+    let editFarm: string;
+    let carId: string;
+    let ccirId: string;
+    let retiredId: string;
+
+    const patch = (id: string, documentId: string, body: Record<string, unknown>, cookie = managerCookie) =>
+      app.request(farmUrl(id, `/documents/${documentId}`), jsonRequest('PATCH', body, cookie));
+    const auditCount = (documentId: string) =>
+      db.withTenant(tenant.id, async (tx) => {
+        const { rows } = await tx.execute<{ n: string }>(
+          sql`select count(*)::text as n from audit_log where entity = 'farm_documents' and entity_id = ${documentId}`,
+        );
+        return Number(rows[0]!.n);
+      });
+
+    beforeAll(async () => {
+      editFarm = await createFarm('Fazenda da edição', managerCookie);
+      await db.withTenant(tenant.id, async (tx) => {
+        const rows = await tx
+          .insert(documentCategories)
+          .values([
+            { tenantId: tenant.id, name: 'CAR' },
+            { tenantId: tenant.id, name: 'CCIR' },
+            { tenantId: tenant.id, name: 'Aposentada' },
+          ])
+          .returning();
+        [carId, ccirId, retiredId] = rows.map(({ id }) => id) as [string, string, string];
+      });
+    });
+
+    it('renomear grava o nome e o download sai com filename* RFC 5987 (critério 6)', async () => {
+      const created = await attachFile('Original.pdf', carId, editFarm);
+      const response = await patch(editFarm, created.id, { filename: '  Matrícula nº 4.512.pdf ' });
+      expect(response.status).toBe(200);
+      expect((await json<DocumentBody>(response)).filename).toBe('Matrícula nº 4.512.pdf');
+      expect((await list(editFarm)).items.map((item) => item.filename)).toContain('Matrícula nº 4.512.pdf');
+
+      // a URL é pedida depois do PATCH, e o Silo devolve o nome novo
+      const read = await app.request(`/e/${tenant.slug}/uploads/${created.uploadId}/url?disposition=attachment`, {
+        headers: { cookie: managerCookie },
+      });
+      const file = await fetch((await json<{ url: string }>(read)).url);
+      expect(file.headers.get('content-disposition')).toContain("filename*=UTF-8''Matr%C3%ADcula%20n%C2%BA%204.512.pdf");
+    });
+
+    it('extensão travada: outra extensão da tabela é 400 e só a caixa pode mudar', async () => {
+      const created = await attachFile('Travada.pdf', carId, editFarm);
+      const refused = await patch(editFarm, created.id, { filename: 'Travada.png' });
+      expect(refused.status).toBe(400);
+      expect((await json(refused)).error).toMatchObject({ message: FARM_DOCUMENT_EXTENSION_LOCKED_MESSAGE, field: 'filename' });
+      expect((await list(editFarm)).items.find((item) => item.id === created.id)!.filename).toBe('Travada.pdf');
+
+      const caseOnly = await patch(editFarm, created.id, { filename: 'Travada.PDF' });
+      expect(caseOnly.status).toBe(200);
+      expect((await json<DocumentBody>(caseOnly)).filename).toBe('Travada.PDF');
+    });
+
+    it('nota: vazia vira nula, grava o texto, e passar de 2.000 caracteres é 400', async () => {
+      const created = await attachFile('Nota.pdf', carId, editFarm);
+      const written = await json<DocumentBody>(await patch(editFarm, created.id, { notes: ' Registro de 2026 ' }));
+      expect(written.notes).toBe('Registro de 2026');
+      expect((await json<DocumentBody>(await patch(editFarm, created.id, { notes: '   ' }))).notes).toBeNull();
+      expect((await patch(editFarm, created.id, { notes: 'a'.repeat(FARM_DOCUMENT_NOTES_MAX_LENGTH + 1) })).status).toBe(400);
+    });
+
+    it('trocar a categoria registra "Categoria: CAR → CCIR" no histórico (critério 8)', async () => {
+      const created = await attachFile('Troca.pdf', carId, editFarm);
+      const response = await patch(editFarm, created.id, { categoryId: ccirId });
+      expect(response.status).toBe(200);
+      expect((await json<DocumentBody>(response)).category).toEqual({ id: ccirId, name: 'CCIR', active: true });
+
+      const [entry] = (await history(editFarm)).entries;
+      expect(entry).toMatchObject({ title: 'Documento alterado' });
+      expect(entry!.children).toEqual([
+        { title: 'Documento alterado: Troca.pdf', changes: [{ field: 'Categoria', from: 'CAR', to: 'CCIR' }] },
+      ]);
+    });
+
+    it('PATCH sem mudança efetiva devolve 200 e não cria entrada nem linha de auditoria', async () => {
+      const created = await attachFile('Igual.pdf', carId, editFarm);
+      const before = await auditCount(created.id);
+      const entries = (await history(editFarm)).entries.length;
+      for (const body of [{}, { filename: 'Igual.pdf', categoryId: carId }, { notes: null }, { notes: '  ' }]) {
+        const response = await patch(editFarm, created.id, body);
+        expect(response.status).toBe(200);
+        expect((await json<DocumentBody>(response)).filename).toBe('Igual.pdf');
+      }
+      expect(await auditCount(created.id)).toBe(before);
+      expect((await history(editFarm)).entries).toHaveLength(entries);
+    });
+
+    it('categoria que ficou inativa: nome e nota passam sem trocá-la; trocar para inativa é 400', async () => {
+      const created = await attachFile('Aposentado.pdf', retiredId, editFarm);
+      await db.withTenant(tenant.id, (tx) =>
+        tx.update(documentCategories).set({ active: false }).where(eq(documentCategories.id, retiredId)),
+      );
+      const renamed = await patch(editFarm, created.id, { filename: 'Aposentado 2.pdf', notes: 'ok', categoryId: retiredId });
+      expect(renamed.status).toBe(200);
+      expect((await json<DocumentBody>(renamed)).category).toMatchObject({ id: retiredId, active: false });
+
+      const toInactive = await patch(editFarm, created.id, { categoryId: inactiveCategoryId });
+      expect(toInactive.status).toBe(400);
+      expect((await json(toInactive)).error).toMatchObject({ message: FARM_DOCUMENT_CATEGORY_INACTIVE_MESSAGE, field: 'categoryId' });
+      expect((await patch(editFarm, created.id, { categoryId: foreignCategoryId })).status).toBe(400);
+    });
+
+    it('permissão e escopo: 403 sem editar; Corretor own em fazenda alheia, documento de outra fazenda e ids ruins dão 404 (critério 3)', async () => {
+      const created = await attachFile('Escopo.pdf', carId, editFarm);
+      const mine = await attachFile('Meu.pdf', carId, brokerFarmId, brokerCookie);
+      expect((await patch(editFarm, created.id, { notes: 'x' }, viewerCookie)).status).toBe(403);
+
+      const alien = await patch(editFarm, created.id, { notes: 'x' }, brokerCookie);
+      expect(alien.status).toBe(404);
+      expect((await json(alien)).error?.message).toBe(FARM_NOT_FOUND_MESSAGE);
+
+      // o documento existe, mas é de outra fazenda: 404 na fazenda que o Corretor enxerga e na do gestor
+      expect((await patch(brokerFarmId, created.id, { notes: 'x' }, brokerCookie)).status).toBe(404);
+      expect((await patch(editFarm, mine.id, { notes: 'x' })).status).toBe(404);
+      expect((await patch(editFarm, '0190a000-0000-7000-8000-000000000000', { notes: 'x' })).status).toBe(404);
+      expect((await patch(editFarm, 'nao-e-id', { notes: 'x' })).status).toBe(404);
+      expect((await patch('nao-e-id', created.id, { notes: 'x' })).status).toBe(404);
+      expect((await list(editFarm)).items.find((item) => item.id === created.id)!.notes).toBeNull();
+      expect((await patch(brokerFarmId, mine.id, { notes: 'do corretor' }, brokerCookie)).status).toBe(200);
+    });
+  });
+
   const objectKeys = async (prefix: string) =>
     ((await s3.send(new ListObjectsV2Command({ Bucket: env.R2_BUCKET, Prefix: prefix }))).Contents ?? []).map(({ Key }) => Key);
   const uploadRow = async (id: string) =>
@@ -604,7 +733,15 @@ describe('documentos da fazenda', () => {
         jsonRequest('PATCH', { commercialStatusId: await inactiveStatusId() }, managerCookie),
       );
       expect(response.status).toBe(200);
-      expect((await attachFile('Distrato.pdf')).filename).toBe('Distrato.pdf');
+      const distrato = await attachFile('Distrato.pdf');
+      expect(distrato.filename).toBe('Distrato.pdf');
+      // editar também funciona (critério 12)
+      const edited = await app.request(
+        farmUrl(farmId, `/documents/${distrato.id}`),
+        jsonRequest('PATCH', { filename: 'Distrato assinado.pdf', categoryId: secondCategoryId }, managerCookie),
+      );
+      expect(edited.status).toBe(200);
+      expect(await json<DocumentBody>(edited)).toMatchObject({ filename: 'Distrato assinado.pdf', category: { id: secondCategoryId } });
     });
   });
 

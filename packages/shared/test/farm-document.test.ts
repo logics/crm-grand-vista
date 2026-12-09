@@ -5,7 +5,10 @@ import {
   FARM_DOCUMENT_FILENAME_CHARACTERS_MESSAGE,
   FARM_DOCUMENT_FILENAME_REQUIRED_MESSAGE,
   FARM_DOCUMENT_TYPES,
+  FARM_DOCUMENT_NOTES_MAX_LENGTH,
+  farmDocumentExtensionKept,
   farmDocumentFilenameSchema,
+  updateFarmDocumentSchema,
   farmDocumentMatchesType,
   farmDocumentTypeOf,
 } from '../src/farm-document.js';
@@ -93,5 +96,38 @@ describe('farmDocumentFilenameSchema', () => {
 
   it('recusa extensão fora da tabela', () => {
     expect(parse('malicioso.exe').success).toBe(false);
+  });
+});
+
+describe('farmDocumentExtensionKept', () => {
+  it('compara a extensão sem distinguir caixa e recusa outra', () => {
+    expect(farmDocumentExtensionKept('a.pdf', 'Matrícula nº 4.512.PDF')).toBe(true);
+    expect(farmDocumentExtensionKept('a.pdf', 'a.png')).toBe(false);
+  });
+});
+
+describe('updateFarmDocumentSchema', () => {
+  const uuid = '0190a000-0000-7000-8000-000000000000';
+
+  it('aceita qualquer subconjunto, inclusive o corpo vazio', () => {
+    expect(updateFarmDocumentSchema.parse({})).toEqual({});
+    expect(updateFarmDocumentSchema.parse({ categoryId: uuid })).toEqual({ categoryId: uuid });
+  });
+
+  it('nota vazia ou só com espaços vira nula; a nula passa', () => {
+    expect(updateFarmDocumentSchema.parse({ notes: '   ' }).notes).toBeNull();
+    expect(updateFarmDocumentSchema.parse({ notes: null }).notes).toBeNull();
+    expect(updateFarmDocumentSchema.parse({ notes: ' Registro ' }).notes).toBe('Registro');
+  });
+
+  it('a nota vai até 2.000 caracteres', () => {
+    expect(updateFarmDocumentSchema.safeParse({ notes: 'a'.repeat(FARM_DOCUMENT_NOTES_MAX_LENGTH) }).success).toBe(true);
+    expect(updateFarmDocumentSchema.safeParse({ notes: 'a'.repeat(FARM_DOCUMENT_NOTES_MAX_LENGTH + 1) }).success).toBe(false);
+  });
+
+  it('o nome segue a regra do anexar e a categoria tem de ser uuid', () => {
+    expect(updateFarmDocumentSchema.safeParse({ filename: 'a/b.pdf' }).success).toBe(false);
+    expect(updateFarmDocumentSchema.safeParse({ filename: 'x.exe' }).success).toBe(false);
+    expect(updateFarmDocumentSchema.safeParse({ categoryId: 'nao-uuid' }).success).toBe(false);
   });
 });

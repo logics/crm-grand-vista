@@ -163,6 +163,25 @@ describe('seção "Documentos" da ficha da fazenda', () => {
     click.mockRestore();
   });
 
+  /** Intercepta o PATCH do documento; o resto segue pela API falsa. */
+  function stubPatch(status: number, body: unknown) {
+    const patched: { path: string; json: unknown }[] = [];
+    const real = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = input instanceof Request ? input : null;
+        const url = new URL(request?.url ?? String(input));
+        if ((request?.method ?? init?.method) === 'PATCH' && url.pathname.includes('/documents/')) {
+          patched.push({ path: url.pathname, json: JSON.parse(await (request ? request.clone().text() : String(init?.body))) });
+          return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+        }
+        return real(input, init);
+      }),
+    );
+    return patched;
+  }
+
   it('PDF tem "Abrir" e "Baixar"; HEIC só "Baixar"', async () => {
     open({
       items: [
@@ -282,6 +301,69 @@ describe('seção "Documentos" da ficha da fazenda', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Fazenda não encontrada.');
     await waitFor(() => expect(screen.queryByRole('listitem', { name: 'Matrícula 123.pdf' })).not.toBeInTheDocument());
+  });
+
+  it('editar manda ao PATCH só o que mudou: o nome completo e a categoria', async () => {
+    open({ items: [document()], truncated: false });
+    const patched = stubPatch(
+      200,
+      document({ filename: 'Matrícula nº 4.512.pdf', category: { id: MAPAS, name: 'Mapas', active: true } }),
+    );
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Editar Matrícula 123.pdf' }));
+    const dialog = screen.getByRole('dialog', { name: 'Editar documento' });
+    const name = within(dialog).getByRole('textbox', { name: 'Nome' });
+    expect(name).toHaveValue('Matrícula 123');
+    await user.clear(name);
+    await user.type(name, 'Matrícula nº 4.512');
+    await user.click(within(dialog).getByRole('combobox', { name: 'Categoria' }));
+    await user.click(await screen.findByRole('option', { name: 'Mapas' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() => expect(patched).toHaveLength(1));
+    expect(patched[0]).toEqual({
+      path: '/e/grand-vista/farms/f1/documents/d1',
+      json: { filename: 'Matrícula nº 4.512.pdf', categoryId: MAPAS },
+    });
+  });
+
+  it('salvar sem mudar nada não chama a API; a recusa da API aparece no alerta da seção', async () => {
+    open({ items: [document()], truncated: false });
+    const patched = stubPatch(400, { error: { code: 'validation_error', message: 'A extensão do arquivo não pode mudar.' } });
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Editar Matrícula 123.pdf' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Salvar' }));
+    expect(patched).toEqual([]);
+
+    await user.click(await screen.findByRole('button', { name: 'Editar Matrícula 123.pdf' }));
+    await user.type(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Nota' }), 'Registro');
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('A extensão do arquivo não pode mudar.');
+    expect(patched).toEqual([{ path: '/e/grand-vista/farms/f1/documents/d1', json: { notes: 'Registro' } }]);
+  });
+
+  it('documento em categoria inativa aparece no grupo dela, sem "Adicionar", e a edição mantém a categoria', async () => {
+    const old = document({ category: { id: 'antiga', name: 'Cartório antigo', active: false } });
+    open({ items: [old], truncated: false });
+    const patched = stubPatch(200, old);
+    const user = userEvent.setup();
+
+    const region = await screen.findByRole('region', { name: 'Cartório antigo' });
+    expect(within(region).queryByRole('button', { name: /Adicionar/ })).not.toBeInTheDocument();
+    await user.click(within(region).getByRole('button', { name: 'Editar Matrícula 123.pdf' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('combobox', { name: 'Categoria' }));
+    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
+      'Matrículas',
+      'Mapas',
+      'Cartório antigo',
+    ]);
+    await user.keyboard('{Escape}');
+    await user.type(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Nota' }), 'ok');
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(patched).toHaveLength(1));
+    expect(patched[0]!.json).toEqual({ notes: 'ok' });
   });
 
   it('não aparece no formulário de nova fazenda', async () => {

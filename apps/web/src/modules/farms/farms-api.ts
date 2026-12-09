@@ -4,6 +4,7 @@ import {
   vocabularyOptionsPageSchema,
   type ContactFarm,
   type AttachFarmDocumentInput,
+  type UpdateFarmDocumentInput,
   type CreateFarmInput,
   type Farm,
   type FarmDetail,
@@ -137,6 +138,21 @@ export async function fetchFarmDocuments(slug: string, id: string): Promise<Farm
 export async function attachFarmDocument(slug: string, id: string, json: AttachFarmDocumentInput): Promise<FarmDocument> {
   const response = await api.e[':tenant'].farms[':id'].documents.$post({ param: { tenant: slug, id }, json });
   if (response.status !== 201) throw await failure(response);
+  return (await response.json()) as FarmDocument;
+}
+
+/** Edita nome, nota e/ou categoria do documento; só o que veio no corpo. */
+export async function updateFarmDocument(
+  slug: string,
+  farmId: string,
+  documentId: string,
+  json: UpdateFarmDocumentInput,
+): Promise<FarmDocument> {
+  const response = await api.e[':tenant'].farms[':id'].documents[':documentId'].$patch({
+    param: { tenant: slug, id: farmId, documentId },
+    json,
+  });
+  if (response.status !== 200) throw await failure(response);
   return (await response.json()) as FarmDocument;
 }
 
