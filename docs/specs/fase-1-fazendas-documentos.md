@@ -250,7 +250,13 @@ Com `documentCount > 0`, o diálogo de confirmação digitada acrescenta: "O doc
 ## Fora de escopo
 
 - Troca de arquivo e versões de documento.
-- Visualizador em modal (o de fotos é da `fase-1-fazendas-galerias`); pré-visualização de DOCX, planilha, KML.
+- Visualizador em modal: adiado para o grill de `fase-1-fazendas-galerias`, que entrega um visualizador único em `packages/ui` para fotos (e vídeos depois) **e** para estes documentos, que passam a abrir nele em vez da aba nova. Pauta que ficou levantada para aquele grill:
+  - PDF pelo visualizador nativo num `<iframe>` × pdf.js (o Chrome no Android não mostra PDF em iframe; o Safari no iOS mostra mal); no celular, cair para aba nova;
+  - o que dispara o modal (clicar no nome) e o que fica na linha ("Baixar") e no cabeçalho do modal ("Baixar", "Abrir em nova aba", "Fechar"; editar e remover não entram);
+  - navegação ← → entre os itens visualizáveis, na ordem da seção e respeitando a busca, com "3 de 8";
+  - estado na URL (`?document=<id>`), com o "voltar" fechando o modal;
+  - zoom próprio da imagem × ajuste à tela com o pinça nativo.
+- Pré-visualização de DOCX, planilha, KML.
 - Nota no momento do envio; envio de documento no formulário de nova fazenda.
 - Paginação da seção (só se o teto aparecer).
 - Filtro de fazendas por documento ou por categoria; vínculo com a situação documental; checklist da due diligence (Fase 3).
