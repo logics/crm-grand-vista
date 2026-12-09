@@ -9,6 +9,7 @@ import {
   crops,
   farmAptitudes,
   farmCrops,
+  farmDocuments,
   farmOwners,
   farms,
   memberships,
@@ -50,7 +51,7 @@ import {
   type ListPage,
   type UpdateFarmInput,
 } from '@crm/shared';
-import { and, asc, eq, exists, inArray, isNull, ne, notInArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, eq, exists, inArray, isNull, ne, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { dataScopeOf, type EffectiveAccess } from '../../authorization/effective-access.js';
 import { defineList, escapeLike, paginatedQuery } from '../../listing/query.js';
@@ -368,9 +369,14 @@ export async function farmVisible(tx: Transaction, access: EffectiveAccess, id: 
   return row !== undefined;
 }
 
-/** A fazenda com a cadeia de indicação, como `GET /:id`, `POST` e `PATCH` a devolvem. */
+/** A fazenda com a cadeia de indicação e a contagem de documentos, como `GET /:id`, `POST` e `PATCH` a devolvem. */
 async function withReferralChain(tx: Transaction, tenantId: string, farm: Farm): Promise<FarmDetail> {
-  return { ...farm, referralChain: await readReferralChain(tx, tenantId, { kind: 'farm', id: farm.id }) };
+  const [counted] = await tx.select({ total: count() }).from(farmDocuments).where(eq(farmDocuments.farmId, farm.id));
+  return {
+    ...farm,
+    referralChain: await readReferralChain(tx, tenantId, { kind: 'farm', id: farm.id }),
+    documentCount: counted?.total ?? 0,
+  };
 }
 
 export async function getFarm(
@@ -696,6 +702,8 @@ export async function deleteFarm(
   await writes.delete(farmCrops, eq(farmCrops.farmId, id));
   await writes.delete(farmAptitudes, eq(farmAptitudes.farmId, id));
   await deleteReferralChain(writes, { kind: 'farm', id });
+  // O gatilho de `farm_documents` libera cada envio (`deleting`) na mesma transação.
+  await writes.delete(farmDocuments, eq(farmDocuments.farmId, id));
   await writes.delete(farms, eq(farms.id, id));
   return 'deleted';
 }

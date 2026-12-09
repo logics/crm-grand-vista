@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createS3Client } from '../../src/storage/s3-client.js';
-import { isViewable, readUrl, READ_URL_VALIDITY_MS, READ_URL_WINDOW_MS, type ReadUrlOptions } from '../../src/storage/service.js';
+import { readUrl, READ_URL_VALIDITY_MS, READ_URL_WINDOW_MS, type ReadUrlOptions } from '../../src/storage/service.js';
 import { FAKE_S3_CONFIG as config } from '../support/s3-config.js';
 
 const storage = { client: createS3Client(config), bucket: config.R2_BUCKET };
@@ -81,20 +81,18 @@ describe('readUrl', () => {
   });
 });
 
-describe('isViewable', () => {
-  it.each([
-    'image/jpeg',
-    'image/png',
-    'image/webp',
-    'image/gif',
-    'image/avif',
-    'video/mp4',
-    'video/webm',
-    'video/quicktime',
-    'application/pdf',
-    'Image/JPEG; q=1',
-  ])('%s abre no navegador', (type) => expect(isViewable(type)).toBe(true));
-  it.each(['application/zip', 'text/plain', 'image/svg+xml', 'image/tiff', 'application/msword'])('%s baixa', (type) =>
-    expect(isViewable(type)).toBe(false),
+describe('readUrl — tipos visualizáveis (lista de isBrowserViewable)', () => {
+  const variantOf = (contentType: string): UploadRow => ({
+    ...upload,
+    variants: [{ name: 'original', content_type: contentType, size_bytes: 10, etag: '"abc"' }],
+  });
+  const dispositionOf = async (contentType: string) =>
+    new URL((await read(WINDOW_START, {}, variantOf(contentType)))!.url).searchParams.get('response-content-disposition');
+
+  it.each(['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'video/mp4'])('%s mantém o inline pedido', async (type) =>
+    expect(await dispositionOf(type)).toMatch(/^inline;/),
+  );
+  it.each(['image/heic', 'image/jxl', 'image/svg+xml', 'application/zip'])('%s é rebaixado para attachment', async (type) =>
+    expect(await dispositionOf(type)).toMatch(/^attachment;/),
   );
 });

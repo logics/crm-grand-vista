@@ -9,6 +9,7 @@ import {
   type Farm,
   type FarmDetail,
   type FarmDocument,
+  type DispositionType,
   type FarmDocumentList,
   type FarmDuplicate,
   type FarmDuplicatesQuery,
@@ -155,6 +156,14 @@ export async function updateFarmDocument(
   return (await response.json()) as FarmDocument;
 }
 
+/** Remove o documento da fazenda (204). A recusa traz a mensagem pronta da API. */
+export async function deleteFarmDocument(slug: string, id: string, documentId: string): Promise<void> {
+  const response = await api.e[':tenant'].farms[':id'].documents[':documentId'].$delete({
+    param: { tenant: slug, id, documentId },
+  });
+  if (response.status !== 204) throw await failure(response);
+}
+
 /** As categorias de documento ativas da empresa, na ordem do cadastro (leitura de apoio: basta o vínculo). */
 export async function fetchDocumentCategories(slug: string): Promise<{ id: string; name: string }[]> {
   const response = await api.e[':tenant'].settings.vocabularies[':vocabulary'].options.$get({
@@ -165,12 +174,17 @@ export async function fetchDocumentCategories(slug: string): Promise<{ id: strin
   return (await vocabularyOptionsPageSchema.parse(await response.json())).items.map(({ id, name }) => ({ id, name }));
 }
 
-/** A URL assinada de leitura do arquivo, pedida no clique: `attachment` baixa, sem abrir no navegador. */
-export async function fetchDocumentUrl(slug: string, uploadId: string): Promise<string> {
+/** A URL assinada de leitura do arquivo, pedida no clique: `attachment` baixa; `inline` abre no navegador (a API rebaixa o que ele não abre). */
+export async function fetchDocumentUrl(slug: string, uploadId: string, disposition: DispositionType): Promise<string> {
   const response = await api.e[':tenant'].uploads[':id'].url.$get({
     param: { tenant: slug, id: uploadId },
-    query: { disposition: 'attachment' },
+    query: { disposition },
   });
-  if (!response.ok) throw new Error('Não foi possível baixar o arquivo. Tente de novo.');
+  if (!response.ok)
+    throw new Error(
+      disposition === 'inline'
+        ? 'Não foi possível abrir o arquivo. Tente de novo.'
+        : 'Não foi possível baixar o arquivo. Tente de novo.',
+    );
   return ((await response.json()) as { url: string }).url;
 }

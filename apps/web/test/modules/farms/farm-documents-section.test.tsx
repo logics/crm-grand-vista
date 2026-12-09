@@ -49,6 +49,18 @@ function open(documents: unknown, permissions: PermissionCode[] = ['fazendas.ver
 
 afterEach(() => vi.unstubAllGlobals());
 
+/** A aba que `window.open` devolve: só o que a seção toca (`opener`, `location.href`, `close`). */
+function fakeTab() {
+  const tab: Window = Object.create(window);
+  const state = { opener: 'janela-pai', location: { href: '' }, close: vi.fn() };
+  Object.defineProperties(tab, {
+    opener: { get: () => state.opener, set: (value) => void (state.opener = value) },
+    location: { value: state.location },
+    close: { value: state.close },
+  });
+  return { tab, state };
+}
+
 describe('seção "Documentos" da ficha da fazenda', () => {
   it('estado vazio: contagem 0 no título, um grupo por categoria ativa e "Adicionar" para quem edita', async () => {
     open({ items: [], truncated: false });
@@ -169,6 +181,127 @@ describe('seção "Documentos" da ficha da fazenda', () => {
     );
     return patched;
   }
+
+  it('PDF tem "Abrir" e "Baixar"; HEIC só "Baixar"', async () => {
+    open({
+      items: [
+        document(),
+        document({ id: 'd2', uploadId: 'u2', filename: 'Foto.heic', contentType: 'image/heic' }),
+        document({ id: 'd3', uploadId: 'u3', filename: 'Imagem.png', contentType: 'image/png' }),
+      ],
+      truncated: false,
+    });
+
+    const pdf = await screen.findByRole('listitem', { name: 'Matrícula 123.pdf' });
+    expect(within(pdf).getByRole('button', { name: 'Abrir Matrícula 123.pdf' })).toBeInTheDocument();
+    expect(within(pdf).getByRole('button', { name: 'Baixar Matrícula 123.pdf' })).toBeInTheDocument();
+    const png = screen.getByRole('listitem', { name: 'Imagem.png' });
+    expect(within(png).getByRole('button', { name: 'Abrir Imagem.png' })).toBeInTheDocument();
+    const heic = screen.getByRole('listitem', { name: 'Foto.heic' });
+    expect(within(heic).queryByRole('button', { name: /^Abrir/ })).not.toBeInTheDocument();
+    expect(within(heic).getByRole('button', { name: 'Baixar Foto.heic' })).toBeInTheDocument();
+  });
+
+  it('"Abrir" pede a URL com inline só no clique e a abre em aba nova', async () => {
+    const { api } = open({ items: [document()], truncated: false }, undefined, {
+      '/e/grand-vista/uploads/u1/url?disposition=inline': {
+        url: 'https://r2.test/laudo.pdf?assinatura=1',
+        expiresAt: '2026-07-25T00:00:00.000Z',
+      },
+    });
+    const { tab, state } = fakeTab();
+    const openWindow = vi.spyOn(window, 'open').mockReturnValue(tab);
+    const user = userEvent.setup();
+
+    const row = await screen.findByRole('listitem', { name: 'Matrícula 123.pdf' });
+    expect(api.requests.some(({ path }) => path.includes('/uploads/'))).toBe(false);
+    await user.click(within(row).getByRole('button', { name: 'Abrir Matrícula 123.pdf' }));
+
+    await waitFor(() => expect(state.location.href).toBe('https://r2.test/laudo.pdf?assinatura=1'));
+    expect(openWindow).toHaveBeenCalledWith('', '_blank');
+    expect(state.opener).toBeNull();
+    expect(state.close).not.toHaveBeenCalled();
+    expect(api.requests.find(({ path }) => path === '/e/grand-vista/uploads/u1/url')?.search).toBe('?disposition=inline');
+    openWindow.mockRestore();
+  });
+
+  it('"Abrir" que falha fecha a aba em branco e avisa', async () => {
+    open({ items: [document()], truncated: false }, undefined, {
+      '/e/grand-vista/uploads/u1/url?disposition=inline': () => new Response(null, { status: 500 }),
+    });
+    const { tab, state } = fakeTab();
+    const openWindow = vi.spyOn(window, 'open').mockReturnValue(tab);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Abrir Matrícula 123.pdf' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/abrir o arquivo/);
+    expect(state.close).toHaveBeenCalled();
+    expect(state.location.href).toBe('');
+    openWindow.mockRestore();
+  });
+
+  it('com fazendas.editar, "Remover" confirma, chama o DELETE da fazenda e o documento some da lista', async () => {
+    const items = [document(), document({ id: 'd2', uploadId: 'u2', filename: 'Mapa.pdf' })];
+    open(undefined, undefined, {
+      '/e/grand-vista/farms/f1/documents': () =>
+        new Response(JSON.stringify({ items, truncated: false }), { headers: { 'content-type': 'application/json' } }),
+    });
+    const real = globalThis.fetch;
+    const deleted: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = input instanceof Request ? input : null;
+        const url = new URL(request?.url ?? String(input));
+        if ((request?.method ?? init?.method) === 'DELETE') {
+          deleted.push(url.pathname);
+          items.splice(0, 1);
+          return new Response(null, { status: 204 });
+        }
+        return real(input, init);
+      }),
+    );
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Remover Matrícula 123.pdf' }));
+    expect(deleted).toEqual([]);
+    await user.click(await screen.findByRole('button', { name: 'Remover' }));
+
+    await waitFor(() => expect(screen.queryByRole('listitem', { name: 'Matrícula 123.pdf' })).not.toBeInTheDocument());
+    expect(deleted).toEqual(['/e/grand-vista/farms/f1/documents/d1']);
+    expect(screen.getByRole('listitem', { name: 'Mapa.pdf' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Documentos · 1' })).toBeInTheDocument();
+  });
+
+  it('a recusa da API ao remover aparece no alerta da seção e a lista é recarregada', async () => {
+    const items = [document()];
+    open(undefined, undefined, {
+      '/e/grand-vista/farms/f1/documents': () =>
+        new Response(JSON.stringify({ items, truncated: false }), { headers: { 'content-type': 'application/json' } }),
+    });
+    const real = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = input instanceof Request ? input : null;
+        if ((request?.method ?? init?.method) === 'DELETE') {
+          items.length = 0;
+          return new Response(JSON.stringify({ error: { code: 'not_found', message: 'Fazenda não encontrada.' } }), {
+            status: 404,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return real(input, init);
+      }),
+    );
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Remover Matrícula 123.pdf' }));
+    await user.click(await screen.findByRole('button', { name: 'Remover' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Fazenda não encontrada.');
+    await waitFor(() => expect(screen.queryByRole('listitem', { name: 'Matrícula 123.pdf' })).not.toBeInTheDocument());
+  });
 
   it('editar manda ao PATCH só o que mudou: o nome completo e a categoria', async () => {
     open({ items: [document()], truncated: false });

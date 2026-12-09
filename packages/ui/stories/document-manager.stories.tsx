@@ -168,6 +168,15 @@ export const SoLeitura: Story = {
   args: { documents, upload: undefined, onEdit: undefined, onRemove: undefined },
 };
 
+export const ComAbrir: Story = {
+  name: 'Com "Abrir" nos visualizáveis',
+  args: {
+    documents,
+    onOpen: fn(),
+    canOpen: ({ contentType }) => contentType === 'application/pdf' || contentType === 'image/png',
+  },
+};
+
 export const ListaTruncada: Story = {
   args: { documents, truncated: true },
 };

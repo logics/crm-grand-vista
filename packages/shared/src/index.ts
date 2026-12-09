@@ -422,3 +422,4 @@ export type {
   FarmDocumentList,
   UpdateFarmDocumentInput,
 } from './farm-document.js';
+export { isBrowserViewable } from './browser-viewable.js';

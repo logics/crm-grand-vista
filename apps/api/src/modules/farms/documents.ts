@@ -224,3 +224,29 @@ export async function updateFarmDocument(
     .where(eq(farmDocuments.id, documentId));
   return serialize(row!);
 }
+
+/**
+ * Remove o documento por `auditedWrites`: a exclusão física dispara o gatilho
+ * `release_storage_upload`, que passa o envio a `deleting` na mesma transação (a
+ * `storage-cleanup` apaga o objeto depois). A fazenda é lida no escopo, com
+ * `FOR KEY SHARE`, e o documento tem de ser dela; fora disso, 'not-found'.
+ */
+export async function removeFarmDocument(
+  tx: Transaction,
+  actor: AuditActor & { tenantId: string },
+  access: EffectiveAccess,
+  farmId: string,
+  documentId: string,
+): Promise<'deleted' | 'not-found'> {
+  const [farm] = await tx
+    .select({ id: farms.id })
+    .from(farms)
+    .where(and(eq(farms.id, farmId), farmScopeOf(access)))
+    .for('key share', { of: farms });
+  if (!farm) return 'not-found';
+  const removed = await auditedWrites(tx, actor).delete(
+    farmDocuments,
+    and(eq(farmDocuments.id, documentId), eq(farmDocuments.farmId, farmId))!,
+  );
+  return removed.length > 0 ? 'deleted' : 'not-found';
+}
