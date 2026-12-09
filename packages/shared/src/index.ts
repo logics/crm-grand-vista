@@ -413,3 +413,4 @@ export {
   fileExtensionOf,
 } from './farm-document.js';
 export type { AttachFarmDocumentInput, FarmDocument, FarmDocumentList } from './farm-document.js';
+export { isBrowserViewable } from './browser-viewable.js';

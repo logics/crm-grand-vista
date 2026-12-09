@@ -8,6 +8,7 @@ import {
   type Farm,
   type FarmDetail,
   type FarmDocument,
+  type DispositionType,
   type FarmDocumentList,
   type FarmDuplicate,
   type FarmDuplicatesQuery,
@@ -122,7 +123,6 @@ export async function fetchFarmsByOwner(slug: string, contactId: string, page: n
   });
   if (!response.ok) throw new Error(`Falha ao listar as fazendas do contato: HTTP ${response.status}.`);
   return (await response.json()) as ListPage<ContactFarm>;
-
 }
 
 /** Os documentos da fazenda (até o teto) e se há mais. Sem URL de leitura: ela só se pede ao clicar. */
@@ -158,12 +158,17 @@ export async function fetchDocumentCategories(slug: string): Promise<{ id: strin
   return (await vocabularyOptionsPageSchema.parse(await response.json())).items.map(({ id, name }) => ({ id, name }));
 }
 
-/** A URL assinada de leitura do arquivo, pedida no clique: `attachment` baixa, sem abrir no navegador. */
-export async function fetchDocumentUrl(slug: string, uploadId: string): Promise<string> {
+/** A URL assinada de leitura do arquivo, pedida no clique: `attachment` baixa; `inline` abre no navegador (a API rebaixa o que ele não abre). */
+export async function fetchDocumentUrl(slug: string, uploadId: string, disposition: DispositionType): Promise<string> {
   const response = await api.e[':tenant'].uploads[':id'].url.$get({
     param: { tenant: slug, id: uploadId },
-    query: { disposition: 'attachment' },
+    query: { disposition },
   });
-  if (!response.ok) throw new Error('Não foi possível baixar o arquivo. Tente de novo.');
+  if (!response.ok)
+    throw new Error(
+      disposition === 'inline'
+        ? 'Não foi possível abrir o arquivo. Tente de novo.'
+        : 'Não foi possível baixar o arquivo. Tente de novo.',
+    );
   return ((await response.json()) as { url: string }).url;
 }

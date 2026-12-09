@@ -49,6 +49,18 @@ function open(documents: unknown, permissions: PermissionCode[] = ['fazendas.ver
 
 afterEach(() => vi.unstubAllGlobals());
 
+/** A aba que `window.open` devolve: só o que a seção toca (`opener`, `location.href`, `close`). */
+function fakeTab() {
+  const tab: Window = Object.create(window);
+  const state = { opener: 'janela-pai', location: { href: '' }, close: vi.fn() };
+  Object.defineProperties(tab, {
+    opener: { get: () => state.opener, set: (value) => void (state.opener = value) },
+    location: { value: state.location },
+    close: { value: state.close },
+  });
+  return { tab, state };
+}
+
 describe('seção "Documentos" da ficha da fazenda', () => {
   it('estado vazio: contagem 0 no título, um grupo por categoria ativa e "Adicionar" para quem edita', async () => {
     open({ items: [], truncated: false });
@@ -149,6 +161,64 @@ describe('seção "Documentos" da ficha da fazenda', () => {
     const call = api.requests.find(({ path }) => path === '/e/grand-vista/uploads/u1/url');
     expect(call?.search).toBe('?disposition=attachment');
     click.mockRestore();
+  });
+
+  it('PDF tem "Abrir" e "Baixar"; HEIC só "Baixar"', async () => {
+    open({
+      items: [
+        document(),
+        document({ id: 'd2', uploadId: 'u2', filename: 'Foto.heic', contentType: 'image/heic' }),
+        document({ id: 'd3', uploadId: 'u3', filename: 'Imagem.png', contentType: 'image/png' }),
+      ],
+      truncated: false,
+    });
+
+    const pdf = await screen.findByRole('listitem', { name: 'Matrícula 123.pdf' });
+    expect(within(pdf).getByRole('button', { name: 'Abrir Matrícula 123.pdf' })).toBeInTheDocument();
+    expect(within(pdf).getByRole('button', { name: 'Baixar Matrícula 123.pdf' })).toBeInTheDocument();
+    const png = screen.getByRole('listitem', { name: 'Imagem.png' });
+    expect(within(png).getByRole('button', { name: 'Abrir Imagem.png' })).toBeInTheDocument();
+    const heic = screen.getByRole('listitem', { name: 'Foto.heic' });
+    expect(within(heic).queryByRole('button', { name: /^Abrir/ })).not.toBeInTheDocument();
+    expect(within(heic).getByRole('button', { name: 'Baixar Foto.heic' })).toBeInTheDocument();
+  });
+
+  it('"Abrir" pede a URL com inline só no clique e a abre em aba nova', async () => {
+    const { api } = open({ items: [document()], truncated: false }, undefined, {
+      '/e/grand-vista/uploads/u1/url?disposition=inline': {
+        url: 'https://r2.test/laudo.pdf?assinatura=1',
+        expiresAt: '2026-07-25T00:00:00.000Z',
+      },
+    });
+    const { tab, state } = fakeTab();
+    const openWindow = vi.spyOn(window, 'open').mockReturnValue(tab);
+    const user = userEvent.setup();
+
+    const row = await screen.findByRole('listitem', { name: 'Matrícula 123.pdf' });
+    expect(api.requests.some(({ path }) => path.includes('/uploads/'))).toBe(false);
+    await user.click(within(row).getByRole('button', { name: 'Abrir Matrícula 123.pdf' }));
+
+    await waitFor(() => expect(state.location.href).toBe('https://r2.test/laudo.pdf?assinatura=1'));
+    expect(openWindow).toHaveBeenCalledWith('', '_blank');
+    expect(state.opener).toBeNull();
+    expect(state.close).not.toHaveBeenCalled();
+    expect(api.requests.find(({ path }) => path === '/e/grand-vista/uploads/u1/url')?.search).toBe('?disposition=inline');
+    openWindow.mockRestore();
+  });
+
+  it('"Abrir" que falha fecha a aba em branco e avisa', async () => {
+    open({ items: [document()], truncated: false }, undefined, {
+      '/e/grand-vista/uploads/u1/url?disposition=inline': () => new Response(null, { status: 500 }),
+    });
+    const { tab, state } = fakeTab();
+    const openWindow = vi.spyOn(window, 'open').mockReturnValue(tab);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Abrir Matrícula 123.pdf' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/abrir o arquivo/);
+    expect(state.close).toHaveBeenCalled();
+    expect(state.location.href).toBe('');
+    openWindow.mockRestore();
   });
 
   it('com fazendas.editar, "Remover" confirma, chama o DELETE da fazenda e o documento some da lista', async () => {

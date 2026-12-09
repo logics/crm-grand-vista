@@ -1,4 +1,10 @@
-import { FARM_DOCUMENT_ACCEPT, FARM_DOCUMENT_MAX_BYTES, farmDocumentTypeOf, type FarmDocument } from '@crm/shared';
+import {
+  FARM_DOCUMENT_ACCEPT,
+  FARM_DOCUMENT_MAX_BYTES,
+  farmDocumentTypeOf,
+  isBrowserViewable,
+  type FarmDocument,
+} from '@crm/shared';
 import { DocumentManager, type DocumentItem, type DocumentUploadOptions } from '@crm/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -17,7 +23,7 @@ import {
 
 // Seção "Documentos" da ficha da fazenda (`docs/specs/fase-1-fazendas-documentos.md`):
 // os documentos agrupados pelas categorias da empresa. O envio sobe direto ao R2 e
-// só depois o documento é anexado; baixar pede a URL assinada no clique.
+// só depois o documento é anexado; abrir e baixar pedem a URL assinada no clique.
 
 const useFarmDocuments = (farmId: string) =>
   useTenantQuery(['farms', farmId, 'documents'], (slug) => fetchFarmDocuments(slug, farmId));
@@ -99,7 +105,7 @@ export function FarmDocumentsSection() {
     const document = items.find(({ id }) => id === item.id);
     if (!document) return;
     try {
-      const url = await fetchDocumentUrl(slug, document.uploadId);
+      const url = await fetchDocumentUrl(slug, document.uploadId, 'attachment');
       const link = window.document.createElement('a');
       link.href = url;
       link.rel = 'noopener';
@@ -107,6 +113,27 @@ export function FarmDocumentsSection() {
       setFailure(null);
     } catch (error) {
       setFailure(error instanceof Error ? error.message : 'Não foi possível baixar o arquivo.');
+    }
+  };
+
+  /**
+   * A aba abre já no clique, antes do pedido da URL: aberta depois do `await`, o
+   * navegador a trataria como pop-up e a barraria. Pedida a URL, a aba segue para
+   * ela; se o pedido falha, a aba em branco fecha.
+   */
+  const open = async (item: DocumentItem) => {
+    const document = items.find(({ id }) => id === item.id);
+    if (!document) return;
+    const tab = window.open('', '_blank');
+    if (tab) tab.opener = null;
+    try {
+      const url = await fetchDocumentUrl(slug, document.uploadId, 'inline');
+      if (tab) tab.location.href = url;
+      else window.open(url, '_blank', 'noopener');
+      setFailure(null);
+    } catch (error) {
+      tab?.close();
+      setFailure(error instanceof Error ? error.message : 'Não foi possível abrir o arquivo.');
     }
   };
 
@@ -140,6 +167,8 @@ export function FarmDocumentsSection() {
         upload={canEdit ? upload : undefined}
         onUploaded={() => void refresh()}
         onDownload={(item) => void download(item)}
+        onOpen={(item) => void open(item)}
+        canOpen={({ contentType }) => !!contentType && isBrowserViewable(contentType)}
         onRemove={canEdit ? (item) => void remove(item) : undefined}
       />
     </div>

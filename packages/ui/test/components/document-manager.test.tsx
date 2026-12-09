@@ -108,6 +108,36 @@ describe('DocumentManager — agrupamento', () => {
   });
 });
 
+describe('DocumentManager — abrir', () => {
+  const open = (name: string) => screen.queryByRole('button', { name: `Abrir ${name}` });
+
+  it('o nome vira o botão de abrir só onde canOpen permite, e o clique chama onOpen', async () => {
+    const onOpen = vi.fn();
+    render(
+      <DocumentManager categories={categories} documents={documents} onOpen={onOpen} canOpen={({ id }) => id === 'matricula'} />,
+    );
+    expect(open('certidao-itr.pdf')).toBeNull();
+    expect(open('recibo-car.xlsx')).toBeNull();
+    await userEvent.click(open('matricula-12345.pdf')!);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(onOpen).toHaveBeenCalledWith(documents[0]);
+  });
+
+  it('sem canOpen ou sem onOpen, nenhum nome é botão', () => {
+    const { rerender } = render(<DocumentManager categories={categories} documents={documents} onOpen={vi.fn()} />);
+    expect(screen.queryAllByRole('button', { name: /^Abrir / })).toEqual([]);
+    rerender(<DocumentManager categories={categories} documents={documents} canOpen={() => true} />);
+    expect(screen.queryAllByRole('button', { name: /^Abrir / })).toEqual([]);
+  });
+
+  it('desabilitado, o botão de abrir não responde', async () => {
+    const onOpen = vi.fn();
+    render(<DocumentManager categories={categories} documents={documents} onOpen={onOpen} canOpen={() => true} disabled />);
+    await userEvent.click(open('matricula-12345.pdf')!);
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+});
+
 describe('DocumentManager — ações', () => {
   it('baixa o documento', async () => {
     const onDownload = vi.fn();
@@ -222,7 +252,10 @@ describe('DocumentManager — busca', () => {
     render(
       <DocumentManager
         categories={categories}
-        documents={[...documents, { id: 'certidao', categoryId: 'fiscal', name: 'Certidão negativa.pdf', size: 1, uploadedAt: '2026-01-01' }]}
+        documents={[
+          ...documents,
+          { id: 'certidao', categoryId: 'fiscal', name: 'Certidão negativa.pdf', size: 1, uploadedAt: '2026-01-01' },
+        ]}
       />,
     );
     await userEvent.type(screen.getByRole('searchbox', { name: 'Buscar documentos' }), 'certidao');
@@ -315,14 +348,12 @@ describe('DocumentManager — envio', () => {
 
   it('recusa o que não é do tipo aceito ou passa do tamanho, dizendo o motivo', async () => {
     const { upload } = fakeUpload<DocumentUploadOptions>();
-    render(
-      <DocumentManager categories={categories} upload={upload} accept="application/pdf,.docx" maxSize={1024} />,
+    render(<DocumentManager categories={categories} upload={upload} accept="application/pdf,.docx" maxSize={1024} />);
+    await userEvent.upload(
+      screen.getByLabelText('Selecionar arquivos para Fiscal', { selector: 'input' }),
+      [pdf('grande.pdf', 2048), new File([], 'foto.jpg', { type: 'image/jpeg' }), pdf('ok.pdf')],
+      { applyAccept: false },
     );
-    await userEvent.upload(screen.getByLabelText('Selecionar arquivos para Fiscal', { selector: 'input' }), [
-      pdf('grande.pdf', 2048),
-      new File([], 'foto.jpg', { type: 'image/jpeg' }),
-      pdf('ok.pdf'),
-    ], { applyAccept: false });
 
     expect(screen.getByRole('alert')).toHaveTextContent(
       '“grande.pdf” tem 2 KB e passa do limite de 1 KB por arquivo. Comprima ou divida em partes menores.',

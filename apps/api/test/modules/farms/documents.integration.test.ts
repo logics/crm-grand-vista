@@ -455,6 +455,17 @@ describe('documentos da fazenda', () => {
       expect(inline.status).toBe(200);
     });
 
+    it('PDF lido com inline abre como inline', async () => {
+      const created = await attachFile('Leitura.pdf');
+      const read = await app.request(`/e/${tenant.slug}/uploads/${created.uploadId}/url?disposition=inline`, {
+        headers: { cookie: managerCookie },
+      });
+      expect(read.status).toBe(200);
+      const file = await fetch((await json<{ url: string }>(read)).url);
+      expect(file.headers.get('content-disposition')).toMatch(/^inline;/);
+      expect(file.headers.get('content-type')).toBe('application/pdf');
+    });
+
     it('HEIC abre como attachment mesmo pedindo inline', async () => {
       const created = await attachFile('Foto.heic');
       const read = await app.request(`/e/${tenant.slug}/uploads/${created.uploadId}/url?disposition=inline`, {
