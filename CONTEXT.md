@@ -112,6 +112,17 @@ _Avoid_: "documento" sozinho (colide com **documento do contato**, o CPF/CNPJ); 
 **Categoria de documento**:
 Cadastro auxiliar da empresa que organiza os documentos da fazenda (CAR, CCIR, Matrículas, Georreferenciamento…).
 
+**Galeria**:
+Conjunto nomeado e ordenado de fotos de uma fazenda ("Sede", "Lavoura", "Represa"), criado pelo corretor. Identificada só pelo nome, sem tipo. A fazenda nasce sem galeria nenhuma; toda foto está em exatamente uma galeria da mesma fazenda e pode ser movida para outra. Apagar a galeria apaga as fotos dela.
+_Avoid_: álbum, pasta
+
+**Foto da fazenda**:
+Imagem numa galeria, com legenda opcional ("Represa vista da sede"). O arquivo original guarda a localização exata em que foi tirada, por isso nunca sai da corretora: o que se mostra ou envia a um comprador é sempre a versão de exibição, sem essa informação.
+_Avoid_: mídia (termo de código, que também cobre vídeo), imagem, anexo
+
+**Capa**:
+A foto que representa a fazenda na lista e nos cartões, escolhida pelo corretor entre as fotos da própria fazenda. Sem capa escolhida, vale a primeira foto da primeira galeria; sem foto nenhuma, a fazenda aparece sem imagem — foto nunca é inventada.
+
 ### Oportunidade e funil
 
 **Oportunidade**:

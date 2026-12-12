@@ -89,7 +89,7 @@ Registrada pelo módulo `farms` e entregue a `createApp` pelo registro de finali
 
 A lista de tipos que abrem `inline` (imagem raster, vídeo, PDF — `fase-1-r2`) hoje vive em `apps/api/src/storage/service.ts`. Esta spec a **move para `packages/shared`** (`isBrowserViewable(contentType)`), consumida pela API (que continua rebaixando `inline` para `attachment`) e pelo front (que decide se mostra "Abrir"). Uma lista, dois consumidores.
 
-Consequência: PDF, JPEG, PNG e WebP têm **"Abrir"** (aba nova, `disposition=inline`) e **"Baixar"** (`disposition=attachment`); HEIC, JXL e os demais só **"Baixar"**.
+Consequência: PDF, JPEG, PNG e WebP têm **"Abrir"** (aba nova, `disposition=inline` — no computador, o modal de `fase-1-fazendas-galerias`) e **"Baixar"** (`disposition=attachment`); HEIC, JXL e os demais só **"Baixar"**.
 
 ### Nome do arquivo
 
@@ -204,7 +204,7 @@ Registrada em `farmSections` depois de "Dados" e da cadeia de indicação, com a
 - visível com `fazendas.ver`; "Adicionar", editar e remover só com `fazendas.editar`;
 - estado vazio: contagem 0, os grupos das categorias ativas com "Nenhum documento nesta categoria." e "Adicionar" para quem pode editar. Sem categoria ativa na empresa, o vazio do `DocumentManager` ("Cadastre as categorias da empresa…");
 - envio: `uploadFile({ purpose: 'farm_document', variants: { original } })` do front de `fase-1-r2`, com o `content-type` vindo de `FARM_DOCUMENT_TYPES` pela extensão; depois, `POST /documents`. `accept` e `maxSize` saem da mesma tabela;
-- abrir e baixar pedem a URL (`disposition` `inline` ou `attachment`) ao clicar; abrir usa aba nova;
+- abrir e baixar pedem a URL (`disposition` `inline` ou `attachment`) ao clicar; abrir usa aba nova (no computador, o `FileViewer` a partir de `fase-1-fazendas-galerias`);
 - não aparece em "nova fazenda": só existe na ficha de fazenda já salva.
 
 ### Diálogo de exclusão da fazenda
@@ -250,12 +250,7 @@ Com `documentCount > 0`, o diálogo de confirmação digitada acrescenta: "O doc
 ## Fora de escopo
 
 - Troca de arquivo e versões de documento.
-- Visualizador em modal: adiado para o grill de `fase-1-fazendas-galerias`, que entrega um visualizador único em `packages/ui` para fotos (e vídeos depois) **e** para estes documentos, que passam a abrir nele em vez da aba nova. Pauta que ficou levantada para aquele grill:
-  - PDF pelo visualizador nativo num `<iframe>` × pdf.js (o Chrome no Android não mostra PDF em iframe; o Safari no iOS mostra mal); no celular, cair para aba nova;
-  - o que dispara o modal (clicar no nome) e o que fica na linha ("Baixar") e no cabeçalho do modal ("Baixar", "Abrir em nova aba", "Fechar"; editar e remover não entram);
-  - navegação ← → entre os itens visualizáveis, na ordem da seção e respeitando a busca, com "3 de 8";
-  - estado na URL (`?document=<id>`), com o "voltar" fechando o modal;
-  - zoom próprio da imagem × ajuste à tela com o pinça nativo.
+- Visualizador em modal: entregue por `fase-1-fazendas-galerias` (`FileViewer` em `packages/ui`). No computador, "Abrir" de PDF e imagem passa a abrir no modal, com ← → entre os documentos visualizáveis na ordem exibida e respeitando a busca, e `?document=<id>` na URL; no celular (`(pointer: coarse)`), PDF continua em aba nova. PDF no `<iframe>` nativo, sem pdf.js nem zoom próprio.
 - Pré-visualização de DOCX, planilha, KML.
 - Nota no momento do envio; envio de documento no formulário de nova fazenda.
 - Paginação da seção (só se o teto aparecer).
