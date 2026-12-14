@@ -97,7 +97,7 @@ export async function renameFarmGallery(
 
 /**
  * Grava a nova ordem: a lista completa, igual ao conjunto atual (senão 400). Regrava
- * `display_order` só do que mudou. Todas as galerias da fazenda são travadas, em ordem.
+ * `display_order` só do que mudou, sem entrada de auditoria. Todas as galerias da fazenda são travadas, em ordem.
  */
 export async function reorderFarmGalleries(
   tx: Transaction,
@@ -117,10 +117,12 @@ export async function reorderFarmGalleries(
   const sameSet = ids.length === current.length && new Set(ids).size === ids.length && ids.every((id) => known.has(id));
   if (!sameSet) return { rejected: FARM_GALLERY_ORDER_MISMATCH_MESSAGE, field: 'ids' };
 
-  const writes = auditedWrites(tx, actor);
+  // Sem `auditedWrites`: `display_order` é oculto no histórico, e uma linha de auditoria por
+  // reordenação encheria a paginação do histórico de saves que nunca aparecem.
   const previous = new Map(current.map(({ id, displayOrder }) => [id, displayOrder]));
   for (const [position, id] of ids.entries()) {
-    if (previous.get(id) !== position) await writes.update(farmGalleries, { displayOrder: position }, eq(farmGalleries.id, id));
+    if (previous.get(id) !== position)
+      await tx.update(farmGalleries).set({ displayOrder: position }).where(eq(farmGalleries.id, id));
   }
   return 'ok';
 }

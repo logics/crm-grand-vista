@@ -7,6 +7,7 @@ import {
   FARM_GALLERY_NAME_TAKEN_MESSAGE,
   FARM_GALLERY_ORDER_MISMATCH_MESSAGE,
   FARM_NOT_FOUND_MESSAGE,
+  HISTORY_PAGE_SIZE,
 } from '@crm/shared';
 import { loadApiEnv } from '@crm/shared/env';
 import { eq } from 'drizzle-orm';
@@ -208,6 +209,19 @@ describe('galerias da fazenda', () => {
       });
       expect(entries[2]?.children[0]?.title).toBe('Galeria criada: Lavoura');
       expect(entries[3]?.children[0]?.title).toBe('Galeria criada: Sede');
+    });
+
+    it('muitas reordenações seguidas não deixam a primeira página do histórico vazia', async () => {
+      const farm = await createFarm('Fazenda das reordenações');
+      const a = await createdGallery(farm, 'A');
+      const b = await createdGallery(farm, 'B');
+      for (let turn = 0; turn <= HISTORY_PAGE_SIZE; turn += 1) {
+        expect((await reorder(farm, turn % 2 === 0 ? [b.id, a.id] : [a.id, b.id])).status).toBe(204);
+      }
+      const { entries } = await history(farm);
+      expect(entries.map((entry) => entry.title)).toEqual(['Galeria criada', 'Galeria criada', 'Fazenda cadastrada']);
+      const orderRows = await db.withTenant(tenant.id, (tx) => tx.select().from(auditLog).where(eq(auditLog.entityId, a.id)));
+      expect(orderRows.filter((row) => row.field === 'display_order')).toHaveLength(1);
     });
 
     it('renomear sem mudança efetiva é 200 sem entrada no histórico', async () => {

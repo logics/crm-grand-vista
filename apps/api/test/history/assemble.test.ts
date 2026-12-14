@@ -856,10 +856,7 @@ describe('galeria da fazenda como filho (verbos no feminino, ordem oculta)', () 
   });
 
   it('um save só com a ordem das galerias não vira entrada', () => {
-    const entries = assemble([
-      gallery('c4', 'farm_id', FARM_ID, FARM_ID),
-      gallery('c4', 'display_order', '0', '2'),
-    ]);
+    const entries = assemble([gallery('c4', 'farm_id', FARM_ID, FARM_ID), gallery('c4', 'display_order', '0', '2')]);
     expect(entries).toEqual([]);
   });
 });

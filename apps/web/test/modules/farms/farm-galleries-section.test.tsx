@@ -130,13 +130,17 @@ describe('seção "Galerias" da ficha da fazenda', () => {
     await user.click(screen.getByRole('button', { name: 'Criar galeria' }));
 
     expect(await screen.findByText(TAKEN)).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Nome da galeria' })).toHaveValue('sede');
+    const rejected = screen.getByRole('textbox', { name: 'Nome da galeria' });
+    expect(rejected).toHaveValue('sede');
+    expect(rejected).toHaveAttribute('aria-invalid', 'true');
+    expect(rejected).toHaveAccessibleDescription(TAKEN);
 
     await user.clear(screen.getByRole('textbox', { name: 'Nome da galeria' }));
     await user.type(screen.getByRole('textbox', { name: 'Nome da galeria' }), 'Curral');
     await user.click(screen.getByRole('button', { name: 'Criar galeria' }));
 
     await waitFor(() => expect(names().join('|')).toContain('Curral'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Nova galeria' })).toHaveFocus());
     expect(writes.map(({ method, body }) => [method, body])).toEqual([
       ['POST', { name: 'sede' }],
       ['POST', { name: 'Curral' }],
@@ -155,12 +159,15 @@ describe('seção "Galerias" da ficha da fazenda', () => {
     await user.type(field, 'SEDE');
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
     expect(await screen.findByText(TAKEN)).toBeInTheDocument();
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(field).toHaveAccessibleDescription(TAKEN);
 
     await user.clear(field);
     await user.type(field, 'Plantio');
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
 
     await waitFor(() => expect(names().join('|')).toContain('Plantio'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Ações de Plantio' })).toHaveFocus());
     expect(writes.at(-1)).toMatchObject({ method: 'PATCH', path: `${GALLERIES}/g2`, body: { name: 'Plantio' } });
   });
 

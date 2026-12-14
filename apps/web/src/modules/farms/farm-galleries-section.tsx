@@ -12,7 +12,7 @@ import {
   ReorderableList,
 } from '@crm/ui';
 import { useQueryClient } from '@tanstack/react-query';
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useParams } from 'react-router';
 import { LoadFailedState, LoadingState } from '../../shell/page-state.js';
 import { useCan } from '../../shell/tenant-access.js';
@@ -114,6 +114,14 @@ interface GalleryCardProps {
 
 /** O cartão da galeria: o espaço em areia com o nome, "Nome · contagem" e, para quem edita, o menu "⋯". */
 function GalleryCard({ gallery, canEdit, renaming, onRename, onRenameSubmit, onRenameCancel, onDelete }: GalleryCardProps) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const wasRenaming = useRef(false);
+  // O campo do renomear some ao salvar ou cancelar: o foco volta ao menu "⋯" do cartão.
+  useEffect(() => {
+    if (wasRenaming.current && !renaming) trigger.current?.focus();
+    wasRenaming.current = renaming;
+  }, [renaming]);
+
   if (renaming) {
     return <NameForm initial={gallery.name} submitLabel="Salvar" onSubmit={onRenameSubmit} onCancel={onRenameCancel} />;
   }
@@ -132,7 +140,7 @@ function GalleryCard({ gallery, canEdit, renaming, onRename, onRenameSubmit, onR
       {canEdit && (
         <Popover>
           <PopoverTrigger asChild>
-            <IconButton icon="more-horizontal" label={`Ações de ${gallery.name}`} size="sm" />
+            <IconButton ref={trigger} icon="more-horizontal" label={`Ações de ${gallery.name}`} size="sm" />
           </PopoverTrigger>
           <PopoverContent align="end" className="flex w-auto min-w-44 flex-col gap-1 p-2">
             <PopoverClose asChild>
@@ -163,6 +171,12 @@ export function FarmGalleriesSection() {
   const [deleting, setDeleting] = useState<FarmGallery | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const newButton = useRef<HTMLButtonElement>(null);
+  const wasCreating = useRef(false);
+  // O campo da criação some ao salvar ou cancelar: o foco volta ao botão "Nova galeria".
+  useEffect(() => {
+    if (wasCreating.current && !creating) newButton.current?.focus();
+    wasCreating.current = creating;
+  }, [creating]);
 
   const galleriesKey = tenantQueryKey(slug, 'farms', farmId, 'galleries');
   /** A lista e o histórico da ficha relidos depois de uma escrita (inclusive a recusada: a lista pode ter mudado em outra aba). */
