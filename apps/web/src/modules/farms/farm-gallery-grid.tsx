@@ -11,7 +11,7 @@ import {
 import { Button, Field, Input, MediaUploader, type MediaItem, type MediaUploadOptions, type UploadedMedia } from '@crm/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { MEDIA_URL_STALE_TIME_MS, mediaId, recoverMediaUrl } from '../../lib/media-url-recovery.js';
+import { MEDIA_URL_STALE_TIME_MS, mediaId, mediaLoaded, recoverMediaUrl } from '../../lib/media-url-recovery.js';
 import { tenantQueryKey, useTenantQuery, useTenantSlug } from '../../shell/tenant-query.js';
 import { uploadFile } from '../../storage/upload-file.js';
 import { attachFarmPhoto, createFarmGallery, fetchGalleryPhotos } from './farms-api.js';
@@ -45,9 +45,11 @@ interface FarmGalleryGridProps {
   actions?: ReactNode;
   /** Releitura da lista de galerias e do histórico depois de uma escrita. */
   onChanged: () => Promise<void>;
+  /** A galeria acabou de ser criada pelo primeiro envio: a seção a põe na URL, antes de a lista a trazer, para a grade não sair da tela. */
+  onCreated?: (id: string) => void;
 }
 
-export function FarmGalleryGrid({ farmId, gallery, canEdit, onBack, actions, onChanged }: FarmGalleryGridProps) {
+export function FarmGalleryGrid({ farmId, gallery, canEdit, onBack, actions, onChanged, onCreated }: FarmGalleryGridProps) {
   const slug = useTenantSlug();
   const queryClient = useQueryClient();
   const [name, setName] = useState(DEFAULT_GALLERY_NAME);
@@ -90,6 +92,7 @@ export function FarmGalleryGrid({ farmId, gallery, canEdit, onBack, actions, onC
         async ({ id }) => {
           setCreatedId(id);
           setNameError(null);
+          onCreated?.(id);
           await onChanged();
           return id;
         },
@@ -193,6 +196,7 @@ export function FarmGalleryGrid({ farmId, gallery, canEdit, onBack, actions, onC
         maxSize={FARM_PHOTO_ORIGINAL_MAX_BYTES}
         screen={screenPhoto}
         onThumbnailError={(item) => recoverMediaUrl(queryClient, { queryKey: photosKey, media: mediaId(item.id, 'thumb') })}
+        onThumbnailLoad={(item) => mediaLoaded(queryClient, mediaId(item.id, 'thumb'))}
         uploadLabel="Adicionar fotos"
         dropLabel="Arraste fotos para cá"
         placeholder="Fotos da galeria"

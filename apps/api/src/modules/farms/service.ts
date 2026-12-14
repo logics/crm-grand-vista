@@ -706,6 +706,9 @@ export async function deleteFarm(
   await deleteReferralChain(writes, { kind: 'farm', id });
   // O gatilho de `farm_documents` libera cada envio (`deleting`) na mesma transação.
   await writes.delete(farmDocuments, eq(farmDocuments.farmId, id));
+  // Ordem fixa das travas, sem exceção: fazenda (acima) → galerias → fotos.
+  await tx.select({ id: farmGalleries.id }).from(farmGalleries).where(eq(farmGalleries.farmId, id)).for('update');
+  await tx.select({ id: farmMedia.id }).from(farmMedia).where(eq(farmMedia.farmId, id)).for('update');
   // As fotos saem antes das galerias: auditadas, e o gatilho libera cada envio.
   await writes.delete(farmMedia, eq(farmMedia.farmId, id));
   await writes.delete(farmGalleries, eq(farmGalleries.farmId, id));

@@ -382,7 +382,7 @@ export const FIELD_REGISTRY = {
         references: { table: 'farm_galleries', nameColumn: 'name' },
       },
       kind: HIDDEN,
-      filename: { type: 'text', label: 'Nome' },
+      filename: HIDDEN,
       caption: { type: 'text', label: 'Legenda' },
       upload_id: HIDDEN,
       content_type: HIDDEN,

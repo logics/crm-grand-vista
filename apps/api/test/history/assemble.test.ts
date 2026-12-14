@@ -885,7 +885,7 @@ describe('foto da fazenda como filho (galeria no título, nome da galeria apagad
           gender: 'f',
           references: { table: 'farm_galleries', nameColumn: 'name' },
         },
-        filename: { type: 'text', label: 'Nome' },
+        filename: HIDDEN,
         display_order: HIDDEN,
       },
     },

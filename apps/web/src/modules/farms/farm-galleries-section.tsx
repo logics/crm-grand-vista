@@ -15,7 +15,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { forwardRef, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useParams, useSearchParams } from 'react-router';
-import { MEDIA_URL_STALE_TIME_MS, mediaId, recoverMediaUrl } from '../../lib/media-url-recovery.js';
+import { MEDIA_URL_STALE_TIME_MS, mediaId, mediaLoaded, recoverMediaUrl } from '../../lib/media-url-recovery.js';
 import { LoadFailedState, LoadingState } from '../../shell/page-state.js';
 import { useCan } from '../../shell/tenant-access.js';
 import { tenantQueryKey, useTenantQuery, useTenantSlug } from '../../shell/tenant-query.js';
@@ -151,6 +151,7 @@ interface GalleryCardProps {
   onRenameCancel: () => void;
   onDelete: () => void;
   onPreviewError: () => void;
+  onPreviewLoad: () => void;
 }
 
 /** O cartão da galeria: a `preview` (ou o espaço em areia com o nome), "Nome · contagem" e, para quem edita, o menu "⋯". */
@@ -164,6 +165,7 @@ function GalleryCard({
   onRenameCancel,
   onDelete,
   onPreviewError,
+  onPreviewLoad,
 }: GalleryCardProps) {
   const trigger = useRef<HTMLButtonElement>(null);
   const wasRenaming = useRef(false);
@@ -195,6 +197,7 @@ function GalleryCard({
               loading="lazy"
               className="size-full object-cover"
               onError={onPreviewError}
+              onLoad={onPreviewLoad}
             />
           ) : (
             <span className="line-clamp-2 text-center break-words">{gallery.name}</span>
@@ -303,8 +306,15 @@ export function FarmGalleriesSection() {
       setFailure(null);
       // As fotos da galeria apagada não existem mais: nada de relê-las (404).
       queryClient.removeQueries({ queryKey: [...galleriesKey, gallery.id] });
-      // A grade da galeria apagada não pode ficar aberta.
-      if (params.get('gallery') === gallery.id) backToIndex();
+      // A grade da galeria apagada não pode ficar aberta; sem galeria nenhuma, a URL volta limpa (o vazio recomeça).
+      if (items.length <= 1) {
+        setParams((current) => {
+          const next = new URLSearchParams(current);
+          next.delete('gallery');
+          next.delete('view');
+          return next;
+        });
+      } else if (params.get('gallery') === gallery.id) backToIndex();
     } catch (error) {
       setFailure(messageOf(error, 'Não foi possível apagar a galeria.'));
     } finally {
@@ -341,6 +351,7 @@ export function FarmGalleriesSection() {
           onBack={active && !empty ? backToIndex : undefined}
           actions={active && renamingId !== active.id ? menuFor(active) : undefined}
           onChanged={refresh}
+          onCreated={open}
         />
       )}
       {active && renamingId === active.id && (
@@ -375,6 +386,7 @@ export function FarmGalleriesSection() {
                 onPreviewError={() =>
                   recoverMediaUrl(queryClient, { queryKey: galleriesKey, media: mediaId(gallery.id, 'preview') })
                 }
+                onPreviewLoad={() => mediaLoaded(queryClient, mediaId(gallery.id, 'preview'))}
               />
             )}
           />

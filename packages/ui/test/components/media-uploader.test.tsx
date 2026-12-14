@@ -320,17 +320,21 @@ describe('MediaUploader — mídia enviada', () => {
     expect(within(sent()).getByRole('listitem', { name: 'voo.mp4' })).toHaveTextContent('Vídeo');
   });
 
-  it('avisa quando a miniatura de um item não carrega', () => {
+  it('avisa quando a miniatura de um item não carrega ou volta a carregar', () => {
     const onThumbnailError = vi.fn();
+    const onThumbnailLoad = vi.fn();
     render(
       <MediaUploader
         upload={fakeUpload().upload}
         items={[{ id: 'sede', kind: 'photo', name: 'sede.jpg', thumbnail: 'https://cdn.exemplo/sede.jpg' }]}
         onThumbnailError={onThumbnailError}
+        onThumbnailLoad={onThumbnailLoad}
       />,
     );
     fireEvent.error(within(sent()).getByRole('img', { name: 'sede.jpg' }));
     expect(onThumbnailError).toHaveBeenCalledWith(expect.objectContaining({ id: 'sede' }));
+    fireEvent.load(within(sent()).getByRole('img', { name: 'sede.jpg' }));
+    expect(onThumbnailLoad).toHaveBeenCalledWith(expect.objectContaining({ id: 'sede' }));
   });
 
   it('sem mídia, a área mostra o espaço em areia com o rótulo', () => {

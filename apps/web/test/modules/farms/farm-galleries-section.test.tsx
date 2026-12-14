@@ -131,14 +131,22 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 const jpeg = (name: string) => new File(['x'], name, { type: 'image/jpeg' });
-/** Escolhe os arquivos e libera a leitura da prévia (o jsdom não dispara o `load` da imagem). */
+/**
+ * Escolhe os arquivos e libera a leitura da prévia (o jsdom não dispara o `load` da imagem): um
+ * observador dispara o `load` de cada prévia assim que ela entra na tela, sem esperar o prazo de 5 s.
+ */
 async function choose(_user: ReturnType<typeof userEvent.setup>, ...files: File[]) {
   // `applyAccept: false`: o filtro do `accept` do seletor é do navegador, e a recusa de HEIC é a da seção
   const user = userEvent.setup({ applyAccept: false });
-  await user.upload(screen.getByLabelText('Selecionar arquivos', { selector: 'input' }), files);
-  for (const file of files) {
-    const preview = document.querySelector(`img[data-preview="${file.name}"]`);
-    if (preview) fireEvent.load(preview);
+  const release = () => document.querySelectorAll('img[data-preview]').forEach((preview) => fireEvent.load(preview));
+  const observer = new MutationObserver(release);
+  observer.observe(document.body, { childList: true, subtree: true });
+  try {
+    await user.upload(screen.getByLabelText('Selecionar arquivos', { selector: 'input' }), files);
+    release();
+  } finally {
+    // as prévias seguintes (envios que ainda não começaram) continuam sendo liberadas por um instante
+    setTimeout(() => observer.disconnect(), 1500);
   }
 }
 
@@ -349,6 +357,21 @@ describe('seção "Galerias" da ficha da fazenda', () => {
     await choose(user, jpeg('IMG_7.jpg'));
     await waitFor(() => expect(attached).toHaveLength(1));
     expect(attached[0]!.galleryId).toBe('g1');
+  });
+
+  it('vazio com ?view=index na URL (depois de apagar a última galeria): a grade não sai da tela no meio do lote', async () => {
+    const { attached, router } = open([], undefined, '/e/grand-vista/farms/f1?view=index');
+    const user = userEvent.setup();
+    const field = await screen.findByRole('textbox', { name: 'Nome da galeria' });
+    await user.clear(field);
+    await user.type(field, 'Sede');
+
+    await choose(user, jpeg('IMG_1.jpg'), jpeg('IMG_2.jpg'));
+
+    await waitFor(() => expect(attached).toHaveLength(2), { timeout: 8000 });
+    expect(await screen.findByRole('heading', { name: /^Sede/ })).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Galerias da fazenda' })).not.toBeInTheDocument();
+    expect(router.state.location.search).toContain('gallery=');
   });
 
   it('HEIC é recusado antes do envio, com a mensagem própria, e o JPEG segue', async () => {

@@ -108,6 +108,8 @@ export type MediaUploaderProps<T> = Omit<ComponentProps<'div'>, 'children'> & {
   screen?: (file: File) => string | null;
   /** A miniatura de um item enviado não carregou (a URL assinada pode ter vencido): quem usa pode pedir uma nova. */
   onThumbnailError?: (item: MediaItem) => void;
+  /** A miniatura de um item enviado carregou: quem recupera URL vencida libera aquele item para uma próxima expiração. */
+  onThumbnailLoad?: (item: MediaItem) => void;
   /** Tamanho máximo de cada arquivo, em bytes. */
   maxSize?: number;
   /** Quantos arquivos a galeria comporta, contando os já enviados. */
@@ -133,6 +135,7 @@ export function MediaUploader<T>({
   accept = 'image/*,video/*',
   screen: screenFile,
   onThumbnailError,
+  onThumbnailLoad,
   maxSize,
   maxFiles,
   concurrency = 3,
@@ -288,6 +291,7 @@ export function MediaUploader<T>({
                     loading="lazy"
                     className={mediaFill}
                     onError={onThumbnailError && (() => onThumbnailError(item))}
+                    onLoad={onThumbnailLoad && (() => onThumbnailLoad(item))}
                   />
                 ) : (
                   <KindPlaceholder kind={item.kind} />
