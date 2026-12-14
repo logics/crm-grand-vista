@@ -301,6 +301,8 @@ export function FarmGalleriesSection() {
     try {
       await deleteFarmGallery(slug, farmId, gallery.id);
       setFailure(null);
+      // As fotos da galeria apagada não existem mais: nada de relê-las (404).
+      queryClient.removeQueries({ queryKey: [...galleriesKey, gallery.id] });
       // A grade da galeria apagada não pode ficar aberta.
       if (params.get('gallery') === gallery.id) backToIndex();
     } catch (error) {
