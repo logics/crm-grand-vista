@@ -17,6 +17,7 @@ import {
   buyerRegions,
   farmCrops,
   farmDocuments,
+  farmGalleries,
   farmOwners,
   farms,
   commercialStatuses,
@@ -165,6 +166,7 @@ export async function createTenantWithBusinessData(db: Database, name: string): 
       contentType: 'application/pdf',
       sizeBytes: 1,
     });
+    await tx.insert(farmGalleries).values({ tenantId, farmId: farm!.id, name: 'Exemplo' });
     await tx
       .insert(auditLog)
       .values({ tenantId, entity: 'access_profiles', entityId: profileId, field: 'name', newValue: name, userId });

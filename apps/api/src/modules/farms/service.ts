@@ -10,6 +10,7 @@ import {
   farmAptitudes,
   farmCrops,
   farmDocuments,
+  farmGalleries,
   farmOwners,
   farms,
   memberships,
@@ -704,6 +705,7 @@ export async function deleteFarm(
   await deleteReferralChain(writes, { kind: 'farm', id });
   // O gatilho de `farm_documents` libera cada envio (`deleting`) na mesma transação.
   await writes.delete(farmDocuments, eq(farmDocuments.farmId, id));
+  await writes.delete(farmGalleries, eq(farmGalleries.farmId, id));
   await writes.delete(farms, eq(farms.id, id));
   return 'deleted';
 }

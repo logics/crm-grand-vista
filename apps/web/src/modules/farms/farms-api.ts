@@ -11,6 +11,9 @@ import {
   type FarmDocument,
   type DispositionType,
   type FarmDocumentList,
+  type FarmGallery,
+  type FarmGalleryInput,
+  type FarmGalleryList,
   type FarmDuplicate,
   type FarmDuplicatesQuery,
   type FarmListQuery,
@@ -187,4 +190,45 @@ export async function fetchDocumentUrl(slug: string, uploadId: string, dispositi
         : 'Não foi possível baixar o arquivo. Tente de novo.',
     );
   return ((await response.json()) as { url: string }).url;
+}
+
+/** As galerias da fazenda, na ordem do cadastro. A falha de carga é da seção, não a página de erro da ficha. */
+export async function fetchFarmGalleries(slug: string, id: string): Promise<FarmGalleryList> {
+  const response = await api.e[':tenant'].farms[':id'].galleries.$get({ param: { tenant: slug, id } });
+  if (!response.ok) throw new Error(`Falha ao carregar as galerias: HTTP ${response.status}.`);
+  return (await response.json()) as FarmGalleryList;
+}
+
+/** Cria a galeria no fim. A recusa (nome repetido, teto) traz a mensagem pronta da API. */
+export async function createFarmGallery(slug: string, id: string, json: FarmGalleryInput): Promise<FarmGallery> {
+  const response = await api.e[':tenant'].farms[':id'].galleries.$post({ param: { tenant: slug, id }, json });
+  if (response.status !== 201) throw await failure(response);
+  return (await response.json()) as FarmGallery;
+}
+
+export async function renameFarmGallery(
+  slug: string,
+  id: string,
+  galleryId: string,
+  json: FarmGalleryInput,
+): Promise<FarmGallery> {
+  const response = await api.e[':tenant'].farms[':id'].galleries[':galleryId'].$patch({
+    param: { tenant: slug, id, galleryId },
+    json,
+  });
+  if (response.status !== 200) throw await failure(response);
+  return (await response.json()) as FarmGallery;
+}
+
+/** Grava a nova ordem: a lista completa de ids. */
+export async function reorderFarmGalleries(slug: string, id: string, ids: string[]): Promise<void> {
+  const response = await api.e[':tenant'].farms[':id'].galleries.order.$put({ param: { tenant: slug, id }, json: { ids } });
+  if (response.status !== 204) throw await failure(response);
+}
+
+export async function deleteFarmGallery(slug: string, id: string, galleryId: string): Promise<void> {
+  const response = await api.e[':tenant'].farms[':id'].galleries[':galleryId'].$delete({
+    param: { tenant: slug, id, galleryId },
+  });
+  if (response.status !== 204) throw await failure(response);
 }
