@@ -860,3 +860,102 @@ describe('galeria da fazenda como filho (verbos no feminino, ordem oculta)', () 
     expect(entries).toEqual([]);
   });
 });
+
+describe('foto da fazenda como filho (galeria no título, nome da galeria apagada)', () => {
+  const FARM_ID = '0190a000-0000-7000-8000-0000000000f1';
+  const GALLERY_ID = '0190a000-0000-7000-8000-00000000a001';
+  const PHOTO_ID = '0190a000-0000-7000-8000-00000000b001';
+
+  const registry = {
+    farms: { label: 'Fazenda', gender: 'f', fields: { ...RECORD_COLUMNS, name: { type: 'text', label: 'Nome' } } },
+    farm_galleries: {
+      label: 'Galeria',
+      gender: 'f',
+      fields: { ...RECORD_COLUMNS, farm_id: HIDDEN, name: { type: 'text', label: 'Nome' }, display_order: HIDDEN },
+    },
+    farm_media: {
+      label: 'Foto',
+      gender: 'f',
+      fields: {
+        ...RECORD_COLUMNS,
+        farm_id: HIDDEN,
+        gallery_id: {
+          type: 'reference',
+          label: 'Galeria',
+          gender: 'f',
+          references: { table: 'farm_galleries', nameColumn: 'name' },
+        },
+        filename: { type: 'text', label: 'Nome' },
+        display_order: HIDDEN,
+      },
+    },
+  } satisfies Record<string, EntityMeta>;
+
+  const children: HistoryChildDeclaration[] = [
+    { entity: 'farm_galleries', parentColumn: 'farm_id', nameColumn: 'name', verbs: { created: 'criado', updated: 'renomeado', deleted: 'apagado' } },
+    {
+      entity: 'farm_media',
+      parentColumn: 'farm_id',
+      nameColumn: 'filename',
+      qualifier: {
+        column: 'gallery_id',
+        kinds: ['created', 'deleted'],
+        format: (name) => name,
+        placement: 'prefix',
+        prepositions: { created: 'em', deleted: 'de' },
+      },
+    },
+  ];
+  const assemble = (rows: AuditRow[], names: [string, string][] = []) =>
+    assembleHistory(rows, {
+      ...base,
+      entity: 'farms',
+      entityId: FARM_ID,
+      registry,
+      children,
+      references: new Map([[referenceKey({ table: 'farm_galleries', nameColumn: 'name' }), new Map(names)]]),
+    });
+  const gallery = (changeId: string, field: string, oldValue: string | null, newValue: string | null) =>
+    row(changeId, field, oldValue, newValue, { entity: 'farm_galleries', entityId: GALLERY_ID });
+  const photo = (changeId: string, field: string, oldValue: string | null, newValue: string | null) =>
+    row(changeId, field, oldValue, newValue, { entity: 'farm_media', entityId: PHOTO_ID });
+
+  const created = [
+    photo('c2', 'id', null, PHOTO_ID),
+    photo('c2', 'farm_id', null, FARM_ID),
+    photo('c2', 'gallery_id', null, GALLERY_ID),
+    photo('c2', 'filename', null, 'IMG_4821.jpg'),
+    photo('c2', 'display_order', null, '0'),
+  ];
+
+  it('foto adicionada leva o nome da galeria antes do nome do arquivo', () => {
+    const [entry] = assemble(created, [[GALLERY_ID, 'Sede']]);
+    expect(entry?.children[0]?.title).toBe('Foto adicionada em Sede: IMG_4821.jpg');
+  });
+
+  it('galeria apagada: usa o último nome registrado dela, nunca o id nem "(registro excluído)"', () => {
+    const rows = [
+      gallery('c1', 'id', null, GALLERY_ID),
+      gallery('c1', 'farm_id', null, FARM_ID),
+      gallery('c1', 'name', null, 'Sede'),
+      ...created,
+      gallery('c3', 'name', 'Sede', 'Casa sede'),
+      photo('c4', 'id', PHOTO_ID, null),
+      photo('c4', 'farm_id', FARM_ID, null),
+      photo('c4', 'gallery_id', GALLERY_ID, null),
+      photo('c4', 'filename', 'IMG_4821.jpg', null),
+      gallery('c4', 'id', GALLERY_ID, null),
+      gallery('c4', 'farm_id', FARM_ID, null),
+      gallery('c4', 'name', 'Casa sede', null),
+    ];
+    const byChange = Object.fromEntries(assemble(rows).map((entry) => [entry.changeId, entry]));
+    expect(byChange['c2']?.children[0]?.title).toBe('Foto adicionada em Casa sede: IMG_4821.jpg');
+    expect(byChange['c4']?.children.map((child) => child.title)).toEqual(
+      expect.arrayContaining(['Foto removida de Casa sede: IMG_4821.jpg', 'Galeria apagada: Casa sede']),
+    );
+  });
+
+  it('reordenar (só coluna oculta) não gera entrada', () => {
+    expect(assemble([photo('c5', 'display_order', '0', '1')])).toEqual([]);
+  });
+});

@@ -50,7 +50,10 @@ describe('farm_media', () => {
       const [farm] = await tx.select().from(farms);
       farmId = farm!.id;
       const { id: _id, createdAt: _c, updatedAt: _u, ...rest } = farm!;
-      const [second] = await tx.insert(farms).values({ ...rest, name: 'Segunda' }).returning();
+      const [second] = await tx
+        .insert(farms)
+        .values({ ...rest, name: 'Segunda' })
+        .returning();
       otherFarmId = second!.id;
       const [first] = await tx.select().from(farmGalleries).where(eq(farmGalleries.farmId, farmId));
       galleryId = first!.id;
@@ -89,9 +92,9 @@ describe('farm_media', () => {
     await db.withTenant(tenantId, async (tx) => {
       await photo(tx, { filename: 'a.jpg' });
     });
-    const [{ uploadId }] = await db.withTenant(tenantId, (tx) =>
+    const [{ uploadId }] = (await db.withTenant(tenantId, (tx) =>
       tx.select({ uploadId: farmMedia.uploadId }).from(farmMedia).where(eq(farmMedia.filename, 'a.jpg')),
-    ) as [{ uploadId: string }];
+    )) as [{ uploadId: string }];
     await expect(db.withTenant(tenantId, (tx) => photo(tx, { uploadId }))).rejects.toMatchObject({
       cause: { code: UNIQUE_VIOLATION, constraint: 'farm_media_upload_id_unique' },
     });
@@ -107,7 +110,10 @@ describe('farm_media', () => {
     const { uploadId, gallery } = await db.withTenant(tenantId, async (tx) => {
       const [g] = await tx.insert(farmGalleries).values({ tenantId, farmId, name: 'Efêmera' }).returning();
       await photo(tx, { galleryId: g!.id, filename: 'efemera.jpg' });
-      const [row] = await tx.select({ uploadId: farmMedia.uploadId }).from(farmMedia).where(eq(farmMedia.filename, 'efemera.jpg'));
+      const [row] = await tx
+        .select({ uploadId: farmMedia.uploadId })
+        .from(farmMedia)
+        .where(eq(farmMedia.filename, 'efemera.jpg'));
       return { uploadId: row!.uploadId, gallery: g!.id };
     });
     await db.withTenant(tenantId, (tx) => tx.delete(farmGalleries).where(eq(farmGalleries.id, gallery)));

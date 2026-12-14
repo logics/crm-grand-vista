@@ -1,16 +1,5 @@
 import { sql } from 'drizzle-orm';
-import {
-  bigint,
-  boolean,
-  check,
-  foreignKey,
-  index,
-  integer,
-  pgTable,
-  text,
-  uniqueIndex,
-  uuid,
-} from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, foreignKey, index, integer, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { id, timestamps } from './columns.js';
 import { farmGalleries } from './farm-galleries.js';
 import { farms } from './farms.js';
@@ -63,7 +52,9 @@ export const farmMedia = pgTable(
     check('farm_media_caption_length_check', sql`${t.caption} is null or char_length(${t.caption}) <= 200`),
     check('farm_media_cover_is_photo_check', sql`not ${t.isCover} or ${t.kind} = 'photo'`),
     // no máximo uma capa por fazenda
-    uniqueIndex('farm_media_farm_id_cover_unique').on(t.farmId).where(sql`${t.isCover}`),
+    uniqueIndex('farm_media_farm_id_cover_unique')
+      .on(t.farmId)
+      .where(sql`${t.isCover}`),
     // a ordem da grade, a `preview` e a capa derivada
     index('farm_media_gallery_id_order_idx').on(t.galleryId, t.displayOrder, t.id),
     tenantIsolationPolicy(),

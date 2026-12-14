@@ -1,0 +1,214 @@
+// Fotos da galeria da fazenda (`docs/specs/fase-1-fazendas-galerias.md`): a finalidade de envio
+// `farm_photo`, o anexar (uma foto por pedido), a listagem da galeria e os resumos do índice
+// (contagem e `preview`). A leitura do arquivo é a rota de leitura do storage, que chama o
+// `authorizeRead` daqui. Ordem fixa das travas em toda escrita: fazenda → galeria → fotos.
+import { auditedWrites, farmGalleries, farmMedia, farms, storageUploads, type AuditActor, type Transaction } from '@crm/db';
+import {
+  FARM_PHOTOS_PER_GALLERY_LIMIT,
+  FARM_PHOTO_CONTENT_TYPES,
+  FARM_PHOTO_DISPLAY_MAX_BYTES,
+  FARM_PHOTO_LIMIT_MESSAGE,
+  FARM_PHOTO_ORIGINAL_MAX_BYTES,
+  FARM_PHOTO_THUMB_MAX_BYTES,
+  FARM_PHOTO_TYPE_MISMATCH_MESSAGE,
+  FARM_PHOTO_VARIANT_CONTENT_TYPES,
+  farmPhotoMatchesType,
+  type AttachFarmPhotoInput,
+  type FarmPhoto,
+  type FarmPhotoList,
+} from '@crm/shared';
+import { and, asc, count, eq, inArray, sql } from 'drizzle-orm';
+import type { EffectiveAccess } from '../../authorization/effective-access.js';
+import { attachUpload, type VerifiedUpload } from '../../storage/attach.js';
+import type { UploadPurpose } from '../../storage/purposes.js';
+import { readUrl, type StorageBucket } from '../../storage/service.js';
+import { farmScopeOf } from './scope.js';
+import type { FarmRejection } from './service.js';
+
+/** Quem pode ler vê a fazenda (`fazendas.ver` + escopo de dados); devolve o nome do arquivo, ou nulo (404). */
+const authorizeRead: UploadPurpose['authorizeRead'] = async (tx, uploadId, access) => {
+  if (!access.permissions.has('fazendas.ver')) return null;
+  const [row] = await tx
+    .select({ filename: farmMedia.filename })
+    .from(farmMedia)
+    .innerJoin(farms, eq(farms.id, farmMedia.farmId))
+    .where(and(eq(farmMedia.uploadId, uploadId), farmScopeOf(access)));
+  return row?.filename ?? null;
+};
+
+/** Original intocado (4 tipos, 50 MiB) e as duas variantes geradas no navegador, todas obrigatórias. */
+export const FARM_PHOTO_PURPOSE: UploadPurpose = {
+  name: 'farm_photo',
+  permission: 'fazendas.editar',
+  variants: {
+    original: { required: true, contentTypes: FARM_PHOTO_CONTENT_TYPES, maxBytes: FARM_PHOTO_ORIGINAL_MAX_BYTES },
+    display: { required: true, contentTypes: FARM_PHOTO_VARIANT_CONTENT_TYPES, maxBytes: FARM_PHOTO_DISPLAY_MAX_BYTES },
+    thumb: { required: true, contentTypes: FARM_PHOTO_VARIANT_CONTENT_TYPES, maxBytes: FARM_PHOTO_THUMB_MAX_BYTES },
+  },
+  authorizeRead,
+};
+
+type Actor = AuditActor & { tenantId: string };
+type UploadRow = typeof storageUploads.$inferSelect;
+
+/** A URL assinada da variante, ou texto vazio se o envio não a tem (não deveria acontecer em foto anexada). */
+async function variantUrl(storage: StorageBucket, upload: UploadRow, variant: 'thumb' | 'display', filename: string) {
+  const read = await readUrl(storage, upload, { variant, disposition: 'inline', filename });
+  return read?.url ?? '';
+}
+
+const photoColumns = { photo: farmMedia, upload: storageUploads };
+
+async function serialize(storage: StorageBucket, photo: typeof farmMedia.$inferSelect, upload: UploadRow): Promise<FarmPhoto> {
+  const [thumbUrl, displayUrl] = await Promise.all([
+    variantUrl(storage, upload, 'thumb', photo.filename),
+    variantUrl(storage, upload, 'display', photo.filename),
+  ]);
+  return {
+    id: photo.id,
+    galleryId: photo.galleryId,
+    uploadId: photo.uploadId,
+    filename: photo.filename,
+    caption: photo.caption,
+    contentType: photo.contentType,
+    sizeBytes: photo.sizeBytes,
+    width: photo.width,
+    height: photo.height,
+    isCover: photo.isCover,
+    thumbUrl,
+    displayUrl,
+    uploadedAt: photo.createdAt.toISOString(),
+  };
+}
+
+/** As fotos da galeria (até o teto), por `display_order, id`, com as URLs de `thumb` e `display`. A fazenda já foi conferida no escopo. */
+export async function listGalleryPhotos(
+  tx: Transaction,
+  storage: StorageBucket,
+  farmId: string,
+  galleryId: string,
+): Promise<FarmPhotoList | null> {
+  const [gallery] = await tx
+    .select({ id: farmGalleries.id })
+    .from(farmGalleries)
+    .where(and(eq(farmGalleries.id, galleryId), eq(farmGalleries.farmId, farmId)));
+  if (!gallery) return null;
+  const rows = await tx
+    .select(photoColumns)
+    .from(farmMedia)
+    .innerJoin(storageUploads, eq(storageUploads.id, farmMedia.uploadId))
+    .where(and(eq(farmMedia.galleryId, galleryId), eq(farmMedia.farmId, farmId)))
+    .orderBy(asc(farmMedia.displayOrder), asc(farmMedia.id))
+    .limit(FARM_PHOTOS_PER_GALLERY_LIMIT);
+  return { items: await Promise.all(rows.map(({ photo, upload }) => serialize(storage, photo, upload))) };
+}
+
+export interface GallerySummary {
+  photoCount: number;
+  preview: { thumbUrl: string } | null;
+}
+
+/** Contagem e `preview` (a `thumb` da primeira foto) de cada galeria da fazenda, em duas consultas. */
+export async function gallerySummaries(
+  tx: Transaction,
+  storage: StorageBucket,
+  galleryIds: readonly string[],
+): Promise<Map<string, GallerySummary>> {
+  const summaries = new Map<string, GallerySummary>(galleryIds.map((id) => [id, { photoCount: 0, preview: null }]));
+  if (galleryIds.length === 0) return summaries;
+  const totals = await tx
+    .select({ galleryId: farmMedia.galleryId, total: count() })
+    .from(farmMedia)
+    .where(inArray(farmMedia.galleryId, [...galleryIds]))
+    .groupBy(farmMedia.galleryId);
+  for (const { galleryId, total } of totals) summaries.get(galleryId)!.photoCount = total;
+
+  // A primeira foto de cada galeria, pelo índice `(gallery_id, display_order, id)`.
+  const firsts = await tx
+    .selectDistinctOn([farmMedia.galleryId], photoColumns)
+    .from(farmMedia)
+    .innerJoin(storageUploads, eq(storageUploads.id, farmMedia.uploadId))
+    .where(inArray(farmMedia.galleryId, [...galleryIds]))
+    .orderBy(farmMedia.galleryId, asc(farmMedia.displayOrder), asc(farmMedia.id));
+  await Promise.all(
+    firsts.map(async ({ photo, upload }) => {
+      const thumbUrl = await variantUrl(storage, upload, 'thumb', photo.filename);
+      if (thumbUrl) summaries.get(photo.galleryId)!.preview = { thumbUrl };
+    }),
+  );
+  return summaries;
+}
+
+/** Antes de falar com o R2: a fazenda no escopo e a galeria dela (nulo vira 404). */
+export async function checkPhotoAttachable(
+  tx: Transaction,
+  access: EffectiveAccess,
+  farmId: string,
+  galleryId: string,
+): Promise<'not-found' | null> {
+  const [row] = await tx
+    .select({ id: farmGalleries.id })
+    .from(farmGalleries)
+    .innerJoin(farms, eq(farms.id, farmGalleries.farmId))
+    .where(and(eq(farmGalleries.id, galleryId), eq(farmGalleries.farmId, farmId), farmScopeOf(access)));
+  return row ? null : 'not-found';
+}
+
+/** A extensão do nome tem de ser a do tipo que o envio confirmou. Conferida antes da transação. */
+export const photoTypeMismatch = (filename: string, verified: VerifiedUpload): FarmRejection | null =>
+  farmPhotoMatchesType(filename, verified.original.contentType)
+    ? null
+    : { rejected: FARM_PHOTO_TYPE_MISMATCH_MESSAGE, field: 'filename' };
+
+/**
+ * Anexa o envio já conferido no R2 como a última foto da galeria. Travas na ordem fixa: a
+ * fazenda com `FOR KEY SHARE` (não bloqueia a edição dos dados dela) e a galeria com
+ * `FOR UPDATE`, que serializa a contagem do teto de 300. Tudo o que pode recusar vem antes do
+ * `attachUpload`; depois dele só há o insert, e qualquer erro desfaz a transação inteira.
+ */
+export async function attachFarmPhoto(
+  tx: Transaction,
+  actor: Actor,
+  access: EffectiveAccess,
+  storage: StorageBucket,
+  farmId: string,
+  galleryId: string,
+  input: AttachFarmPhotoInput,
+  verified: VerifiedUpload,
+): Promise<FarmPhoto | 'not-found' | FarmRejection> {
+  const [farm] = await tx
+    .select({ id: farms.id })
+    .from(farms)
+    .where(and(eq(farms.id, farmId), farmScopeOf(access)))
+    .for('key share', { of: farms });
+  if (!farm) return 'not-found';
+  const [gallery] = await tx
+    .select({ id: farmGalleries.id })
+    .from(farmGalleries)
+    .where(and(eq(farmGalleries.id, galleryId), eq(farmGalleries.farmId, farmId)))
+    .for('update');
+  if (!gallery) return 'not-found';
+
+  const [totals] = await tx
+    .select({ total: count(), last: sql<number | null>`max(${farmMedia.displayOrder})` })
+    .from(farmMedia)
+    .where(eq(farmMedia.galleryId, galleryId));
+  if ((totals?.total ?? 0) >= FARM_PHOTOS_PER_GALLERY_LIMIT) return { rejected: FARM_PHOTO_LIMIT_MESSAGE };
+
+  const { contentType, size } = await attachUpload(tx, verified);
+  const created = await auditedWrites(tx, actor).insert(farmMedia, {
+    tenantId: actor.tenantId,
+    farmId,
+    galleryId,
+    kind: 'photo',
+    uploadId: input.uploadId,
+    filename: input.filename,
+    contentType,
+    sizeBytes: size,
+    width: input.width ?? null,
+    height: input.height ?? null,
+    displayOrder: (totals?.last ?? -1) + 1,
+  });
+  const [upload] = await tx.select().from(storageUploads).where(eq(storageUploads.id, input.uploadId));
+  return serialize(storage, created, upload!);
+}
