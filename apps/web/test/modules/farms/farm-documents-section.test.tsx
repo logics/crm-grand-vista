@@ -39,6 +39,7 @@ function open(documents: unknown, permissions: PermissionCode[] = ['fazendas.ver
         '/e/grand-vista/farms/f1': farmDetail(),
         '/e/grand-vista/farms/f1/history': { entries: [] },
         '/e/grand-vista/farms/f1/documents': documents,
+        '/e/grand-vista/farms/f1/galleries': { items: [] },
         '/e/grand-vista/settings/vocabularies/document-categories/options?limit=100': categories,
         ...extra,
       },

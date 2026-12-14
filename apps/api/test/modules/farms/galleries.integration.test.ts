@@ -1,14 +1,6 @@
 // Galerias da fazenda por HTTP, contra o Postgres: nome único pelo índice, teto, ordem,
 // histórico, permissões, escopo de dados, fazenda desativada e a exclusão da fazenda.
-import {
-  auditedWrites,
-  auditLog,
-  commercialStatuses,
-  createDatabase,
-  createPool,
-  farmGalleries,
-  userProfiles,
-} from '@crm/db';
+import { auditedWrites, auditLog, commercialStatuses, createDatabase, createPool, farmGalleries, userProfiles } from '@crm/db';
 import {
   FARM_GALLERIES_LIMIT,
   FARM_GALLERY_LIMIT_MESSAGE,
@@ -40,7 +32,10 @@ interface GalleryBody {
   preview: unknown;
 }
 interface HistoryBody {
-  entries: { title: string; children: { title: string; changes: { field: string; from: string | null; to: string | null }[] }[] }[];
+  entries: {
+    title: string;
+    children: { title: string; changes: { field: string; from: string | null; to: string | null }[] }[];
+  }[];
 }
 
 describe('galerias da fazenda', () => {
@@ -197,7 +192,11 @@ describe('galerias da fazenda', () => {
       const lavoura = await createdGallery(farm, 'Lavoura');
       expect((await reorder(farm, [lavoura.id, sede.id])).status).toBe(204);
       const afterReorder = await history(farm);
-      expect(afterReorder.entries.map((entry) => entry.title)).toEqual(['Galeria criada', 'Galeria criada', 'Fazenda cadastrada']);
+      expect(afterReorder.entries.map((entry) => entry.title)).toEqual([
+        'Galeria criada',
+        'Galeria criada',
+        'Fazenda cadastrada',
+      ]);
 
       expect((await rename(farm, sede.id, 'Casa sede')).status).toBe(200);
       expect((await remove(farm, lavoura.id)).status).toBe(204);
@@ -277,7 +276,9 @@ describe('galerias da fazenda', () => {
           .returning();
         return created!.id;
       });
-      expect((await app.request(farmUrl(farm), jsonRequest('PATCH', { commercialStatusId: status }, managerCookie))).status).toBe(200);
+      expect((await app.request(farmUrl(farm), jsonRequest('PATCH', { commercialStatusId: status }, managerCookie))).status).toBe(
+        200,
+      );
       const gallery = await createdGallery(farm, 'Sede');
       expect((await rename(farm, gallery.id, 'Casa sede')).status).toBe(200);
       expect((await remove(farm, gallery.id)).status).toBe(204);
@@ -292,18 +293,20 @@ describe('galerias da fazenda', () => {
         const [found] = await tx.select().from(commercialStatuses).where(eq(commercialStatuses.systemMeaning, 'inactive'));
         return found!.id;
       });
-      expect((await app.request(farmUrl(farm), jsonRequest('PATCH', { commercialStatusId: status }, managerCookie))).status).toBe(200);
+      expect((await app.request(farmUrl(farm), jsonRequest('PATCH', { commercialStatusId: status }, managerCookie))).status).toBe(
+        200,
+      );
       const response = await app.request(farmUrl(farm), { method: 'DELETE', headers: { cookie: managerCookie } });
       expect(response.status).toBe(204);
 
-      const rows = await db.withTenant(tenant.id, (tx) =>
-        tx.select().from(auditLog).where(eq(auditLog.entityId, gallery.id)),
-      );
+      const rows = await db.withTenant(tenant.id, (tx) => tx.select().from(auditLog).where(eq(auditLog.entityId, gallery.id)));
       const deleted = rows.filter((row) => row.entity === 'farm_galleries' && row.field === 'id' && row.oldValue === gallery.id);
       expect(deleted).toHaveLength(1);
       const farmRows = await db.withTenant(tenant.id, (tx) => tx.select().from(auditLog).where(eq(auditLog.entityId, farm)));
       expect(farmRows.some((row) => row.changeId === deleted[0]!.changeId)).toBe(true);
-      expect(await db.withTenant(tenant.id, (tx) => tx.select().from(farmGalleries).where(eq(farmGalleries.farmId, farm)))).toEqual([]);
+      expect(
+        await db.withTenant(tenant.id, (tx) => tx.select().from(farmGalleries).where(eq(farmGalleries.farmId, farm))),
+      ).toEqual([]);
     });
   });
 });
