@@ -423,3 +423,11 @@ export type {
   UpdateFarmDocumentInput,
 } from './farm-document.js';
 export { isBrowserViewable } from './browser-viewable.js';
+export {
+  FARM_PHOTO_ACCEPT,
+  FARM_PHOTO_HEIC_MESSAGE,
+  FARM_PHOTO_TYPES,
+  FARM_PHOTO_VARIANT_EDGES,
+  farmPhotoTypeOf,
+  isHeicFilename,
+} from './farm-photo.js';
