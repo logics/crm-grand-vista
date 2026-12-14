@@ -18,6 +18,7 @@ import {
   farmCrops,
   farmDocuments,
   farmGalleries,
+  farmMedia,
   farmOwners,
   farms,
   commercialStatuses,
@@ -166,7 +167,21 @@ export async function createTenantWithBusinessData(db: Database, name: string): 
       contentType: 'application/pdf',
       sizeBytes: 1,
     });
-    await tx.insert(farmGalleries).values({ tenantId, farmId: farm!.id, name: 'Exemplo' });
+    const [gallery] = await tx.insert(farmGalleries).values({ tenantId, farmId: farm!.id, name: 'Exemplo' }).returning();
+    const [photoUpload] = await tx
+      .insert(storageUploads)
+      .values({ tenantId, purpose: 'farm_photo', status: 'attached', variants: [], expiresAt: new Date() })
+      .returning();
+    await tx.insert(farmMedia).values({
+      tenantId,
+      farmId: farm!.id,
+      galleryId: gallery!.id,
+      kind: 'photo',
+      uploadId: photoUpload!.id,
+      filename: 'Exemplo.jpg',
+      contentType: 'image/jpeg',
+      sizeBytes: 1,
+    });
     await tx
       .insert(auditLog)
       .values({ tenantId, entity: 'access_profiles', entityId: profileId, field: 'name', newValue: name, userId });
