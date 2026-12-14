@@ -438,7 +438,6 @@ export {
 } from './farm-gallery.js';
 export type { FarmGallery, FarmGalleryInput, FarmGalleryList, ReorderFarmGalleriesInput } from './farm-gallery.js';
 export {
-  FARM_GALLERY_NOT_FOUND_MESSAGE,
   FARM_PHOTO_ACCEPT,
   FARM_PHOTO_ALREADY_ATTACHED_MESSAGE,
   FARM_PHOTO_CONTENT_TYPES,

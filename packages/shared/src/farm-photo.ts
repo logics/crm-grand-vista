@@ -59,7 +59,6 @@ export const FARM_PHOTO_LIMIT_MESSAGE = `Esta galeria chegou a ${FARM_PHOTOS_PER
 export const FARM_PHOTO_ALREADY_ATTACHED_MESSAGE = 'Este arquivo já foi anexado.';
 export const FARM_PHOTO_TYPE_NOT_ACCEPTED_MESSAGE = 'Este tipo de arquivo não é aceito como foto da fazenda.';
 export const FARM_PHOTO_TYPE_MISMATCH_MESSAGE = 'A extensão do nome não corresponde ao tipo da foto enviada.';
-export const FARM_GALLERY_NOT_FOUND_MESSAGE = 'Galeria não encontrada.';
 
 // eslint-disable-next-line no-control-regex -- é exatamente o que se recusa
 const FORBIDDEN_CHARACTERS = /[\u0000-\u001f\u007f-\u009f/\\]/;
