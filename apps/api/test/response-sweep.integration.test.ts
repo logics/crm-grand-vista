@@ -15,6 +15,7 @@ import {
   crops,
   documentCategories,
   farmDocuments,
+  farmGalleries,
   farms,
   referralLinks,
   storageUploads,
@@ -78,6 +79,9 @@ const SWEEP_PURPOSE = { ...TEST_PURPOSE, authorizeRead: async () => 'foto.jpg' }
 
 /** Documento já anexado, que a amostra do `DELETE /farms/:id/documents/:documentId` remove; criado no `beforeAll`. */
 const sweepRemovable = { id: '' };
+
+/** Galerias da varredura: a que o `PATCH` renomeia, a que o `DELETE` apaga e as duas (de uma fazenda só delas) que o `PUT` reordena; criadas no `beforeAll`. */
+const sweepGalleries = { id: '', removableId: '', orderFarmId: '', orderIds: [] as string[] };
 
 const sweepFarm = { id: '', status: '', deactivatedStatus: '', delete: '' };
 
@@ -182,6 +186,24 @@ const SAMPLES: Record<string, (actor: Actor, tenantSlug: string) => Sample> = {
   'DELETE /e/:tenant/farms/:id/documents/:documentId': (_actor, tenantSlug) => ({
     path: `/e/${tenantSlug}/farms/${sweepFarm.id}/documents/${sweepRemovable.id}`,
   }),
+  'GET /e/:tenant/farms/:id/galleries': (_actor, tenantSlug) => ({
+    path: `/e/${tenantSlug}/farms/${sweepFarm.id}/galleries`,
+  }),
+  'POST /e/:tenant/farms/:id/galleries': (_actor, tenantSlug) => ({
+    path: `/e/${tenantSlug}/farms/${sweepFarm.id}/galleries`,
+    body: { name: 'Galeria nova da varredura', ...FLAG_PROBE },
+  }),
+  'PUT /e/:tenant/farms/:id/galleries/order': (_actor, tenantSlug) => ({
+    path: `/e/${tenantSlug}/farms/${sweepGalleries.orderFarmId}/galleries/order`,
+    body: { ids: sweepGalleries.orderIds, ...FLAG_PROBE },
+  }),
+  'PATCH /e/:tenant/farms/:id/galleries/:galleryId': (_actor, tenantSlug) => ({
+    path: `/e/${tenantSlug}/farms/${sweepFarm.id}/galleries/${sweepGalleries.id}`,
+    body: { name: 'Galeria renomeada da varredura', ...FLAG_PROBE },
+  }),
+  'DELETE /e/:tenant/farms/:id/galleries/:galleryId': (_actor, tenantSlug) => ({
+    path: `/e/${tenantSlug}/farms/${sweepFarm.id}/galleries/${sweepGalleries.removableId}`,
+  }),
   'GET /e/:tenant/farms/:id/history': (_actor, tenantSlug) => ({
     path: `/e/${tenantSlug}/farms/${sweepFarm.id}/history`,
   }),
@@ -264,7 +286,7 @@ describe('varredura das respostas da API', () => {
         .returning({ id: commercialStatuses.id });
       sweepFarm.status = status!.id;
       sweepFarm.deactivatedStatus = deactivatedStatus!.id;
-      const [farm, deletable] = await tx
+      const [farm, deletable, orderFarm] = await tx
         .insert(farms)
         .values([
           {
@@ -281,6 +303,14 @@ describe('varredura das respostas da API', () => {
             municipalityIbgeCode: '5218805',
             responsibleUserId: commonUser.id,
             commercialStatusId: deactivatedStatus!.id,
+            totalAreaHa: '100',
+          },
+          {
+            tenantId: tenant.id,
+            name: 'Fazenda da varredura da ordem',
+            municipalityIbgeCode: '5218805',
+            responsibleUserId: commonUser.id,
+            commercialStatusId: status!.id,
             totalAreaHa: '100',
           },
         ])
@@ -340,6 +370,24 @@ describe('varredura das respostas da API', () => {
         })
         .returning({ id: farmDocuments.id });
       sweepRemovable.id = removable!.id;
+      const [renamable, removableGallery] = await tx
+        .insert(farmGalleries)
+        .values([
+          { tenantId: tenant.id, farmId: farm!.id, name: 'A renomear', displayOrder: 0 },
+          { tenantId: tenant.id, farmId: farm!.id, name: 'A apagar', displayOrder: 1 },
+        ])
+        .returning({ id: farmGalleries.id });
+      sweepGalleries.id = renamable!.id;
+      sweepGalleries.removableId = removableGallery!.id;
+      const ordered = await tx
+        .insert(farmGalleries)
+        .values([
+          { tenantId: tenant.id, farmId: orderFarm!.id, name: 'Primeira', displayOrder: 0 },
+          { tenantId: tenant.id, farmId: orderFarm!.id, name: 'Segunda', displayOrder: 1 },
+        ])
+        .returning({ id: farmGalleries.id });
+      sweepGalleries.orderFarmId = orderFarm!.id;
+      sweepGalleries.orderIds = ordered.map(({ id }) => id).reverse();
     });
 
     // Envio de documento de verdade: o `POST` confere o objeto no bucket.

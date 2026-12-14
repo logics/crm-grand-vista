@@ -3,13 +3,16 @@
 // grava uma fazenda: fora dele, 404.
 import {
   FARM_DOCUMENT_ALREADY_ATTACHED_MESSAGE,
+  FARM_GALLERY_NAME_TAKEN_MESSAGE,
   FARM_NOT_FOUND_MESSAGE,
   FARM_OWNER_CONFLICT_MESSAGE,
   createFarmSchema,
   farmDuplicatesQuerySchema,
+  farmGalleryInputSchema,
   farmListQuerySchema,
   farmOptionsQuerySchema,
   attachFarmDocumentSchema,
+  reorderFarmGalleriesSchema,
   updateFarmDocumentSchema,
   updateFarmSchema,
 } from '@crm/shared';
@@ -28,6 +31,14 @@ import {
   typeMismatch,
   updateFarmDocument,
 } from './documents.js';
+import {
+  FARM_GALLERY_NAME_INDEX,
+  createFarmGallery,
+  listFarmGalleries,
+  removeFarmGallery,
+  renameFarmGallery,
+  reorderFarmGalleries,
+} from './galleries.js';
 import { UploadRejectedError, uploadErrorResponse, verifyUpload } from '../../storage/attach.js';
 import type { StorageBucket } from '../../storage/service.js';
 import { farmReferralHistoryChild, referralRefusal } from '../referrals/routes.js';
@@ -78,6 +89,15 @@ function ownersConflict(error: unknown) {
   throw error;
 }
 
+/** Violação do índice do nome da galeria: 409. Outro erro sobe. */
+function galleryNameConflict(error: unknown) {
+  const { code, constraint } = databaseError(error);
+  if (code === SQLSTATE.uniqueViolation && constraint === FARM_GALLERY_NAME_INDEX) {
+    return conflict(FARM_GALLERY_NAME_TAKEN_MESSAGE);
+  }
+  throw error;
+}
+
 const canView = () => requirePermission('fazendas.ver');
 
 export function createFarmsRoutes({ storage }: { storage: StorageBucket }) {
@@ -121,6 +141,72 @@ export function createFarmsRoutes({ storage }: { storage: StorageBucket }) {
       if (!isId(c)) return c.json(notFound, 404);
       const farm = await c.var.withTenant((tx) => getFarm(tx, c.var.tenant.id, c.var.access, c.req.param('id')));
       return farm ? c.json(farm, 200) : c.json(notFound, 404);
+    })
+    .get('/:id/galleries', canView(), async (c) => {
+      if (!isId(c)) return c.json(notFound, 404);
+      const { access, withTenant } = c.var;
+      const id = c.req.param('id');
+      const list = await withTenant(async (tx) => ((await farmVisible(tx, access, id)) ? listFarmGalleries(tx, id) : null));
+      return list ? c.json(list, 200) : c.json(notFound, 404);
+    })
+    .post('/:id/galleries', requirePermission('fazendas.editar'), zValidator('json', farmGalleryInputSchema), async (c) => {
+      if (!isId(c)) return c.json(notFound, 404);
+      const { tenant, userId, access, withTenant } = c.var;
+      let result;
+      try {
+        result = await withTenant((tx) =>
+          createFarmGallery(tx, { tenantId: tenant.id, userId }, access, c.req.param('id'), c.req.valid('json').name),
+        );
+      } catch (error) {
+        return c.json(galleryNameConflict(error), 409);
+      }
+      if (result === 'not-found') return c.json(notFound, 404);
+      if (isRejection(result)) return c.json(rejection(result.rejected, result.field), 400);
+      return c.json(result, 201);
+    })
+    // Antes de `/:galleryId`, senão "order" seria lido como id da galeria.
+    .put('/:id/galleries/order', requirePermission('fazendas.editar'), zValidator('json', reorderFarmGalleriesSchema), async (c) => {
+      if (!isId(c)) return c.json(notFound, 404);
+      const { tenant, userId, access, withTenant } = c.var;
+      const result = await withTenant((tx) =>
+        reorderFarmGalleries(tx, { tenantId: tenant.id, userId }, access, c.req.param('id'), c.req.valid('json').ids),
+      );
+      if (result === 'not-found') return c.json(notFound, 404);
+      if (isRejection(result)) return c.json(rejection(result.rejected, result.field), 400);
+      return c.body(null, 204);
+    })
+    .patch(
+      '/:id/galleries/:galleryId',
+      requirePermission('fazendas.editar'),
+      zValidator('json', farmGalleryInputSchema),
+      async (c) => {
+        if (!isId(c) || !idSchema.safeParse(c.req.param('galleryId')).success) return c.json(notFound, 404);
+        const { tenant, userId, access, withTenant } = c.var;
+        let result;
+        try {
+          result = await withTenant((tx) =>
+            renameFarmGallery(
+              tx,
+              { tenantId: tenant.id, userId },
+              access,
+              c.req.param('id'),
+              c.req.param('galleryId'),
+              c.req.valid('json').name,
+            ),
+          );
+        } catch (error) {
+          return c.json(galleryNameConflict(error), 409);
+        }
+        return result === 'not-found' ? c.json(notFound, 404) : c.json(result, 200);
+      },
+    )
+    .delete('/:id/galleries/:galleryId', requirePermission('fazendas.editar'), async (c) => {
+      if (!isId(c) || !idSchema.safeParse(c.req.param('galleryId')).success) return c.json(notFound, 404);
+      const { tenant, userId, access, withTenant } = c.var;
+      const result = await withTenant((tx) =>
+        removeFarmGallery(tx, { tenantId: tenant.id, userId }, access, c.req.param('id'), c.req.param('galleryId')),
+      );
+      return result === 'deleted' ? c.body(null, 204) : c.json(notFound, 404);
     })
     .get('/:id/documents', canView(), async (c) => {
       if (!isId(c)) return c.json(notFound, 404);
@@ -237,6 +323,13 @@ export function createFarmsRoutes({ storage }: { storage: StorageBucket }) {
             nameColumn: 'filename',
             verbs: { created: 'anexado' },
             qualifier: { column: 'document_category_id', kinds: ['created'], format: (category) => category },
+          },
+          {
+            entity: 'farm_galleries',
+            parentColumn: 'farm_id',
+            nameColumn: 'name',
+            // Galeria é feminino: "Galeria criada", "Galeria renomeada", "Galeria apagada".
+            verbs: { created: 'criado', updated: 'renomeado', deleted: 'apagado' },
           },
         ],
         access: canView(),

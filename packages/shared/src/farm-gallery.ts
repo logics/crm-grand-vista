@@ -13,7 +13,6 @@ export const FARM_GALLERY_NAME_CHARACTERS_MESSAGE = 'O nome da galeria não pode
 export const FARM_GALLERY_NAME_TAKEN_MESSAGE = 'Já existe uma galeria com este nome nesta fazenda.';
 export const FARM_GALLERY_LIMIT_MESSAGE = `Esta fazenda chegou a ${FARM_GALLERIES_LIMIT} galerias.`;
 export const FARM_GALLERY_ORDER_MISMATCH_MESSAGE = 'A lista de galerias mudou. Recarregue a página e tente de novo.';
-export const FARM_GALLERY_NOT_FOUND_MESSAGE = 'Galeria não encontrada.';
 
 // eslint-disable-next-line no-control-regex -- é exatamente o que se recusa
 const FORBIDDEN_CHARACTERS = /[\u0000-\u001f\u007f-\u009f/\\]/;
