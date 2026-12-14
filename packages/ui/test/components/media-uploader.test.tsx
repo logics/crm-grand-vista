@@ -199,6 +199,16 @@ describe('MediaUploader', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('“matricula.pdf” não é de um tipo aceito aqui. Escolha outro arquivo.');
     });
 
+    it('a triagem de quem usa recusa antes da fila, com o motivo, e deixa seguir o resto', async () => {
+      const { upload } = fakeUpload();
+      const screenFile = (file: File) => (file.name.endsWith('.heic') ? 'Fotos HEIC não são aceitas; exporte como JPEG.' : null);
+      render(<MediaUploader upload={upload} accept="image/*" screen={screenFile} />);
+      await chooseFiles(new File(['x'], 'IMG_1.heic', { type: 'image/heic' }), photo('sede.jpg'));
+
+      expect(upload.mock.calls.map(([file]) => file.name)).toEqual(['sede.jpg']);
+      expect(screen.getByRole('alert')).toHaveTextContent('“IMG_1.heic” Fotos HEIC não são aceitas; exporte como JPEG.');
+    });
+
     it('recusa arquivo maior que o limite', async () => {
       const { upload } = fakeUpload();
       render(<MediaUploader upload={upload} maxSize={2 * 1024 * 1024} />);
@@ -303,6 +313,19 @@ describe('MediaUploader — mídia enviada', () => {
     expect(within(pivo).queryByRole('img')).not.toBeInTheDocument();
     expect(pivo).toHaveTextContent('Foto');
     expect(within(sent()).getByRole('listitem', { name: 'voo.mp4' })).toHaveTextContent('Vídeo');
+  });
+
+  it('avisa quando a miniatura de um item não carrega', () => {
+    const onThumbnailError = vi.fn();
+    render(
+      <MediaUploader
+        upload={fakeUpload().upload}
+        items={[{ id: 'sede', kind: 'photo', name: 'sede.jpg', thumbnail: 'https://cdn.exemplo/sede.jpg' }]}
+        onThumbnailError={onThumbnailError}
+      />,
+    );
+    fireEvent.error(within(sent()).getByRole('img', { name: 'sede.jpg' }));
+    expect(onThumbnailError).toHaveBeenCalledWith(expect.objectContaining({ id: 'sede' }));
   });
 
   it('sem mídia, a área mostra o espaço em areia com o rótulo', () => {
