@@ -9,6 +9,17 @@ export {
 } from './lib/date-range.js';
 export { initials } from './lib/initials.js';
 export { pageCount } from './lib/pagination.js';
+export { createBrowserPhotoEncoder } from './lib/photo-browser-encoder.js';
+export { MAX_CANVAS_PIXELS, reductionSteps, type PhotoSize } from './lib/photo-reduction.js';
+export {
+  PHOTO_JXL_UNSUPPORTED_MESSAGE,
+  PHOTO_NOT_PROCESSED_MESSAGE,
+  PhotoProcessingError,
+  createPhotoVariantGenerator,
+  type PhotoEncoder,
+  type PhotoVariant,
+  type PhotoVariants,
+} from './lib/photo-variants.js';
 export * from './primitives/calendar.js';
 export * from './primitives/checkbox.js';
 export * from './primitives/command.js';

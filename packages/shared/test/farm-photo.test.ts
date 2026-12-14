@@ -36,8 +36,7 @@ describe('FARM_PHOTO_TYPES', () => {
   it('não contém HEIC e recusa extensão fora da tabela', () => {
     expect(Object.keys(FARM_PHOTO_TYPES)).not.toContain('heic');
     expect(Object.values(FARM_PHOTO_TYPES)).not.toContain('image/heic');
-    for (const name of ['foto.heic', 'foto.HEIF', 'foto.svg', 'foto', '.jpg', 'foto.'])
-      expect(farmPhotoTypeOf(name)).toBeNull();
+    for (const name of ['foto.heic', 'foto.HEIF', 'foto.svg', 'foto', '.jpg', 'foto.']) expect(farmPhotoTypeOf(name)).toBeNull();
     expect(FARM_PHOTO_ACCEPT).toBe('.jpg,.jpeg,.png,.webp,.jxl');
     expect(FARM_PHOTO_ACCEPT.toLowerCase()).not.toContain('heic');
   });

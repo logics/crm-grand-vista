@@ -149,7 +149,8 @@ describe('createPhotoVariantGenerator', () => {
     });
 
     it('recusa quando o canvas não codifica (blob nulo) ou o JPEG também vem errado', async () => {
-      const generate = (options: FakeOptions) => createPhotoVariantGenerator(fakeEncoder(options).encoder).generate(photo('a.jpg'));
+      const generate = (options: FakeOptions) =>
+        createPhotoVariantGenerator(fakeEncoder(options).encoder).generate(photo('a.jpg'));
       await expect(generate({ webpAnswer: null })).rejects.toThrow(PHOTO_NOT_PROCESSED_MESSAGE);
       await expect(generate({ webpAnswer: 'image/png', jpegAnswer: 'image/png' })).rejects.toThrow(PHOTO_NOT_PROCESSED_MESSAGE);
       await expect(generate({ webpAnswer: 'image/png', jpegAnswer: null })).rejects.toThrow(PHOTO_NOT_PROCESSED_MESSAGE);
@@ -181,17 +182,16 @@ describe('createPhotoVariantGenerator', () => {
 
     it('libera os canvas também quando a codificação lança', async () => {
       const fake = fakeEncoder({ encodeThrows: true });
-      await expect(createPhotoVariantGenerator(fake.encoder).generate(photo('a.jpg'))).rejects.toThrow(PHOTO_NOT_PROCESSED_MESSAGE);
+      await expect(createPhotoVariantGenerator(fake.encoder).generate(photo('a.jpg'))).rejects.toThrow(
+        PHOTO_NOT_PROCESSED_MESSAGE,
+      );
       expect(fake.open.size).toBe(0);
     });
 
     it('a fila continua depois de uma recusa', async () => {
       const fake = fakeEncoder({ decodeFails: (file) => file.name === 'ruim.jpg' });
       const generator = createPhotoVariantGenerator(fake.encoder);
-      const results = await Promise.allSettled([
-        generator.generate(photo('ruim.jpg')),
-        generator.generate(photo('boa.jpg')),
-      ]);
+      const results = await Promise.allSettled([generator.generate(photo('ruim.jpg')), generator.generate(photo('boa.jpg'))]);
       expect(results[0]!.status).toBe('rejected');
       expect(results[1]!.status).toBe('fulfilled');
     });
@@ -200,7 +200,9 @@ describe('createPhotoVariantGenerator', () => {
   describe('recusas', () => {
     const rejection = async (file: File, options: FakeOptions = {}) => {
       const fake = fakeEncoder(options);
-      const error = await createPhotoVariantGenerator(fake.encoder).generate(file).catch((e: unknown) => e);
+      const error = await createPhotoVariantGenerator(fake.encoder)
+        .generate(file)
+        .catch((e: unknown) => e);
       return { error, fake };
     };
 
