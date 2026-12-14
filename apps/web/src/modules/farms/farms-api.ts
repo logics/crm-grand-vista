@@ -14,6 +14,9 @@ import {
   type FarmGallery,
   type FarmGalleryInput,
   type FarmGalleryList,
+  type FarmPhoto,
+  type FarmPhotoList,
+  type AttachFarmPhotoInput,
   type FarmDuplicate,
   type FarmDuplicatesQuery,
   type FarmListQuery,
@@ -231,4 +234,28 @@ export async function deleteFarmGallery(slug: string, id: string, galleryId: str
     param: { tenant: slug, id, galleryId },
   });
   if (response.status !== 204) throw await failure(response);
+}
+
+/** As fotos da galeria, com as URLs assinadas de `thumb` e `display`. */
+export async function fetchGalleryPhotos(slug: string, id: string, galleryId: string): Promise<FarmPhotoList> {
+  const response = await api.e[':tenant'].farms[':id'].galleries[':galleryId'].photos.$get({
+    param: { tenant: slug, id, galleryId },
+  });
+  if (!response.ok) throw new Error(`Falha ao carregar as fotos: HTTP ${response.status}.`);
+  return (await response.json()) as FarmPhotoList;
+}
+
+/** Anexa a foto já enviada ao fim da galeria. A recusa (teto, tipo, envio vencido) traz a mensagem pronta da API. */
+export async function attachFarmPhoto(
+  slug: string,
+  id: string,
+  galleryId: string,
+  json: AttachFarmPhotoInput,
+): Promise<FarmPhoto> {
+  const response = await api.e[':tenant'].farms[':id'].galleries[':galleryId'].photos.$post({
+    param: { tenant: slug, id, galleryId },
+    json,
+  });
+  if (response.status !== 201) throw await failure(response);
+  return (await response.json()) as FarmPhoto;
 }

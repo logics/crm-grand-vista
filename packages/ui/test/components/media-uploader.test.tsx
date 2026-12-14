@@ -209,6 +209,11 @@ describe('MediaUploader', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('“IMG_1.heic” Fotos HEIC não são aceitas; exporte como JPEG.');
     });
 
+    it('o convite da área de envio pode ser trocado', () => {
+      render(<MediaUploader upload={fakeUpload().upload} dropLabel="Arraste fotos para cá" />);
+      expect(screen.getByText('Arraste fotos para cá')).toBeInTheDocument();
+    });
+
     it('recusa arquivo maior que o limite', async () => {
       const { upload } = fakeUpload();
       render(<MediaUploader upload={upload} maxSize={2 * 1024 * 1024} />);

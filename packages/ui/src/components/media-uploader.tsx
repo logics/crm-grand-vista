@@ -116,6 +116,8 @@ export type MediaUploaderProps<T> = Omit<ComponentProps<'div'>, 'children'> & {
   concurrency?: number;
   /** Rótulo do botão de envio. */
   uploadLabel?: string;
+  /** Convite da área de envio. */
+  dropLabel?: string;
   /** Rótulo do espaço em areia quando não há mídia. */
   placeholder?: string;
   disabled?: boolean;
@@ -135,6 +137,7 @@ export function MediaUploader<T>({
   maxFiles,
   concurrency = 3,
   uploadLabel = 'Enviar fotos',
+  dropLabel = 'Arraste fotos e vídeos para cá',
   placeholder = 'Fotos da propriedade',
   disabled = false,
   id,
@@ -239,7 +242,7 @@ export function MediaUploader<T>({
             <span className="gv-eyebrow">{placeholder}</span>
           </span>
         )}
-        <p className="m-0 text-sm text-text-muted">Arraste fotos e vídeos para cá</p>
+        <p className="m-0 text-sm text-text-muted">{dropLabel}</p>
         <Button
           ref={uploadButton}
           variant="secondary"

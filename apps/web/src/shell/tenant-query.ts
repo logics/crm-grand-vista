@@ -25,8 +25,8 @@ export function useTenantSlug(): string {
   return slug;
 }
 
-/** Opções do TanStack Query que a consulta de empresa repassa (`placeholderData`). */
-export type TenantQueryOptions<T> = Pick<UseQueryOptions<T>, 'placeholderData'>;
+/** Opções do TanStack Query que a consulta de empresa repassa. */
+export type TenantQueryOptions<T> = Pick<UseQueryOptions<T>, 'placeholderData' | 'staleTime' | 'enabled'>;
 
 /**
  * Consulta da empresa ativa: a chave ganha o slug, e a busca o recebe. Lance
