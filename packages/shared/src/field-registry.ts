@@ -357,6 +357,17 @@ export const FIELD_REGISTRY = {
       size_bytes: HIDDEN,
     },
   },
+  farm_galleries: {
+    label: 'Galeria',
+    gender: 'f',
+    fields: {
+      ...RECORD_COLUMNS,
+      tenant_id: HIDDEN,
+      farm_id: HIDDEN,
+      name: { type: 'text', label: 'Nome' },
+      display_order: HIDDEN,
+    },
+  },
   tenant_settings: {
     label: 'Parâmetros da empresa',
     gender: 'm',

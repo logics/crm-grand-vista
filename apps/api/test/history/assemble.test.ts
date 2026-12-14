@@ -794,3 +794,72 @@ describe('verbo e qualifier por referência do filho (documento da fazenda)', ()
     expect(entry?.children[0]?.title).toBe('Documento anexado: Matrícula 123.pdf (Matrículas)');
   });
 });
+
+describe('galeria da fazenda como filho (verbos no feminino, ordem oculta)', () => {
+  const FARM_ID = '0190a000-0000-7000-8000-0000000000f1';
+  const GALLERY_ID = '0190a000-0000-7000-8000-00000000a001';
+
+  const registry = {
+    farms: { label: 'Fazenda', gender: 'f', fields: { ...RECORD_COLUMNS, name: { type: 'text', label: 'Nome' } } },
+    farm_galleries: {
+      label: 'Galeria',
+      gender: 'f',
+      fields: {
+        ...RECORD_COLUMNS,
+        tenant_id: HIDDEN,
+        farm_id: HIDDEN,
+        name: { type: 'text', label: 'Nome' },
+        display_order: HIDDEN,
+      },
+    },
+  } satisfies Record<string, EntityMeta>;
+
+  const declaration: HistoryChildDeclaration = {
+    entity: 'farm_galleries',
+    parentColumn: 'farm_id',
+    nameColumn: 'name',
+    verbs: { created: 'criado', updated: 'renomeado', deleted: 'apagado' },
+  };
+  const gallery = (changeId: string, field: string, oldValue: string | null, newValue: string | null) =>
+    row(changeId, field, oldValue, newValue, { entity: 'farm_galleries', entityId: GALLERY_ID });
+
+  const assemble = (rows: AuditRow[]) =>
+    assembleHistory(rows, { ...base, entity: 'farms', entityId: FARM_ID, registry, children: [declaration] });
+
+  it('criar: "Galeria criada: Sede"', () => {
+    const [entry] = assemble([
+      gallery('c1', 'id', null, GALLERY_ID),
+      gallery('c1', 'farm_id', null, FARM_ID),
+      gallery('c1', 'name', null, 'Sede'),
+      gallery('c1', 'display_order', null, '0'),
+    ]);
+    expect(entry?.children[0]?.title).toBe('Galeria criada: Sede');
+  });
+
+  it('renomear: "Galeria renomeada" com "Nome: Sede → Casa sede"', () => {
+    const [entry] = assemble([gallery('c2', 'farm_id', FARM_ID, FARM_ID), gallery('c2', 'name', 'Sede', 'Casa sede')]);
+    expect(entry?.title).toBe('Galeria renomeada');
+    expect(entry?.children[0]).toMatchObject({
+      title: 'Galeria renomeada: Casa sede',
+      changes: [{ field: 'Nome', from: 'Sede', to: 'Casa sede' }],
+    });
+  });
+
+  it('apagar: "Galeria apagada: Sede"', () => {
+    const [entry] = assemble([
+      gallery('c3', 'id', GALLERY_ID, null),
+      gallery('c3', 'farm_id', FARM_ID, null),
+      gallery('c3', 'name', 'Sede', null),
+      gallery('c3', 'display_order', '1', null),
+    ]);
+    expect(entry?.children[0]?.title).toBe('Galeria apagada: Sede');
+  });
+
+  it('um save só com a ordem das galerias não vira entrada', () => {
+    const entries = assemble([
+      gallery('c4', 'farm_id', FARM_ID, FARM_ID),
+      gallery('c4', 'display_order', '0', '2'),
+    ]);
+    expect(entries).toEqual([]);
+  });
+});

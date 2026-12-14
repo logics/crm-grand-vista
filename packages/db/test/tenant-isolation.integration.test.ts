@@ -37,6 +37,7 @@ const BUSINESS_TABLES = [
   'farm_aptitudes',
   'farm_crops',
   'farm_documents',
+  'farm_galleries',
   'farm_owners',
   'farms',
   'lead_sources',
