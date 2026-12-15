@@ -31,12 +31,14 @@ const gallery = (id: string, name: string, photoCount = 0): Gallery => ({ id, na
 interface Photo {
   id: string;
   filename: string;
+  caption: string | null;
   thumbUrl: string;
   displayUrl: string;
 }
-const photo = (id: string, filename: string): Photo => ({
+const photo = (id: string, filename: string, caption: string | null = null): Photo => ({
   id,
   filename,
+  caption,
   thumbUrl: `https://silo.exemplo/${id}/thumb`,
   displayUrl: `https://silo.exemplo/${id}/display`,
 });
@@ -290,10 +292,23 @@ describe('seção "Galerias" da ficha da fazenda', () => {
         .getAllByRole('listitem')
         .map((item) => item.getAttribute('aria-label')),
     ).toEqual(['IMG_1.jpg', 'IMG_2.jpg']);
-    const thumb = within(list).getByRole('img', { name: 'IMG_1.jpg' });
+    const thumb = within(list).getByRole('img', { name: 'Sede, foto 1' });
     expect(thumb).toHaveAttribute('src', 'https://silo.exemplo/p1/thumb');
     expect(thumb).toHaveAttribute('loading', 'lazy');
     expect(screen.queryByRole('list', { name: 'Galerias da fazenda' })).not.toBeInTheDocument();
+  });
+
+  it('a miniatura sem legenda tem como texto alternativo o nome da galeria e a posição; com legenda, a legenda', async () => {
+    open([gallery('g1', 'Sede', 3)], undefined, undefined, {
+      g1: [photo('p1', 'IMG_1.jpg'), photo('p2', 'IMG_2.jpg'), photo('p3', 'IMG_3.jpg', 'Curral de manejo')],
+    });
+
+    const list = await screen.findByRole('list', { name: 'Mídia enviada' });
+    expect(within(list).getByRole('img', { name: 'Sede, foto 1' })).toHaveAttribute('src', 'https://silo.exemplo/p1/thumb');
+    expect(within(list).getByRole('img', { name: 'Sede, foto 2' })).toHaveAttribute('src', 'https://silo.exemplo/p2/thumb');
+    expect(within(list).getByRole('img', { name: 'Curral de manejo' })).toHaveAttribute('src', 'https://silo.exemplo/p3/thumb');
+    // O nome do arquivo continua embaixo da miniatura.
+    expect(within(list).getByRole('listitem', { name: 'IMG_2.jpg' })).toHaveTextContent('IMG_2.jpg');
   });
 
   it('com várias galerias abre a grade pelo cartão, com "← Todas as galerias" e ?gallery= na URL', async () => {
@@ -303,7 +318,7 @@ describe('seção "Galerias" da ficha da fazenda', () => {
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole('button', { name: 'Abrir Lavoura' }));
-    expect(await screen.findByRole('img', { name: 'LAVOURA_9.jpg' })).toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: 'Lavoura, foto 1' })).toBeInTheDocument();
     expect(router.state.location.search).toBe('?gallery=g2');
 
     await user.click(screen.getByRole('button', { name: 'Todas as galerias' }));
@@ -319,7 +334,7 @@ describe('seção "Galerias" da ficha da fazenda', () => {
     expect(await screen.findByRole('list', { name: 'Galerias da fazenda' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Ações de Sede' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Abrir Sede' }));
-    expect(await screen.findByRole('img', { name: 'IMG_1.jpg' })).toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: 'Sede, foto 1' })).toBeInTheDocument();
   });
 
   it('vazio num gesto: o campo vem como "Geral", soltar as fotos cria a galeria e cada foto é gravada ao subir', async () => {
@@ -416,12 +431,12 @@ describe('seção "Galerias" da ficha da fazenda', () => {
       vi
         .mocked(globalThis.fetch)
         .mock.calls.filter(([input]) => String(input instanceof Request ? input.url : input).endsWith('/g1/photos'));
-    const thumb = await screen.findByRole('img', { name: 'IMG_1.jpg' });
+    const thumb = await screen.findByRole('img', { name: 'Sede, foto 1' });
     const before = photoReads().length;
 
     fireEvent.error(thumb);
     await waitFor(() => expect(photoReads().length).toBe(before + 1));
-    fireEvent.error(await screen.findByRole('img', { name: 'IMG_1.jpg' }));
+    fireEvent.error(await screen.findByRole('img', { name: 'Sede, foto 1' }));
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(photoReads().length).toBe(before + 1);
   });
@@ -435,7 +450,7 @@ describe('seção "Galerias" da ficha da fazenda', () => {
 
   it('sem fazendas.editar, a grade lista as fotos e desabilita o envio', async () => {
     open([gallery('g1', 'Sede', 1)], ['fazendas.ver'], undefined, { g1: [photo('p1', 'IMG_1.jpg')] });
-    expect(await screen.findByRole('img', { name: 'IMG_1.jpg' })).toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: 'Sede, foto 1' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Adicionar fotos' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: /^Ações de/ })).not.toBeInTheDocument();
   });

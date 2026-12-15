@@ -11,7 +11,10 @@ import {
 import { Button, Field, Input, MediaUploader, type MediaItem, type MediaUploadOptions, type UploadedMedia } from '@crm/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { messageOf } from '../../lib/error-message.js';
 import { MEDIA_URL_STALE_TIME_MS, mediaId, mediaLoaded, recoverMediaUrl } from '../../lib/media-url-recovery.js';
+import { ErrorMessage } from '../../shell/error-message.js';
+import { LoadFailedState } from '../../shell/page-state.js';
 import { tenantQueryKey, useTenantQuery, useTenantSlug } from '../../shell/tenant-query.js';
 import { uploadFile } from '../../storage/upload-file.js';
 import { attachFarmPhoto, createFarmGallery, fetchGalleryPhotos } from './farms-api.js';
@@ -25,7 +28,18 @@ import { generatePhotoVariants } from './photo-variants.js';
 
 const DEFAULT_GALLERY_NAME = 'Geral';
 
-const messageOf = (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback);
+/** "Sede · 23": o nome da galeria e a contagem de fotos, no cartão do índice e no cabeçalho da grade. */
+export function GalleryTitle({ gallery }: { gallery: Pick<FarmGallery, 'name' | 'photoCount'> }) {
+  return (
+    <>
+      <span className="font-semibold">{gallery.name}</span>
+      <span className="text-text-muted"> · {gallery.photoCount}</span>
+    </>
+  );
+}
+
+/** Texto alternativo da miniatura: sem legenda, o nome da galeria e a posição ("Sede, foto 3"). */
+export const photoAlt = (galleryName: string, index: number) => `${galleryName}, foto ${index + 1}`;
 
 /** HEIC é recusado antes da fila, com a mensagem própria. */
 const screenPhoto = (file: File) => (isHeicFilename(file.name) ? FARM_PHOTO_HEIC_MESSAGE : null);
@@ -144,10 +158,13 @@ export function FarmGalleryGrid({ farmId, gallery, canEdit, onBack, actions, onC
     }
   };
 
-  const items: MediaItem[] = (photos.data?.items ?? []).map((photo) => ({
+  // A legenda (#235) vira o `alt` quando existir; até lá, o nome da galeria e a posição.
+  const galleryName = gallery?.name ?? name;
+  const items: MediaItem[] = (photos.data?.items ?? []).map((photo, index) => ({
     id: photo.id,
     kind: 'photo',
     name: photo.filename,
+    alt: photo.caption ?? photoAlt(galleryName, index),
     thumbnail: photo.thumbUrl || undefined,
   }));
 
@@ -161,20 +178,17 @@ export function FarmGalleryGrid({ farmId, gallery, canEdit, onBack, actions, onC
             </Button>
           )}
           {gallery && (
-            <h3 className="m-0 min-w-0 flex-1 truncate text-sm font-semibold text-text-body">
-              {gallery.name}
-              <span className="font-normal text-text-muted"> · {gallery.photoCount}</span>
+            <h3 className="m-0 min-w-0 flex-1 truncate text-sm font-normal text-text-body">
+              <GalleryTitle gallery={gallery} />
             </h3>
           )}
           {gallery && canEdit && actions}
         </div>
       )}
-      {photos.isError && <PhotosFailed onRetry={() => void photos.refetch()} />}
-      {failure && (
-        <p role="alert" className="m-0 text-sm text-status-danger-fg">
-          {failure}
-        </p>
+      {photos.isError && (
+        <LoadFailedState inline title="Não foi possível carregar as fotos" onRetry={() => void photos.refetch()} />
       )}
+      {failure && <ErrorMessage>{failure}</ErrorMessage>}
       {!gallery && !createdId && (
         <Field label="Nome da galeria" error={nameError} className="max-w-96">
           <Input
@@ -202,17 +216,6 @@ export function FarmGalleryGrid({ farmId, gallery, canEdit, onBack, actions, onC
         placeholder="Fotos da galeria"
         disabled={!canEdit}
       />
-    </div>
-  );
-}
-
-function PhotosFailed({ onRetry }: { onRetry: () => void }) {
-  return (
-    <div role="alert" className="flex items-center gap-3 text-sm text-status-danger-fg">
-      <span>Não foi possível carregar as fotos.</span>
-      <Button size="sm" variant="secondary" onClick={onRetry}>
-        Tentar de novo
-      </Button>
     </div>
   );
 }

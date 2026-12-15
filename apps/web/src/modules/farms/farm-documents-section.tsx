@@ -16,6 +16,8 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useParams } from 'react-router';
+import { messageOf } from '../../lib/error-message.js';
+import { ErrorMessage } from '../../shell/error-message.js';
 import { LoadFailedState, LoadingState } from '../../shell/page-state.js';
 import { useCan } from '../../shell/tenant-access.js';
 import { tenantQueryKey, useTenantQuery, useTenantSlug } from '../../shell/tenant-query.js';
@@ -103,7 +105,7 @@ export function FarmDocumentsSection() {
       setFailure(null);
       return created;
     } catch (error) {
-      if (!signal.aborted) setFailure(error instanceof Error ? error.message : 'Não foi possível enviar o arquivo.');
+      if (!signal.aborted) setFailure(messageOf(error, 'Não foi possível enviar o arquivo.'));
       throw error;
     }
   };
@@ -119,7 +121,7 @@ export function FarmDocumentsSection() {
       link.click();
       setFailure(null);
     } catch (error) {
-      setFailure(error instanceof Error ? error.message : 'Não foi possível baixar o arquivo.');
+      setFailure(messageOf(error, 'Não foi possível baixar o arquivo.'));
     }
   };
 
@@ -139,7 +141,7 @@ export function FarmDocumentsSection() {
       void queryClient.invalidateQueries({ queryKey: tenantQueryKey(slug, 'farms', farmId, 'documents') });
       void queryClient.invalidateQueries({ queryKey: tenantQueryKey(slug, 'farms', farmId, 'history') });
     } catch (error) {
-      setFailure(error instanceof Error ? error.message : 'Não foi possível salvar o documento.');
+      setFailure(messageOf(error, 'Não foi possível salvar o documento.'));
     }
   };
 
@@ -160,7 +162,7 @@ export function FarmDocumentsSection() {
       setFailure(null);
     } catch (error) {
       tab?.close();
-      setFailure(error instanceof Error ? error.message : 'Não foi possível abrir o arquivo.');
+      setFailure(messageOf(error, 'Não foi possível abrir o arquivo.'));
     }
   };
 
@@ -172,7 +174,7 @@ export function FarmDocumentsSection() {
       await deleteFarmDocument(slug, farmId, item.id);
       setFailure(null);
     } catch (error) {
-      setFailure(error instanceof Error ? error.message : 'Não foi possível remover o documento.');
+      setFailure(messageOf(error, 'Não foi possível remover o documento.'));
     } finally {
       await refresh();
     }
@@ -180,11 +182,7 @@ export function FarmDocumentsSection() {
 
   return (
     <div className="flex flex-col gap-5">
-      {failure && (
-        <p role="alert" className="m-0 text-sm text-status-danger-fg">
-          {failure}
-        </p>
-      )}
+      {failure && <ErrorMessage>{failure}</ErrorMessage>}
       <DocumentManager
         categories={categoriesOf(categories.data, items)}
         documents={items.map(toItem)}

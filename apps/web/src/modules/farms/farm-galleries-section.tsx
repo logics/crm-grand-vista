@@ -2,7 +2,6 @@ import { FARM_GALLERY_NAME_MAX_LENGTH, farmGalleryNameSchema, type FarmGallery }
 import {
   Button,
   ConfirmDialog,
-  cn,
   Field,
   IconButton,
   Input,
@@ -15,7 +14,9 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { forwardRef, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useParams, useSearchParams } from 'react-router';
+import { messageOf } from '../../lib/error-message.js';
 import { MEDIA_URL_STALE_TIME_MS, mediaId, mediaLoaded, recoverMediaUrl } from '../../lib/media-url-recovery.js';
+import { ErrorMessage } from '../../shell/error-message.js';
 import { LoadFailedState, LoadingState } from '../../shell/page-state.js';
 import { useCan } from '../../shell/tenant-access.js';
 import { tenantQueryKey, useTenantQuery, useTenantSlug } from '../../shell/tenant-query.js';
@@ -26,7 +27,7 @@ import {
   renameFarmGallery,
   reorderFarmGalleries,
 } from './farms-api.js';
-import { FarmGalleryGrid } from './farm-gallery-grid.js';
+import { FarmGalleryGrid, GalleryTitle } from './farm-gallery-grid.js';
 
 // Seção "Galerias" da ficha da fazenda (`docs/specs/fase-1-fazendas-galerias.md`): o índice
 // de galerias, reordenável, com criar, renomear e apagar para quem edita, e a grade da galeria
@@ -46,11 +47,6 @@ export function FarmGalleriesTitle() {
   if (!data) return 'Galerias';
   return `Galerias · ${data.items.reduce((total, gallery) => total + gallery.photoCount, 0)}`;
 }
-
-/** Anel de foco do teclado, como nos demais controles do módulo. */
-const focusRing = 'outline-none focus-visible:shadow-ring-focus';
-
-const messageOf = (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback);
 
 interface NameFormProps {
   initial: string;
@@ -184,7 +180,7 @@ function GalleryCard({
         type="button"
         onClick={onOpen}
         aria-label={`Abrir ${gallery.name}`}
-        className={cn('flex min-w-0 flex-1 items-center gap-4 rounded-media text-left', focusRing)}
+        className="flex min-w-0 flex-1 items-center gap-4 rounded-media text-left"
       >
         <span
           aria-hidden="true"
@@ -203,9 +199,8 @@ function GalleryCard({
             <span className="line-clamp-2 text-center break-words">{gallery.name}</span>
           )}
         </span>
-        <span className="m-0 min-w-0 flex-1 truncate text-sm text-text-body">
-          <span className="font-semibold">{gallery.name}</span>
-          <span className="text-text-muted"> · {gallery.photoCount}</span>
+        <span className="min-w-0 flex-1 truncate text-sm text-text-body">
+          <GalleryTitle gallery={gallery} />
         </span>
       </button>
       {canEdit && <GalleryMenu ref={trigger} gallery={gallery} onRename={onRename} onDelete={onDelete} />}
@@ -249,22 +244,20 @@ export function FarmGalleriesSection() {
     ]);
   };
 
+  /** Grava `gallery` e `view` na URL, mantendo o resto dela; nulo tira o parâmetro. */
+  const patchParams = (changes: { gallery: string | null; view: 'index' | null }) =>
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      for (const [key, value] of Object.entries(changes)) {
+        if (value === null) next.delete(key);
+        else next.set(key, value);
+      }
+      return next;
+    });
   /** Abre a grade da galeria no lugar (`?gallery=`); o índice explícito (`?view=index`) sai da URL. */
-  const open = (id: string) =>
-    setParams((current) => {
-      const next = new URLSearchParams(current);
-      next.set('gallery', id);
-      next.delete('view');
-      return next;
-    });
+  const open = (id: string) => patchParams({ gallery: id, view: null });
   /** Volta ao índice, mesmo com uma galeria só (senão o índice, e o "⋯" dele, seriam inalcançáveis). */
-  const backToIndex = () =>
-    setParams((current) => {
-      const next = new URLSearchParams(current);
-      next.delete('gallery');
-      next.set('view', 'index');
-      return next;
-    });
+  const backToIndex = () => patchParams({ gallery: null, view: 'index' });
 
   if (galleries.isPending) return <LoadingState />;
   if (!galleries.data) {
@@ -307,14 +300,8 @@ export function FarmGalleriesSection() {
       // As fotos da galeria apagada não existem mais: nada de relê-las (404).
       queryClient.removeQueries({ queryKey: [...galleriesKey, gallery.id] });
       // A grade da galeria apagada não pode ficar aberta; sem galeria nenhuma, a URL volta limpa (o vazio recomeça).
-      if (items.length <= 1) {
-        setParams((current) => {
-          const next = new URLSearchParams(current);
-          next.delete('gallery');
-          next.delete('view');
-          return next;
-        });
-      } else if (params.get('gallery') === gallery.id) backToIndex();
+      if (items.length <= 1) patchParams({ gallery: null, view: null });
+      else if (params.get('gallery') === gallery.id) backToIndex();
     } catch (error) {
       setFailure(messageOf(error, 'Não foi possível apagar a galeria.'));
     } finally {
@@ -337,11 +324,7 @@ export function FarmGalleriesSection() {
 
   return (
     <div className="flex flex-col gap-5">
-      {failure && (
-        <p role="alert" className="m-0 text-sm text-status-danger-fg">
-          {failure}
-        </p>
-      )}
+      {failure && <ErrorMessage>{failure}</ErrorMessage>}
       {(empty || active) && (
         <FarmGalleryGrid
           key="grid"
