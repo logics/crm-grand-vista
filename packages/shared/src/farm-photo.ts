@@ -2,13 +2,7 @@
 // (`docs/specs/fase-1-fazendas-galerias.md`, finalidade `farm_photo`). É usada pelo
 // `accept` do seletor, pelo tipo declarado no envio e pela validação do nome.
 import { z } from 'zod';
-import {
-  FARM_DOCUMENT_FILENAME_CHARACTERS_MESSAGE,
-  FARM_DOCUMENT_FILENAME_MAX_LENGTH,
-  FARM_DOCUMENT_FILENAME_REQUIRED_MESSAGE,
-  FARM_DOCUMENT_FILENAME_TOO_LONG_MESSAGE,
-  fileExtensionOf,
-} from './farm-document.js';
+import { attachedFilenameSchema, fileExtensionOf } from './farm-document.js';
 
 /** Extensão (sem ponto, minúscula) → `content-type` exato do original. HEIC não entra. */
 export const FARM_PHOTO_TYPES: Readonly<Record<string, string>> = {
@@ -60,17 +54,8 @@ export const FARM_PHOTO_ALREADY_ATTACHED_MESSAGE = 'Este arquivo já foi anexado
 export const FARM_PHOTO_TYPE_NOT_ACCEPTED_MESSAGE = 'Este tipo de arquivo não é aceito como foto da fazenda.';
 export const FARM_PHOTO_TYPE_MISMATCH_MESSAGE = 'A extensão do nome não corresponde ao tipo da foto enviada.';
 
-// eslint-disable-next-line no-control-regex -- é exatamente o que se recusa
-const FORBIDDEN_CHARACTERS = /[\u0000-\u001f\u007f-\u009f/\\]/;
-
 /** Nome da foto: as regras do nome de documento, com as extensões da tabela de fotos. */
-export const farmPhotoFilenameSchema = z
-  .string()
-  .trim()
-  .min(1, FARM_DOCUMENT_FILENAME_REQUIRED_MESSAGE)
-  .max(FARM_DOCUMENT_FILENAME_MAX_LENGTH, FARM_DOCUMENT_FILENAME_TOO_LONG_MESSAGE)
-  .refine((name) => !FORBIDDEN_CHARACTERS.test(name), FARM_DOCUMENT_FILENAME_CHARACTERS_MESSAGE)
-  .refine((name) => farmPhotoTypeOf(name) !== null, FARM_PHOTO_TYPE_NOT_ACCEPTED_MESSAGE);
+export const farmPhotoFilenameSchema = attachedFilenameSchema(farmPhotoTypeOf, FARM_PHOTO_TYPE_NOT_ACCEPTED_MESSAGE);
 
 /** Se a extensão do nome é a do tipo gravado no envio. */
 export const farmPhotoMatchesType = (filename: string, contentType: string) => farmPhotoTypeOf(filename) === contentType;

@@ -74,14 +74,21 @@ export const farmDocumentMatchesType = (filename: string, contentType: string) =
 // eslint-disable-next-line no-control-regex -- é exatamente o que se recusa
 const FORBIDDEN_CHARACTERS = /[\u0000-\u001f\u007f-\u009f/\\]/;
 
-/** Nome do arquivo, igual no front e na API: sem espaços nas pontas, 1 a 255 caracteres, sem barras nem controle, extensão da tabela. */
-export const farmDocumentFilenameSchema = z
-  .string()
-  .trim()
-  .min(1, FARM_DOCUMENT_FILENAME_REQUIRED_MESSAGE)
-  .max(FARM_DOCUMENT_FILENAME_MAX_LENGTH, FARM_DOCUMENT_FILENAME_TOO_LONG_MESSAGE)
-  .refine((name) => !FORBIDDEN_CHARACTERS.test(name), FARM_DOCUMENT_FILENAME_CHARACTERS_MESSAGE)
-  .refine((name) => farmDocumentTypeOf(name) !== null, FARM_DOCUMENT_TYPE_NOT_ACCEPTED_MESSAGE);
+/**
+ * Nome de arquivo anexado à fazenda, igual no front e na API: sem espaços nas pontas, 1 a 255
+ * caracteres, sem barras nem controle, e a extensão aceita pela tabela de tipos de quem o usa.
+ */
+export const attachedFilenameSchema = (typeOf: (filename: string) => string | null, notAcceptedMessage: string) =>
+  z
+    .string()
+    .trim()
+    .min(1, FARM_DOCUMENT_FILENAME_REQUIRED_MESSAGE)
+    .max(FARM_DOCUMENT_FILENAME_MAX_LENGTH, FARM_DOCUMENT_FILENAME_TOO_LONG_MESSAGE)
+    .refine((name) => !FORBIDDEN_CHARACTERS.test(name), FARM_DOCUMENT_FILENAME_CHARACTERS_MESSAGE)
+    .refine((name) => typeOf(name) !== null, notAcceptedMessage);
+
+/** Nome do documento: extensão da tabela de documentos. */
+export const farmDocumentFilenameSchema = attachedFilenameSchema(farmDocumentTypeOf, FARM_DOCUMENT_TYPE_NOT_ACCEPTED_MESSAGE);
 
 /** `POST /farms/:id/documents`. A nota não entra no envio: é opcional, pela edição. */
 export const attachFarmDocumentSchema = z.object({
