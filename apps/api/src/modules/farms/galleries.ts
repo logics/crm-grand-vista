@@ -12,7 +12,7 @@ import {
 import { and, asc, count, eq, sql } from 'drizzle-orm';
 import type { EffectiveAccess } from '../../authorization/effective-access.js';
 import type { StorageBucket } from '../../storage/service.js';
-import { gallerySummaries, type GallerySummary } from './photos.js';
+import { deletePhotos, gallerySummaries, type GallerySummary } from './photos.js';
 import { farmScopeOf } from './scope.js';
 import type { FarmRejection } from './service.js';
 
@@ -157,8 +157,7 @@ export async function removeFarmGallery(
     .for('update');
   if (!current) return 'not-found';
   const writes = auditedWrites(tx, actor);
-  await tx.select({ id: farmMedia.id }).from(farmMedia).where(eq(farmMedia.galleryId, galleryId)).for('update');
-  await writes.delete(farmMedia, eq(farmMedia.galleryId, galleryId));
+  await deletePhotos(tx, writes, eq(farmMedia.galleryId, galleryId));
   await writes.delete(farmGalleries, eq(farmGalleries.id, galleryId));
   return 'deleted';
 }
