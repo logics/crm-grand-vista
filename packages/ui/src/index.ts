@@ -78,4 +78,5 @@ export * from './components/upload-status.js';
 export * from './components/user-picker.js';
 export * from './components/vocabulary-picker.js';
 export * from './components/wordmark.js';
-export type { UploadOptions } from './lib/upload-queue.js';
+export { createUploadQueue, useUploadEntries } from './lib/upload-queue.js';
+export type { UploadEntry, UploadOptions, UploadProgress, UploadQueue } from './lib/upload-queue.js';
