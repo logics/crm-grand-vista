@@ -461,7 +461,7 @@ describe('fotos da galeria da fazenda', () => {
       expect(left).toEqual([]);
     });
   });
-  describe('lote de envio (#232)', () => {
+  describe('lote de envio', () => {
     const BATCH = '0190a000-0000-7000-8000-00000000b001';
     /** As entradas do histórico que falam de fotos, com o `change_id` e as linhas filhas. */
     const photoEntries = async (farm: string) =>

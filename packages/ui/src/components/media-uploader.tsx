@@ -107,6 +107,9 @@ const tileGrid = 'grid grid-cols-[repeat(auto-fill,minmax(calc(4*var(--space-10)
 /** Sem resposta da prévia nesse prazo, o resultado sai sem dimensões e a vaga se libera. */
 const dimensionsTimeout = 5000;
 
+/** A fila interna de quem usa uma fila de fora nunca recebe arquivo; o envio dela não existe. */
+const noUpload = () => Promise.reject(new Error('MediaUploader sem `upload` nem `queue`.'));
+
 const withoutDimensions = () =>
   new Promise<Dimensions>((resolve) => {
     setTimeout(() => resolve({}), dimensionsTimeout);
@@ -149,13 +152,16 @@ export function createMediaUploadQueue<T>(config: MediaQueueConfig<T>): MediaUpl
 export type MediaUploaderProps<T> = Omit<ComponentProps<'div'>, 'children'> & {
   /**
    * Fila de fora (`createMediaUploadQueue`): o componente mostra e enfileira nela, mas não a cria
-   * nem a destrói, e `upload`, `onUploaded` e `concurrency` ficam com quem a criou. Sem ela, a fila é interna e morre com o componente.
+   * nem a destrói; o envio, a gravação e o paralelismo são de quem a criou, e `upload`, `onUploaded`
+   * e `concurrency` não valem.
    */
   queue?: MediaUploadQueue<T>;
-  /** Envia um arquivo: reporta o progresso (0 a 100) por `onProgress` e para quando `signal` aborta. */
-  upload: (file: File, options: MediaUploadOptions) => Promise<T>;
+  /** Envia um arquivo: reporta o progresso (0 a 100) por `onProgress` e para quando `signal` aborta. Obrigatório sem `queue`. */
+  upload?: (file: File, options: MediaUploadOptions) => Promise<T>;
   /** Envio concluído: o resultado de `upload` e o arquivo com as dimensões lidas. */
   onUploaded?: (result: T, media: UploadedMedia) => void;
+  /** Quantos arquivos sobem ao mesmo tempo. */
+  concurrency?: number;
   /** Mídia já enviada, na ordem de exibição. */
   items?: MediaItem[];
   /** Nova ordem, pelos ids, ao soltar um item movido. Sem ela, a grade não reordena. */
@@ -177,8 +183,6 @@ export type MediaUploaderProps<T> = Omit<ComponentProps<'div'>, 'children'> & {
   maxSize?: number;
   /** Quantos arquivos a galeria comporta, contando os já enviados. */
   maxFiles?: number;
-  /** Quantos arquivos sobem ao mesmo tempo. */
-  concurrency?: number;
   /** Rótulo do botão de envio. */
   uploadLabel?: string;
   /** Convite da área de envio. */
@@ -228,9 +232,9 @@ export function MediaUploader<T>({
   const [removal, setRemoval] = useState<{ item: MediaItem; open: boolean } | null>(null);
 
   // A fila interna só trabalha sem `queue`; com ela, fica parada e vazia.
-  const [ownQueue] = useState(() => createMediaUploadQueue<T>({ upload, onUploaded, concurrency }));
+  const [ownQueue] = useState(() => createMediaUploadQueue<T>({ upload: upload ?? noUpload, onUploaded, concurrency }));
   useLayoutEffect(() => {
-    ownQueue.setOptions(mediaQueueOptions({ upload, onUploaded, concurrency }));
+    ownQueue.setOptions(mediaQueueOptions({ upload: upload ?? noUpload, onUploaded, concurrency }));
   });
   useEffect(() => () => ownQueue.destroy(), [ownQueue]);
   const queue = externalQueue ?? ownQueue;

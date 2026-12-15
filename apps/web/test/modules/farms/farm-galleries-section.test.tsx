@@ -3,10 +3,12 @@ import '../../support/dom.js';
 import type { PermissionCode } from '@crm/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
+import { act } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { session, stubFakeApi } from '../../support/fake-api.js';
 import { farmDetail } from '../../support/farm-fixture.js';
 import { renderApp } from '../../support/render-app.js';
+import { disposeFarmUploads } from '../../../src/modules/farms/gallery-uploads.js';
 
 // O teste roda sem `createImageBitmap` nem canvas, e o envio ao R2 tem teste próprio (`upload-file.test.ts`):
 // aqui as duas costuras são trocadas, e o que se prova é o que a seção faz com elas.
@@ -130,7 +132,11 @@ beforeEach(() => {
   URL.revokeObjectURL = vi.fn();
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  // a fila de envio mora fora da árvore: um teste não herda a do anterior
+  disposeFarmUploads('grand-vista', 'f1');
+});
 
 const jpeg = (name: string) => new File(['x'], name, { type: 'image/jpeg' });
 /**
@@ -459,5 +465,142 @@ describe('seção "Galerias" da ficha da fazenda', () => {
     open([gallery('g1', 'Sede')], ['fazendas.ver', 'fazendas.criar', 'fazendas.editar'], '/e/grand-vista/farms/new');
     await screen.findByRole('heading', { name: /Cadastrar fazenda|Nova fazenda/ });
     expect(screen.queryByRole('heading', { name: /^Galerias/ })).not.toBeInTheDocument();
+  });
+});
+
+/** O navegador carrega o elemento solto da prévia e lê o tamanho; o jsdom não, então um `Image` falso o faz. */
+class LoadingImage {
+  naturalWidth = 4032;
+  naturalHeight = 3024;
+  onload: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  set src(_value: string) {
+    queueMicrotask(() => this.onload?.());
+  }
+}
+
+describe('fila de envio fora da grade (lote)', () => {
+  /** Cada `uploadFile` espera `finish(n)`: o envio fica em curso o tempo que o teste quiser. */
+  function holdUploads() {
+    const waiting: (() => void)[] = [];
+    uploadFile.mockReset().mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          const id = `u${waiting.length + 1}`;
+          waiting.push(() => resolve({ uploadId: id }));
+        }),
+    );
+    return { finish: (index: number) => act(async () => waiting[index]!()), started: () => waiting.length };
+  }
+  const status = () => screen.queryByText(/^Enviando \d+ de \d+$/)?.textContent ?? null;
+
+  beforeEach(() => {
+    vi.stubGlobal('Image', LoadingImage);
+  });
+
+  it('trocar de galeria no meio do envio não o interrompe: o cartão mostra "Enviando 1 de 3", sem aviso, e todas entram num lote só', async () => {
+    const { attached, router } = open([gallery('g1', 'Sede'), gallery('g2', 'Lavoura')]);
+    const user = userEvent.setup();
+    const uploads = holdUploads();
+
+    await user.click(await screen.findByRole('button', { name: 'Abrir Sede' }));
+    await choose(user, jpeg('IMG_1.jpg'), jpeg('IMG_2.jpg'), jpeg('IMG_3.jpg'));
+    await waitFor(() => expect(uploads.started()).toBe(3));
+    await uploads.finish(0);
+    await waitFor(() => expect(attached).toHaveLength(1));
+
+    // volta ao índice: a grade desmonta, a fila segue
+    await user.click(screen.getByRole('button', { name: 'Todas as galerias' }));
+    await waitFor(() => expect(status()).toBe('Enviando 1 de 3'));
+    expect(screen.queryByRole('dialog', { name: 'Sair sem salvar?' })).not.toBeInTheDocument();
+
+    // abre a outra galeria: ainda sem aviso, e a fila da Sede continua
+    await user.click(screen.getByRole('button', { name: 'Abrir Lavoura' }));
+    await screen.findByRole('button', { name: 'Todas as galerias' });
+    expect(screen.queryByRole('dialog', { name: 'Sair sem salvar?' })).not.toBeInTheDocument();
+    expect(router.state.location.search).toBe('?gallery=g2');
+    await uploads.finish(1);
+    await uploads.finish(2);
+
+    await waitFor(() => expect(attached).toHaveLength(3));
+    expect(attached.map(({ galleryId }) => galleryId)).toEqual(['g1', 'g1', 'g1']);
+    expect(attached.map(({ body }) => body.filename)).toEqual(['IMG_1.jpg', 'IMG_2.jpg', 'IMG_3.jpg']);
+    // as três fotos levam o mesmo lote, e o lote é um UUID
+    const batches = new Set(attached.map(({ body }) => body.batchId));
+    expect(batches.size).toBe(1);
+    expect([...batches][0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    // as dimensões lidas fora da tela chegam ao servidor
+    expect(attached[0]!.body).toMatchObject({ width: 4032, height: 3024 });
+    await user.click(screen.getByRole('button', { name: 'Todas as galerias' }));
+    await waitFor(() => expect(status()).toBeNull());
+  });
+
+  it('galerias diferentes têm lotes diferentes', async () => {
+    const { attached } = open([gallery('g1', 'Sede'), gallery('g2', 'Lavoura')]);
+    const user = userEvent.setup();
+    const uploads = holdUploads();
+
+    await user.click(await screen.findByRole('button', { name: 'Abrir Sede' }));
+    await choose(user, jpeg('IMG_1.jpg'));
+    await user.click(screen.getByRole('button', { name: 'Todas as galerias' }));
+    await user.click(await screen.findByRole('button', { name: 'Abrir Lavoura' }));
+    await choose(user, jpeg('IMG_2.jpg'));
+    await waitFor(() => expect(uploads.started()).toBe(2));
+    await uploads.finish(0);
+    await uploads.finish(1);
+
+    await waitFor(() => expect(attached).toHaveLength(2));
+    expect(new Set(attached.map(({ body }) => body.batchId)).size).toBe(2);
+  });
+
+  it('sair da ficha com envio em curso abre "Sair sem salvar?"; ficar mantém o envio e sair o cancela', async () => {
+    const { router } = open([gallery('g1', 'Sede')]);
+    const user = userEvent.setup();
+    const uploads = holdUploads();
+
+    await screen.findByRole('button', { name: 'Adicionar fotos' });
+    await choose(user, jpeg('IMG_1.jpg'));
+    await waitFor(() => expect(uploads.started()).toBe(1));
+
+    await act(() => void router.navigate('/e/grand-vista/farms'));
+    expect(await screen.findByRole('dialog', { name: 'Sair sem salvar?' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Continuar editando' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(router.state.location.pathname).toBe('/e/grand-vista/farms/f1');
+    expect(screen.getByRole('progressbar', { name: 'Enviando IMG_1.jpg' })).toBeInTheDocument();
+
+    await act(() => void router.navigate('/e/grand-vista/farms'));
+    await user.click(await screen.findByRole('button', { name: 'Sair sem salvar' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/e/grand-vista/farms'));
+  });
+
+  it('sem envio em curso, sair da ficha não pergunta', async () => {
+    const { router } = open([gallery('g1', 'Sede')]);
+    await screen.findByRole('button', { name: 'Adicionar fotos' });
+
+    await act(() => void router.navigate('/e/grand-vista/farms'));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/e/grand-vista/farms'));
+    expect(screen.queryByRole('dialog', { name: 'Sair sem salvar?' })).not.toBeInTheDocument();
+  });
+
+  it('recarregar ou fechar a aba com envio em curso dispara o beforeunload; sem envio, não', async () => {
+    open([gallery('g1', 'Sede')]);
+    const user = userEvent.setup();
+    const uploads = holdUploads();
+    const unload = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    await screen.findByRole('button', { name: 'Adicionar fotos' });
+    expect(unload()).toBe(false);
+
+    await choose(user, jpeg('IMG_1.jpg'));
+    await waitFor(() => expect(uploads.started()).toBe(1));
+    expect(unload()).toBe(true);
+
+    await uploads.finish(0);
+    await waitFor(() => expect(unload()).toBe(false));
   });
 });

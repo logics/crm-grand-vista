@@ -589,7 +589,7 @@ describe('MediaUploader com fila de fora', () => {
     const onUploaded = vi.fn();
     const queue = createMediaUploadQueue<string>({ upload, onUploaded, concurrency: 1 });
 
-    const first = render(<MediaUploader upload={vi.fn()} queue={queue} />);
+    const first = render(<MediaUploader queue={queue} />);
     await chooseFiles(photo('a.jpg'), photo('b.jpg'));
     expect(calls.map((call) => call.file.name)).toEqual(['a.jpg']);
 
@@ -604,7 +604,7 @@ describe('MediaUploader com fila de fora', () => {
     );
     expect(calls.map((call) => call.file.name)).toEqual(['a.jpg', 'b.jpg']);
 
-    render(<MediaUploader upload={vi.fn()} queue={queue} />);
+    render(<MediaUploader queue={queue} />);
     expect(screen.getByRole('progressbar', { name: 'Enviando b.jpg' })).toBeInTheDocument();
     expect(screen.queryByRole('progressbar', { name: 'Enviando a.jpg' })).not.toBeInTheDocument();
     await act(async () => calls[1]!.resolve('b-enviada'));
@@ -612,13 +612,11 @@ describe('MediaUploader com fila de fora', () => {
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });
 
-  it('o `upload` e o `onUploaded` do componente não valem com a fila de fora', async () => {
-    const own = fakeUpload();
+  it('o envio e a gravação são os da fila de fora', async () => {
     const outside = fakeUpload();
     const queue = createMediaUploadQueue<string>({ upload: outside.upload, onUploaded: vi.fn() });
-    render(<MediaUploader upload={own.upload} queue={queue} />);
+    render(<MediaUploader queue={queue} />);
     await chooseFiles(photo('a.jpg'));
-    expect(own.calls).toHaveLength(0);
     expect(outside.calls).toHaveLength(1);
   });
 
