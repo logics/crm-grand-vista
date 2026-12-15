@@ -152,7 +152,8 @@ describe('fotos da galeria da fazenda', () => {
     const broker = await createUserWithPassword(db, 'Corretor');
     const viewer = await createUserWithPassword(db, 'Leitor');
     const otherManager = await createUserWithPassword(db, 'Outro gestor');
-    for (const user of [manager, broker, viewer, otherManager]) await createMembership(db, user.id, tenant.id, { isDefault: true });
+    for (const user of [manager, broker, viewer, otherManager])
+      await createMembership(db, user.id, tenant.id, { isDefault: true });
     await createLinkedAccessProfile(db, tenant.id, viewer.id, 'Só leitura', {
       permissions: ['fazendas.ver'],
       dataScopes: { fazendas: 'all' },

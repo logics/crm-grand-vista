@@ -479,6 +479,7 @@ class LoadingImage {
   naturalHeight = 3024;
   onload: (() => void) | null = null;
   onerror: (() => void) | null = null;
+  removeAttribute(_name: string) {}
   set src(_value: string) {
     queueMicrotask(() => this.onload?.());
   }

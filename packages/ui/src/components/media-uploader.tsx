@@ -75,13 +75,26 @@ function createPreview(file: File): Preview {
       const video = document.createElement('video');
       video.preload = 'metadata';
       video.muted = true;
-      video.onloadedmetadata = () => settle(readDimensions(video));
-      video.onerror = () => settle({});
+      const done = (dimensions: Dimensions) => {
+        settle(dimensions);
+        // a leitura acabou: o elemento solto não segura o arquivo decodificado
+        video.onloadedmetadata = video.onerror = null;
+        video.removeAttribute('src');
+        video.load();
+      };
+      video.onloadedmetadata = () => done(readDimensions(video));
+      video.onerror = () => done({});
       video.src = preview.url;
     } else {
       const image = new Image();
-      image.onload = () => settle(readDimensions(image));
-      image.onerror = () => settle({});
+      const done = (dimensions: Dimensions) => {
+        settle(dimensions);
+        // a leitura acabou: o elemento solto não segura a imagem decodificada
+        image.onload = image.onerror = null;
+        image.removeAttribute('src');
+      };
+      image.onload = () => done(readDimensions(image));
+      image.onerror = () => done({});
       image.src = preview.url;
     }
   }

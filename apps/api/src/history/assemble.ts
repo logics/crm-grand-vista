@@ -515,7 +515,7 @@ function childrenOf(sources: readonly ChildSource[], changeId: string, options: 
           },
           shortTitle,
           ...(declaration.collapse && title && kind !== 'updated'
-            ? { group: { key: `${declaration.entity}|${kind}|${state[declaration.collapse.by] ?? ''}`, title } }
+            ? { group: { key: JSON.stringify([declaration.entity, kind, state[declaration.collapse.by] ?? null]), title } }
             : {}),
         },
       ];
