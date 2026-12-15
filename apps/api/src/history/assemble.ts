@@ -87,7 +87,7 @@ export interface HistoryChildDeclaration<Table extends string = string> {
   /**
    * Agrupa, dentro de um save, os filhos desta declaração do mesmo tipo de entrada e com o mesmo
    * valor em `by` (a galeria da foto) numa linha só: "12 fotos adicionadas em Sede". Com um filho
-   * só, a linha segue no singular. Precisa de `plural` nos metadados da entidade.
+   * só, a linha segue no singular. Só `created` e `deleted` agrupam; `updated` segue uma linha por filho. Precisa de `plural` nos metadados da entidade.
    */
   collapse?: { by: string };
   /**

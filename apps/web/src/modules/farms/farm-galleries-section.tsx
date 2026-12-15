@@ -158,14 +158,13 @@ interface GalleryCardProps {
   onPreviewLoad: () => void;
 }
 
-/** "Enviando 12 de 40" no cartão da galeria, enquanto a fila dela tem fotos subindo; "2 fotos com falha" se só restarem as que falharam. */
+/** "Enviando 12 de 40" no cartão da galeria, enquanto a fila dela tem fotos subindo, e "2 fotos com falha no envio" ao lado, se houver. */
 function GalleryUploadProgress({ galleryId }: { galleryId: string }) {
   const slug = useTenantSlug();
   const farmId = useParams().id ?? '';
   const { done, total, failed } = useGalleryUploadStatus(slug, farmId, galleryId);
   const sending = total - done - failed;
   if (sending <= 0 && failed === 0) return null;
-  const failure = failed === 1 ? '1 foto com falha no envio' : `${failed} fotos com falha no envio`;
   return (
     <span className="flex flex-wrap gap-x-3 text-xs" role="status">
       {sending > 0 && (
@@ -173,7 +172,11 @@ function GalleryUploadProgress({ galleryId }: { galleryId: string }) {
           Enviando {done} de {total}
         </span>
       )}
-      {failed > 0 && <span className="text-status-danger-fg">{failure}</span>}
+      {failed > 0 && (
+        <span className="text-status-danger-fg">
+          {failed === 1 ? '1 foto com falha no envio' : `${failed} fotos com falha no envio`}
+        </span>
+      )}
     </span>
   );
 }
