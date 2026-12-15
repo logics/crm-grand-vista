@@ -35,8 +35,10 @@ export type UploadedMedia = {
 export type MediaItem = {
   id: string;
   kind: MediaKind;
-  /** Nome do arquivo; também é o texto alternativo da miniatura. */
+  /** Nome do arquivo, mostrado embaixo da miniatura. */
   name: string;
+  /** Texto alternativo da miniatura; sem ele, o nome do arquivo. */
+  alt?: string;
   /** Endereço da miniatura; sem ele, fica o espaço em areia. */
   thumbnail?: string;
 };
@@ -287,7 +289,7 @@ export function MediaUploader<T>({
                 item.thumbnail ? (
                   <img
                     src={item.thumbnail}
-                    alt={item.name}
+                    alt={item.alt ?? item.name}
                     loading="lazy"
                     className={mediaFill}
                     onError={onThumbnailError && (() => onThumbnailError(item))}
