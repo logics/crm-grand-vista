@@ -2,6 +2,15 @@ import { ConfirmDialog } from '@crm/ui';
 import { type ReactNode, useCallback, useEffect, useRef } from 'react';
 import { useBlocker } from 'react-router';
 
+export interface UnsavedChangesGuardOptions {
+  /**
+   * Só sair da página conta; mudar o `search` não. É o caso de uma seção que guarda estado em
+   * `?gallery=` e `?view=` (trocar de galeria com envio em curso não perde nada). O formulário não
+   * liga: nele, o `search` é outra tela.
+   */
+  pathnameOnly?: boolean;
+}
+
 /**
  * Avisa antes de perder o que foi digitado e não salvo. Depende do roteador
  * (`useBlocker` exige o data router), por isso mora em `apps/web` e não no `EntityForm`.
@@ -15,7 +24,10 @@ import { useBlocker } from 'react-router';
  * por um caminho já confirmado), logo antes de navegar: o guarda deixa de valer
  * e o redirecionamento não dispara o aviso.
  */
-export function useUnsavedChangesGuard(isDirty: boolean): { dialog: ReactNode; release: () => void } {
+export function useUnsavedChangesGuard(
+  isDirty: boolean,
+  { pathnameOnly = false }: UnsavedChangesGuardOptions = {},
+): { dialog: ReactNode; release: () => void } {
   const released = useRef(false);
   const release = useCallback(() => {
     released.current = true;
@@ -26,7 +38,7 @@ export function useUnsavedChangesGuard(isDirty: boolean): { dialog: ReactNode; r
       isDirty &&
       !released.current &&
       // só o hash muda no índice de âncoras do formulário: nada se perde
-      (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search),
+      (currentLocation.pathname !== nextLocation.pathname || (!pathnameOnly && currentLocation.search !== nextLocation.search)),
   );
 
   useEffect(() => {

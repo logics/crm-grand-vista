@@ -85,6 +85,12 @@ export interface HistoryChildDeclaration<Table extends string = string> {
    */
   primaryFlag?: { column: string; label: string };
   /**
+   * Agrupa, dentro de um save, os filhos desta declaração do mesmo tipo de entrada e com o mesmo
+   * valor em `by` (a galeria da foto) numa linha só: "12 fotos adicionadas em Sede". Com um filho
+   * só, a linha segue no singular. Só `created` e `deleted` agrupam; `updated` segue uma linha por filho. Precisa de `plural` nos metadados da entidade.
+   */
+  collapse?: { by: string };
+  /**
    * Se o leitor vê o filho — a quarta camada de controle de acesso. Decide uma
    * vez por filho, sobre o último estado dele (o de antes da exclusão, se foi
    * excluído), e vale para todos os saves dele. Roda antes da paginação: filho
@@ -298,6 +304,27 @@ interface VisibleChild {
   child: HistoryChild;
   /** Título sem o nome do filho, para a entrada que só tem ele. */
   shortTitle: string;
+  /** Presente nos filhos que a declaração manda agrupar: a chave do grupo e o título dele para `count` filhos. */
+  group?: { key: string; title: (count: number) => string };
+}
+
+/**
+ * Junta os filhos agrupáveis do mesmo grupo numa linha só, na posição do primeiro. Grupo de um
+ * filho só fica como está; o resto da lista segue na ordem. Pura: não conhece banco nem metadados.
+ */
+export function collapseChildren(children: readonly VisibleChild[]): VisibleChild[] {
+  const sizes = new Map<string, number>();
+  for (const { group } of children) if (group) sizes.set(group.key, (sizes.get(group.key) ?? 0) + 1);
+  const emitted = new Set<string>();
+  return children.flatMap((visible) => {
+    const { group } = visible;
+    const count = group ? (sizes.get(group.key) ?? 1) : 1;
+    if (!group || count === 1) return [visible];
+    if (emitted.has(group.key)) return [];
+    emitted.add(group.key);
+    const title = group.title(count);
+    return [{ child: { title, changes: [] }, shortTitle: title }];
+  });
 }
 
 /** O que a montagem dos filhos de um save consome, além das fontes. */
@@ -387,6 +414,39 @@ function primaryChangesOf(sources: readonly ChildSource[], changeId: string, opt
   });
 }
 
+/** O valor do complemento do filho, já legível (a referência vira o nome atual do referenciado). */
+function qualifierValue(
+  declaration: HistoryChildDeclaration,
+  state: ChildState,
+  qualifierField: EntityField | undefined,
+  options: FormatOptions,
+): string | null | undefined {
+  const { qualifier } = declaration;
+  const stored = qualifier ? state[qualifier.column] : null;
+  return qualifierField?.type === 'reference'
+    ? formatReference(options.references, qualifierField.references, stored ?? null)
+    : stored;
+}
+
+/** O título do grupo de `count` filhos: "12 fotos adicionadas em Sede"; sem plural nos metadados, não agrupa. */
+function groupTitle(
+  declaration: HistoryChildDeclaration,
+  meta: EntityMeta,
+  kind: HistoryKind,
+  raw: string | null | undefined,
+  shortVerb: string,
+): ((count: number) => string) | undefined {
+  if (!meta.plural) return undefined;
+  const { qualifier } = declaration;
+  const verb = `${inflect(shortVerb, meta.gender)}s`;
+  return (count) => {
+    const head = `${count} ${meta.plural} ${verb}`;
+    return qualifier && raw && qualifier.kinds.includes(kind)
+      ? `${head} ${qualifier.prepositions?.[kind] ?? 'em'} ${qualifier.format(raw)}`
+      : head;
+  };
+}
+
 /** "Indicador adicionado: João (posição 1)": o nome do filho e, se a declaração pede, o complemento. */
 function titleOfChild(
   declaration: HistoryChildDeclaration,
@@ -398,11 +458,7 @@ function titleOfChild(
   options: FormatOptions,
 ): string {
   const { qualifier } = declaration;
-  const stored = qualifier ? state[qualifier.column] : null;
-  const raw =
-    qualifierField?.type === 'reference'
-      ? formatReference(options.references, qualifierField.references, stored ?? null)
-      : stored;
+  const raw = qualifierValue(declaration, state, qualifierField, options);
   const applies = qualifier && raw && qualifier.kinds.includes(kind);
   if (applies && qualifier.placement === 'prefix') {
     const head = `${shortTitle} ${qualifier.prepositions?.[kind] ?? 'em'} ${qualifier.format(raw)}`;
@@ -431,7 +487,12 @@ function childrenOf(sources: readonly ChildSource[], changeId: string, options: 
       );
       if (kind === 'updated' && changes.length === 0) return [];
 
-      const shortTitle = labelWith(declaration.verbs?.[kind] ?? CHILD_VERBS[kind], meta);
+      const verb = declaration.verbs?.[kind] ?? CHILD_VERBS[kind];
+      const shortTitle = labelWith(verb, meta);
+      const qualifierField = fields.find((field) => field.column === declaration.qualifier?.column);
+      const title = declaration.collapse
+        ? groupTitle(declaration, meta, kind, qualifierValue(declaration, state, qualifierField, options), verb)
+        : undefined;
       const nameColumn = nameColumnOf(declaration, state);
       const name = childName(
         fields.find((field) => field.column === nameColumn),
@@ -447,12 +508,15 @@ function childrenOf(sources: readonly ChildSource[], changeId: string, options: 
             state,
             shortTitle,
             name,
-            fields.find((field) => field.column === declaration.qualifier?.column),
+            qualifierField,
             options,
           ),
             changes: changes.map(({ change }) => change),
           },
           shortTitle,
+          ...(declaration.collapse && title && kind !== 'updated'
+            ? { group: { key: JSON.stringify([declaration.entity, kind, state[declaration.collapse.by] ?? null]), title } }
+            : {}),
         },
       ];
     }),
@@ -547,7 +611,7 @@ export function assembleHistory(rows: readonly AuditRow[], options: AssembleOpti
     .flatMap(({ newest, rows: saved }): HistoryEntry[] => {
       const recordRows = saved.filter((row) => row.entity === entity && row.entityId === entityId);
       const changes = [...changesOf(fields, recordRows, formatting), ...primaryChangesOf(sources, newest.changeId, formatting)];
-      const visibleChildren = childrenOf(sources, newest.changeId, formatting);
+      const visibleChildren = collapseChildren(childrenOf(sources, newest.changeId, formatting));
       if (changes.length === 0 && visibleChildren.length === 0) return [];
 
       const kind = kindOf(recordRows);

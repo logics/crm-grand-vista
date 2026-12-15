@@ -1,8 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useEffect, useState, useSyncExternalStore } from 'react';
 
 // Fila de envio de arquivos com limite de paralelismo, progresso por arquivo,
 // cancelamento e nova tentativa. Não sabe para onde o arquivo vai: o envio é a
 // função `upload` de quem usa. Serve à mídia das galerias e aos documentos.
+//
+// A fila (`createUploadQueue`) não depende do React: quem a cria decide a vida dela. O hook
+// `useUploadQueue` cria uma que morre com o componente; uma fila criada fora da árvore (a de cada
+// galeria, num store do módulo) segue enviando com a tela desmontada.
 
 export type UploadOptions = {
   /** Progresso do envio, de 0 a 100. */
@@ -32,34 +36,61 @@ export type UploadQueueOptions<T, P> = {
   complete: (result: T, entry: UploadEntry<P>) => void | Promise<void>;
 };
 
+/** O andamento de uma fila: quantos arquivos terminaram desde que ela esteve vazia e quantos há no total. */
+export type UploadProgress = { done: number; total: number };
+
+export type UploadQueue<T, P> = {
+  getEntries(): readonly UploadEntry<P>[];
+  /** Estável entre mudanças: muda de identidade só quando o andamento muda. */
+  getProgress(): UploadProgress;
+  subscribe(listener: () => void): () => void;
+  /** Enfileira os arquivos; `prepare` associa um dado a cada um. */
+  add(files: File[], prepare: (file: File) => P): void;
+  /** Cancela o envio em curso ou descarta o arquivo que falhou. */
+  remove(entry: UploadEntry<P>): void;
+  /** Devolve à fila o arquivo que falhou. */
+  retry(entry: UploadEntry<P>): void;
+  /** Troca as opções; o envio em curso e os seguintes usam as mais recentes. */
+  setOptions(options: UploadQueueOptions<T, P>): void;
+  /** Cancela tudo o que está subindo, libera o dado de cada arquivo e esvazia a fila. */
+  destroy(): void;
+};
+
 let nextKey = 0;
 
-export function useUploadQueue<T, P>(options: UploadQueueOptions<T, P>) {
-  const [entries, setEntries] = useState<UploadEntry<P>[]>([]);
+export function createUploadQueue<T, P>(initial: UploadQueueOptions<T, P>): UploadQueue<T, P> {
+  let options = initial;
+  let entries: readonly UploadEntry<P>[] = [];
+  let completed = 0;
+  let progress: UploadProgress = { done: 0, total: 0 };
+  const listeners = new Set<() => void>();
   // envio em curso de cada arquivo, pela chave
-  const controllers = useRef(new Map<string, AbortController>());
-  // as opções e a fila mais recentes, para o envio em curso e a limpeza ao desmontar
-  const latest = useRef({ options, entries });
-  useLayoutEffect(() => {
-    latest.current = { options, entries };
-  });
+  const controllers = new Map<string, AbortController>();
 
+  const publish = (next: readonly UploadEntry<P>[]) => {
+    entries = next;
+    if (entries.length === 0) completed = 0;
+    const total = completed + entries.length;
+    if (progress.done !== completed || progress.total !== total) progress = { done: completed, total };
+    for (const listener of [...listeners]) listener();
+  };
   const update = (key: string, patch: Partial<UploadEntry<P>>) =>
-    setEntries((current) => current.map((entry) => (entry.key === key ? { ...entry, ...patch } : entry)));
+    publish(entries.map((entry) => (entry.key === key ? { ...entry, ...patch } : entry)));
 
-  /** Tira o arquivo da fila: cancela o envio em curso e libera o dado associado. */
   const remove = (entry: UploadEntry<P>) => {
-    controllers.current.get(entry.key)?.abort();
-    controllers.current.delete(entry.key);
-    latest.current.options.release?.(entry.payload);
-    setEntries((current) => current.filter((item) => item.key !== entry.key));
+    controllers.get(entry.key)?.abort();
+    controllers.delete(entry.key);
+    // um arquivo que já saiu da fila (ou nunca entrou) não libera duas vezes
+    if (!entries.some((item) => item.key === entry.key)) return;
+    options.release?.(entry.payload);
+    publish(entries.filter((item) => item.key !== entry.key));
   };
 
   const start = (entry: UploadEntry<P>) => {
     const controller = new AbortController();
-    controllers.current.set(entry.key, controller);
+    controllers.set(entry.key, controller);
     update(entry.key, { status: 'uploading', progress: 0 });
-    latest.current.options
+    options
       .upload(
         entry.file,
         {
@@ -73,59 +104,87 @@ export function useUploadQueue<T, P>(options: UploadQueueOptions<T, P>) {
       .then(
         async (result) => {
           if (controller.signal.aborted) return;
-          await latest.current.options.complete(result, entry);
+          await options.complete(result, entry);
           if (controller.signal.aborted) return;
-          controllers.current.delete(entry.key);
+          controllers.delete(entry.key);
+          completed++;
           remove(entry);
+          pump();
         },
         () => {
           // a rejeição de um envio cancelado é o próprio cancelamento, não falha
           if (controller.signal.aborted) return;
-          controllers.current.delete(entry.key);
+          controllers.delete(entry.key);
           update(entry.key, { status: 'error' });
+          pump();
         },
       );
   };
 
   // a fila anda a cada mudança: arquivo à espera sobe quando há vaga
-  useEffect(() => {
+  const pump = () => {
     let free = options.concurrency - entries.filter((entry) => entry.status === 'uploading').length;
     for (const entry of entries) {
       if (free <= 0) break;
-      if (entry.status !== 'queued' || controllers.current.has(entry.key)) continue;
+      if (entry.status !== 'queued' || controllers.has(entry.key)) continue;
       start(entry);
       free--;
     }
-  });
-
-  // ao sair da tela, nada fica subindo nem preso na memória
-  useEffect(
-    () => () => {
-      for (const controller of controllers.current.values()) controller.abort();
-      controllers.current.clear();
-      for (const entry of latest.current.entries) latest.current.options.release?.(entry.payload);
-    },
-    [],
-  );
+  };
 
   return {
-    entries,
-    /** Enfileira os arquivos; `prepare` associa um dado a cada um. */
-    add(files: File[], prepare: (file: File) => P) {
-      const added = files.map(
-        (file): UploadEntry<P> => ({
-          key: `upload-${nextKey++}`,
-          file,
-          status: 'queued',
-          progress: 0,
-          payload: prepare(file),
-        }),
-      );
-      setEntries((current) => [...current, ...added]);
+    getEntries: () => entries,
+    getProgress: () => progress,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
     },
-    /** Cancela o envio em curso ou descarta o arquivo que falhou. */
-    remove,
-    /** Devolve à fila o arquivo que falhou. */
-    retry: (entry: UploadEntry<P>) => update(entry.key, { status: 'queued', progress: 0 }),
+    add(files, prepare) {
+      publish([
+        ...entries,
+        ...files.map(
+          (file): UploadEntry<P> => ({
+            key: `upload-${nextKey++}`,
+            file,
+            status: 'queued',
+            progress: 0,
+            payload: prepare(file),
+          }),
+        ),
+      ]);
+      pump();
+    },
+    remove(entry) {
+      remove(entry);
+      pump();
+    },
+    retry(entry) {
+      update(entry.key, { status: 'queued', progress: 0 });
+      pump();
+    },
+    setOptions(next) {
+      options = next;
+    },
+    destroy() {
+      for (const controller of controllers.values()) controller.abort();
+      controllers.clear();
+      const released = entries;
+      publish([]);
+      for (const entry of released) options.release?.(entry.payload);
+    },
   };
+}
+
+/** A fila de um componente: nasce com ele e, ao desmontar, nada fica subindo nem preso na memória. */
+export function useUploadQueue<T, P>(options: UploadQueueOptions<T, P>) {
+  const [queue] = useState(() => createUploadQueue(options));
+  useLayoutEffect(() => queue.setOptions(options));
+  useEffect(() => () => queue.destroy(), [queue]);
+  const entries = useUploadEntries(queue);
+  return { entries, add: queue.add, remove: queue.remove, retry: queue.retry };
+}
+
+/** As entradas da fila, relidas a cada mudança dela. */
+export function useUploadEntries<T, P>(queue: UploadQueue<T, P>): readonly UploadEntry<P>[] {
+  return useSyncExternalStore(queue.subscribe, queue.getEntries);
 }

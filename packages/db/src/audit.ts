@@ -78,16 +78,24 @@ export interface AuditedWrites {
   delete<T extends AuditedTable>(table: T, where: SQL): Promise<Row<T>[]>;
 }
 
+export interface AuditedWritesOptions {
+  /**
+   * O `change_id` das escritas, no lugar do gerado. Só o anexar de foto o usa, para as fotos de um
+   * lote caírem na mesma entrada do histórico; um teste varre `apps/api/src` para garantir.
+   */
+  changeId?: string;
+}
+
 /**
  * Escritas auditadas dentro de `tx`. O autor vem de `actor`, nunca do chamador
  * de cada escrita: é o contexto da requisição. Crie uma instância por envio
  * (requisição) — todas as linhas gravadas por ela compartilham o `change_id`.
  */
-export function auditedWrites(tx: Transaction, actor: AuditActor): AuditedWrites {
+export function auditedWrites(tx: Transaction, actor: AuditActor, options: AuditedWritesOptions = {}): AuditedWrites {
   // Um `change_id` por `auditedWrites`: tudo que um envio grava, em quantas
   // tabelas e registros for, fica agrupado. A consulta por registro filtra por
   // `entity_id`, então compartilhar o id entre registros não a atrapalha.
-  const changeId = uuidv7();
+  const changeId = options.changeId ?? uuidv7();
   const record = async (
     table: PgTable,
     entityId: string,

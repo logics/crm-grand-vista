@@ -72,6 +72,7 @@ describe('fotos da galeria da fazenda', () => {
   let managerCookie: string;
   let brokerCookie: string;
   let viewerCookie: string;
+  let otherManagerCookie: string;
   let farmId: string;
   let brokerFarmId: string;
   let galleryId: string;
@@ -150,7 +151,9 @@ describe('fotos da galeria da fazenda', () => {
     const manager = await createUserWithPassword(db, 'Gestora');
     const broker = await createUserWithPassword(db, 'Corretor');
     const viewer = await createUserWithPassword(db, 'Leitor');
-    for (const user of [manager, broker, viewer]) await createMembership(db, user.id, tenant.id, { isDefault: true });
+    const otherManager = await createUserWithPassword(db, 'Outro gestor');
+    for (const user of [manager, broker, viewer, otherManager])
+      await createMembership(db, user.id, tenant.id, { isDefault: true });
     await createLinkedAccessProfile(db, tenant.id, viewer.id, 'Só leitura', {
       permissions: ['fazendas.ver'],
       dataScopes: { fazendas: 'all' },
@@ -160,6 +163,7 @@ describe('fotos da galeria da fazenda', () => {
       await tx.insert(userProfiles).values([
         { tenantId: tenant.id, userId: manager.id, profileId: ids.get('Gestor')! },
         { tenantId: tenant.id, userId: broker.id, profileId: ids.get('Corretor')! },
+        { tenantId: tenant.id, userId: otherManager.id, profileId: ids.get('Gestor')! },
       ]);
       await tx.insert(commercialStatuses).values({ tenantId: tenant.id, name: 'Disponível', systemMeaning: 'available' });
       const [status] = await tx
@@ -171,6 +175,7 @@ describe('fotos da galeria da fazenda', () => {
     managerCookie = await loginAs(app, manager);
     brokerCookie = await loginAs(app, broker);
     viewerCookie = await loginAs(app, viewer);
+    otherManagerCookie = await loginAs(app, otherManager);
     farmId = await createFarm('Fazenda da Gestora', managerCookie);
     brokerFarmId = await createFarm('Fazenda do Corretor', brokerCookie);
     galleryId = await createGallery(farmId, 'Sede');
@@ -415,13 +420,8 @@ describe('fotos da galeria da fazenda', () => {
       const titles = (await history()).entries
         .find((entry) => entry.changeId === rows[0]!.change_id)!
         .children.map((child) => child.title);
-      expect(titles).toEqual(
-        expect.arrayContaining([
-          'Galeria apagada: Represa',
-          'Foto removida de Represa: represa-1.jpg',
-          'Foto removida de Represa: represa-2.png',
-        ]),
-      );
+      // as duas fotos removidas pela exclusão da galeria viram uma linha só
+      expect(titles).toEqual(expect.arrayContaining(['Galeria apagada: Represa', '2 fotos removidas de Represa']));
       // o histórico de adição também usa o nome que a galeria tinha, não "(registro excluído)"
       const added = (await history()).entries.flatMap((entry) => entry.children.map((child) => child.title));
       expect(added).toContain('Foto adicionada em Represa: represa-1.jpg');
@@ -460,6 +460,53 @@ describe('fotos da galeria da fazenda', () => {
       expect(new Set(rows.map((row) => row.change_id)).size).toBe(1);
       const left = await db.withTenant(tenant.id, (tx) => tx.select().from(farmGalleries).where(eq(farmGalleries.farmId, id)));
       expect(left).toEqual([]);
+    });
+  });
+  describe('lote de envio', () => {
+    const BATCH = '0190a000-0000-7000-8000-00000000b001';
+    /** As entradas do histórico que falam de fotos, com o `change_id` e as linhas filhas. */
+    const photoEntries = async (farm: string) =>
+      (await history(farm)).entries.filter((entry) => entry.children.some((child) => /oto/.test(child.title)));
+    const attachBatched = async (farm: string, gallery: string, filename: string, batchId?: string, cookie = managerCookie) => {
+      const uploadId = await sendPhoto(filename, { cookie });
+      const response = await attach(farm, gallery, { uploadId, filename, ...(batchId ? { batchId } : {}) }, cookie);
+      expect(response.status).toBe(201);
+    };
+
+    it('três anexos com o mesmo batchId viram uma entrada só: "3 fotos adicionadas em Sede"', async () => {
+      const farm = await createFarm('Fazenda do lote', managerCookie);
+      const gallery = await createGallery(farm, 'Sede');
+      for (const name of ['a.jpg', 'b.jpg', 'c.jpg']) await attachBatched(farm, gallery, name, BATCH);
+
+      const entries = await photoEntries(farm);
+      expect(entries).toHaveLength(1);
+      expect(entries[0]?.title).toBe('3 fotos adicionadas em Sede');
+      expect(entries[0]?.children.map((child) => child.title)).toEqual(['3 fotos adicionadas em Sede']);
+    });
+
+    it('o mesmo batchId vindo de outro usuário gera outro change_id', async () => {
+      const farm = await createFarm('Fazenda de dois', managerCookie);
+      const gallery = await createGallery(farm, 'Sede');
+      await attachBatched(farm, gallery, 'a.jpg', BATCH, managerCookie);
+      await attachBatched(farm, gallery, 'b.jpg', BATCH, otherManagerCookie);
+
+      const entries = await photoEntries(farm);
+      expect(entries).toHaveLength(2);
+      expect(new Set(entries.map((entry) => entry.changeId)).size).toBe(2);
+      expect(entries.map((entry) => entry.title)).toEqual(['Foto adicionada', 'Foto adicionada']);
+    });
+
+    it('sem batchId, uma entrada por foto', async () => {
+      const farm = await createFarm('Fazenda sem lote', managerCookie);
+      const gallery = await createGallery(farm, 'Sede');
+      for (const name of ['a.jpg', 'b.jpg']) await attachBatched(farm, gallery, name);
+
+      expect(await photoEntries(farm)).toHaveLength(2);
+    });
+
+    it('recusa batchId que não é UUID', async () => {
+      const uploadId = await sendPhoto('x.jpg');
+      expect((await attach(farmId, galleryId, { uploadId, filename: 'x.jpg', batchId: 'lote-1' })).status).toBe(400);
     });
   });
 });

@@ -18,6 +18,7 @@ Lista, ficha e formulário de fazendas (cadastro mínimo, #145; técnico e comer
 - No `PATCH` só vai o que mudou: aptidões e culturas só se o **conjunto** mudou (comparado ordenado); latitude e longitude sempre em par; distância e coordenada aceitam vírgula (viram ponto).
 - Adota `useUnsavedChangesGuard`: `guard.release()` antes do `navigate` no save e no cancelar (o `EntityForm` já confirmou o descarte), `{guard.dialog}` no JSX.
 - A ficha (aba Dados) mostra os mesmos blocos, na mesma ordem.
+- Envio de fotos (#232): a fila de cada galeria mora em `gallery-uploads.ts` (fora da árvore, com o `batchId`), não na grade; a seção chama `retainFarmUploads` e `useUnsavedChangesGuard(pendentes, { pathnameOnly: true })`. A grade só liga o `MediaUploader` à fila (`queue`); o cartão lê o andamento por `useGalleryUploadStatus`.
 
 ## Proprietários (issue #148)
 

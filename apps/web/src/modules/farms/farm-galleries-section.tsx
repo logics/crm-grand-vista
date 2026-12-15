@@ -15,6 +15,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { forwardRef, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { messageOf } from '../../lib/error-message.js';
+import { useUnsavedChangesGuard } from '../../lib/use-unsaved-changes-guard.js';
 import { MEDIA_URL_STALE_TIME_MS, mediaId, mediaLoaded, recoverMediaUrl } from '../../lib/media-url-recovery.js';
 import { ErrorMessage } from '../../shell/error-message.js';
 import { LoadFailedState, LoadingState } from '../../shell/page-state.js';
@@ -28,6 +29,13 @@ import {
   reorderFarmGalleries,
 } from './farms-api.js';
 import { FarmGalleryGrid, GalleryTitle } from './farm-gallery-grid.js';
+import {
+  NEW_GALLERY,
+  disposeGalleryUploads,
+  retainFarmUploads,
+  useFarmPendingUploads,
+  useGalleryUploadStatus,
+} from './gallery-uploads.js';
 
 // Seção "Galerias" da ficha da fazenda (`docs/specs/fase-1-fazendas-galerias.md`): o índice
 // de galerias, reordenável, com criar, renomear e apagar para quem edita, e a grade da galeria
@@ -150,6 +158,29 @@ interface GalleryCardProps {
   onPreviewLoad: () => void;
 }
 
+/** "Enviando 12 de 40" no cartão da galeria, enquanto a fila dela tem fotos subindo, e "2 fotos com falha no envio" ao lado, se houver. */
+function GalleryUploadProgress({ galleryId }: { galleryId: string }) {
+  const slug = useTenantSlug();
+  const farmId = useParams().id ?? '';
+  const { done, total, failed } = useGalleryUploadStatus(slug, farmId, galleryId);
+  const sending = total - done - failed;
+  if (sending <= 0 && failed === 0) return null;
+  return (
+    <span className="flex flex-wrap gap-x-3 text-xs" role="status">
+      {sending > 0 && (
+        <span className="text-text-muted">
+          Enviando {done} de {total}
+        </span>
+      )}
+      {failed > 0 && (
+        <span className="text-status-danger-fg">
+          {failed === 1 ? '1 foto com falha no envio' : `${failed} fotos com falha no envio`}
+        </span>
+      )}
+    </span>
+  );
+}
+
 /** O cartão da galeria: a `preview` (ou o espaço em areia com o nome), "Nome · contagem" e, para quem edita, o menu "⋯". */
 function GalleryCard({
   gallery,
@@ -176,33 +207,37 @@ function GalleryCard({
   }
   return (
     <div className="flex items-center gap-4">
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-label={`Abrir ${gallery.name}`}
-        className="flex min-w-0 flex-1 items-center gap-4 rounded-media text-left"
-      >
-        <span
-          aria-hidden="true"
-          className="grid h-12 w-16 shrink-0 place-items-center overflow-hidden rounded-media bg-surface-muted px-2 text-xs text-text-muted"
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`Abrir ${gallery.name}`}
+          className="flex min-w-0 items-center gap-4 rounded-media text-left"
         >
-          {gallery.preview ? (
-            <img
-              src={gallery.preview.thumbUrl}
-              alt=""
-              loading="lazy"
-              className="size-full object-cover"
-              onError={onPreviewError}
-              onLoad={onPreviewLoad}
-            />
-          ) : (
-            <span className="line-clamp-2 text-center break-words">{gallery.name}</span>
-          )}
-        </span>
-        <span className="min-w-0 flex-1 truncate text-sm text-text-body">
-          <GalleryTitle gallery={gallery} />
-        </span>
-      </button>
+          <span
+            aria-hidden="true"
+            className="grid h-12 w-16 shrink-0 place-items-center overflow-hidden rounded-media bg-surface-muted px-2 text-xs text-text-muted"
+          >
+            {gallery.preview ? (
+              <img
+                src={gallery.preview.thumbUrl}
+                alt=""
+                loading="lazy"
+                className="size-full object-cover"
+                onError={onPreviewError}
+                onLoad={onPreviewLoad}
+              />
+            ) : (
+              <span className="line-clamp-2 text-center break-words">{gallery.name}</span>
+            )}
+          </span>
+          <span className="min-w-0 flex-1 truncate text-sm text-text-body">
+            <GalleryTitle gallery={gallery} />
+          </span>
+        </button>
+        {/* fora do botão: o conteúdo do botão é apresentacional, e o andamento precisa ser anunciado */}
+        <GalleryUploadProgress galleryId={gallery.id} />
+      </div>
       {canEdit && <GalleryMenu ref={trigger} gallery={gallery} onRename={onRename} onDelete={onDelete} />}
     </div>
   );
@@ -227,6 +262,11 @@ export function FarmGalleriesSection() {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<FarmGallery | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  // Enquanto a seção está na tela, as filas de envio da ficha continuam; ao sair da ficha, são canceladas.
+  useEffect(() => retainFarmUploads(slug, farmId), [slug, farmId]);
+  // Foto ainda subindo é trabalho não salvo: sair da ficha pergunta antes; trocar de galeria na mesma ficha não.
+  const pendingUploads = useFarmPendingUploads(slug, farmId);
+  const guard = useUnsavedChangesGuard(pendingUploads > 0, { pathnameOnly: true });
   const newButton = useRef<HTMLButtonElement>(null);
   const wasCreating = useRef(false);
   // O campo da criação some ao salvar ou cancelar: o foco volta ao botão "Nova galeria".
@@ -297,6 +337,8 @@ export function FarmGalleriesSection() {
     try {
       await deleteFarmGallery(slug, farmId, gallery.id);
       setFailure(null);
+      // O envio que a galeria apagada ainda tinha não tem para onde ir.
+      disposeGalleryUploads(slug, farmId, gallery.id);
       // As fotos da galeria apagada não existem mais: nada de relê-las (404).
       queryClient.removeQueries({ queryKey: [...galleriesKey, gallery.id] });
       // A grade da galeria apagada não pode ficar aberta; sem galeria nenhuma, a URL volta limpa (o vazio recomeça).
@@ -327,13 +369,12 @@ export function FarmGalleriesSection() {
       {failure && <ErrorMessage>{failure}</ErrorMessage>}
       {(empty || active) && (
         <FarmGalleryGrid
-          key="grid"
+          key={active?.id ?? NEW_GALLERY}
           farmId={farmId}
           gallery={active ?? null}
           canEdit={canEdit}
           onBack={active && !empty ? backToIndex : undefined}
           actions={active && renamingId !== active.id ? menuFor(active) : undefined}
-          onChanged={refresh}
           onCreated={open}
         />
       )}
@@ -409,6 +450,7 @@ export function FarmGalleriesSection() {
         }}
         focusAfterConfirm={() => newButton.current}
       />
+      {guard.dialog}
     </div>
   );
 }

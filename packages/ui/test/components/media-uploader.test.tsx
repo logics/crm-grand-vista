@@ -3,7 +3,7 @@ import '../support/dom.js';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Field, type MediaItem, MediaUploader } from '../../src/index.js';
+import { Field, type MediaItem, MediaUploader, createMediaUploadQueue } from '../../src/index.js';
 import { fakeUpload } from '../support/upload.js';
 
 const photo = (name = 'sede.jpg', size = 1024) => new File([new Uint8Array(size)], name, { type: 'image/jpeg' });
@@ -562,5 +562,71 @@ describe('MediaUploader — achados da revisão', () => {
     const button = screen.getByRole('button', { name: 'Enviar fotos' });
     expect(button).toHaveAttribute('id', 'galeria');
     expect(button).toHaveAccessibleDescription('Até dez fotos');
+  });
+});
+
+/** O navegador carrega o elemento solto da prévia e lê o tamanho; o jsdom não, então um `Image` falso o faz. */
+class LoadingImage {
+  naturalWidth = 4032;
+  naturalHeight = 3024;
+  onload: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  removeAttribute(_name: string) {}
+  set src(_value: string) {
+    queueMicrotask(() => this.onload?.());
+  }
+}
+
+describe('MediaUploader com fila de fora', () => {
+  beforeEach(() => {
+    vi.stubGlobal('Image', LoadingImage);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('a fila sobrevive à desmontagem: o envio segue, é gravado com as dimensões e a remontagem mostra o que falta', async () => {
+    const { upload, calls } = fakeUpload();
+    const onUploaded = vi.fn();
+    const queue = createMediaUploadQueue<string>({ upload, onUploaded, concurrency: 1 });
+
+    const first = render(<MediaUploader queue={queue} />);
+    await chooseFiles(photo('a.jpg'), photo('b.jpg'));
+    expect(calls.map((call) => call.file.name)).toEqual(['a.jpg']);
+
+    first.unmount();
+    // desmontou: nada foi abortado nem liberado, e a fila continua
+    expect(calls[0]!.options.signal.aborted).toBe(false);
+    expect(revoked).toEqual([]);
+    await act(async () => calls[0]!.resolve('a-enviada'));
+    expect(onUploaded).toHaveBeenCalledWith(
+      'a-enviada',
+      expect.objectContaining({ file: expect.objectContaining({ name: 'a.jpg' }), width: 4032, height: 3024 }),
+    );
+    expect(calls.map((call) => call.file.name)).toEqual(['a.jpg', 'b.jpg']);
+
+    render(<MediaUploader queue={queue} />);
+    expect(screen.getByRole('progressbar', { name: 'Enviando b.jpg' })).toBeInTheDocument();
+    expect(screen.queryByRole('progressbar', { name: 'Enviando a.jpg' })).not.toBeInTheDocument();
+    await act(async () => calls[1]!.resolve('b-enviada'));
+    expect(onUploaded).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  });
+
+  it('o envio e a gravação são os da fila de fora', async () => {
+    const outside = fakeUpload();
+    const queue = createMediaUploadQueue<string>({ upload: outside.upload, onUploaded: vi.fn() });
+    render(<MediaUploader queue={queue} />);
+    await chooseFiles(photo('a.jpg'));
+    expect(outside.calls).toHaveLength(1);
+  });
+
+  it('sem fila de fora, a interna morre com o componente: o envio é cancelado e a prévia liberada', async () => {
+    const { upload, calls } = fakeUpload();
+    const view = render(<MediaUploader upload={upload} />);
+    await chooseFiles(photo('a.jpg'));
+    view.unmount();
+    expect(calls[0]!.options.signal.aborted).toBe(true);
+    expect(revoked).toEqual(created);
   });
 });

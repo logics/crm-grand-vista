@@ -1,7 +1,15 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { fn } from 'storybook/test';
-import { Field, type MediaItem, MediaUploader, type MediaUploaderProps, type MediaUploadOptions } from '../src/index.js';
+import {
+  Button,
+  Field,
+  type MediaItem,
+  MediaUploader,
+  type MediaUploaderProps,
+  type MediaUploadOptions,
+  createMediaUploadQueue,
+} from '../src/index.js';
 import { constrained } from './support/layout.js';
 
 // Fotos de fazenda não existem no material da marca: a mídia enviada aparece
@@ -131,4 +139,24 @@ export const TriagemDeQuemUsa: Story = {
       <MediaUploader {...args} />
     </WithDroppedFiles>
   ),
+};
+
+/** A fila nasce fora do componente: esconder o envio não a interrompe, e mostrá-lo de novo a retoma. */
+function ExternalQueue(args: MediaUploaderProps<string>) {
+  const [queue] = useState(() => createMediaUploadQueue<string>({ upload: stalled([35, 80, 10]) }));
+  useEffect(() => () => queue.destroy(), [queue]);
+  const [visible, setVisible] = useState(true);
+  return (
+    <WithDroppedFiles>
+      <Button variant="secondary" size="sm" onClick={() => setVisible((current) => !current)}>
+        {visible ? 'Esconder o envio' : 'Mostrar o envio'}
+      </Button>
+      {visible && <MediaUploader {...args} queue={queue} />}
+    </WithDroppedFiles>
+  );
+}
+
+export const FilaDeFora: Story = {
+  name: 'Fila de fora',
+  render: (args) => <ExternalQueue {...args} />,
 };

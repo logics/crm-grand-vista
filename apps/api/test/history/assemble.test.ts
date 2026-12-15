@@ -959,3 +959,119 @@ describe('foto da fazenda como filho (galeria no título, nome da galeria apagad
     expect(assemble([photo('c5', 'display_order', '0', '1')])).toEqual([]);
   });
 });
+
+describe('foto da fazenda: várias fotos do mesmo save numa linha (collapse)', () => {
+  const FARM_ID = '0190a000-0000-7000-8000-0000000000f1';
+  const SEDE = '0190a000-0000-7000-8000-00000000a001';
+  const REPRESA = '0190a000-0000-7000-8000-00000000a002';
+
+  const registry = {
+    farms: { label: 'Fazenda', gender: 'f', fields: { ...RECORD_COLUMNS, name: { type: 'text', label: 'Nome' } } },
+    farm_galleries: {
+      label: 'Galeria',
+      gender: 'f',
+      fields: { ...RECORD_COLUMNS, farm_id: HIDDEN, name: { type: 'text', label: 'Nome' } },
+    },
+    farm_media: {
+      label: 'Foto',
+      plural: 'fotos',
+      gender: 'f',
+      fields: {
+        ...RECORD_COLUMNS,
+        farm_id: HIDDEN,
+        gallery_id: {
+          type: 'reference',
+          label: 'Galeria',
+          gender: 'f',
+          references: { table: 'farm_galleries', nameColumn: 'name' },
+        },
+        filename: HIDDEN,
+      },
+    },
+  } satisfies Record<string, EntityMeta>;
+
+  const children: HistoryChildDeclaration[] = [
+    {
+      entity: 'farm_media',
+      parentColumn: 'farm_id',
+      nameColumn: 'filename',
+      collapse: { by: 'gallery_id' },
+      qualifier: {
+        column: 'gallery_id',
+        kinds: ['created', 'deleted'],
+        format: (name) => name,
+        placement: 'prefix',
+        prepositions: { created: 'em', deleted: 'de' },
+      },
+    },
+  ];
+  const assemble = (rows: AuditRow[], declared = children) =>
+    assembleHistory(rows, {
+      ...base,
+      entity: 'farms',
+      entityId: FARM_ID,
+      registry,
+      children: declared,
+      references: new Map([
+        [
+          referenceKey({ table: 'farm_galleries', nameColumn: 'name' }),
+          new Map([
+            [SEDE, 'Sede'],
+            [REPRESA, 'Represa'],
+          ]),
+        ],
+      ]),
+    });
+
+  /** Uma foto criada (ou apagada) no save `changeId`. */
+  const photo = (changeId: string, index: number, galleryId: string, deleted = false, at = AT) => {
+    const id = `0190a000-0000-7000-8000-0000000c${String(index).padStart(4, '0')}`;
+    const make = (field: string, value: string) =>
+      row(changeId, field, deleted ? value : null, deleted ? null : value, { entity: 'farm_media', entityId: id, createdAt: at });
+    return [make('id', id), make('farm_id', FARM_ID), make('gallery_id', galleryId), make('filename', `IMG_${index}.jpg`)];
+  };
+
+  it('três fotos adicionadas na mesma galeria: uma linha, e o título da entrada é o dela', () => {
+    const [entry, ...rest] = assemble([...photo('c1', 1, SEDE), ...photo('c1', 2, SEDE), ...photo('c1', 3, SEDE)]);
+    expect(rest).toEqual([]);
+    expect(entry?.title).toBe('3 fotos adicionadas em Sede');
+    expect(entry?.children).toEqual([{ title: '3 fotos adicionadas em Sede', changes: [] }]);
+  });
+
+  it('uma foto só fica no singular, com o nome do arquivo', () => {
+    const [entry] = assemble(photo('c1', 1, SEDE));
+    expect(entry?.title).toBe('Foto adicionada');
+    expect(entry?.children[0]?.title).toBe('Foto adicionada em Sede: IMG_1.jpg');
+  });
+
+  it('galerias diferentes no mesmo save não se misturam', () => {
+    const [entry] = assemble([...photo('c1', 1, SEDE), ...photo('c1', 2, SEDE), ...photo('c1', 3, REPRESA)]);
+    expect(entry?.children.map((child) => child.title)).toEqual([
+      '2 fotos adicionadas em Sede',
+      'Foto adicionada em Represa: IMG_3.jpg',
+    ]);
+    expect(entry?.title).toBe('2 alterações');
+  });
+
+  it('fotos removidas: "2 fotos removidas de Sede"; adicionadas e removidas não se misturam', () => {
+    const [entry] = assemble([...photo('c1', 1, SEDE, true), ...photo('c1', 2, SEDE, true), ...photo('c1', 3, SEDE)]);
+    expect(entry?.children.map((child) => child.title)).toEqual(['2 fotos removidas de Sede', 'Foto adicionada em Sede: IMG_3.jpg']);
+  });
+
+  it('saves diferentes não se juntam', () => {
+    const entries = assemble([...photo('c1', 1, SEDE), ...photo('c2', 2, SEDE)]);
+    expect(entries.map((entry) => entry.title)).toEqual(['Foto adicionada', 'Foto adicionada']);
+  });
+
+  it('o grupo retomado depois de uma pausa é datado pela foto mais recente', () => {
+    const later = new Date('2026-07-24T18:45:00.000Z');
+    const [entry] = assemble([...photo('c1', 1, SEDE), ...photo('c1', 2, SEDE, false, later)]);
+    expect(entry?.at).toBe(later.toISOString());
+  });
+
+  it('sem `collapse` na declaração (ou sem plural), cada foto segue na sua linha', () => {
+    const { collapse: _collapse, ...plain } = children[0]!;
+    const [entry] = assemble([...photo('c1', 1, SEDE), ...photo('c1', 2, SEDE)], [plain]);
+    expect(entry?.children).toHaveLength(2);
+  });
+});

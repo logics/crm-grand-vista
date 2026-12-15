@@ -1,11 +1,18 @@
-import { type ComponentProps, type DragEvent, type ReactNode, type SyntheticEvent, useRef, useState } from 'react';
+import { type ComponentProps, type DragEvent, type ReactNode, type SyntheticEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn.js';
 import { mediaFill, mediaFrame } from '../lib/styles.js';
 import { type FieldControlProps, useFieldControl } from '../lib/field-control.js';
 import { formatBytes, type RejectedFile, screenFiles } from '../lib/media-files.js';
 import { useReorder } from '../lib/reorder.js';
 import { ReorderStatus } from '../lib/reorder-status.js';
-import { type UploadEntry, type UploadOptions, useUploadQueue } from '../lib/upload-queue.js';
+import {
+  type UploadEntry,
+  type UploadOptions,
+  type UploadQueue,
+  type UploadQueueOptions,
+  createUploadQueue,
+  useUploadEntries,
+} from '../lib/upload-queue.js';
 import { Button } from './button.js';
 import { ConfirmDialog } from './confirm-dialog.js';
 import { Icon } from './icon.js';
@@ -58,12 +65,40 @@ function createPreview(file: File): Preview {
   const dimensions = new Promise<Dimensions>((resolve) => {
     settle = resolve;
   });
-  return {
-    kind: file.type.startsWith('video/') ? 'video' : 'photo',
-    url: URL.createObjectURL(file),
-    dimensions,
-    settle,
-  };
+  const kind = file.type.startsWith('video/') ? 'video' : 'photo';
+  const preview: Preview = { kind, url: URL.createObjectURL(file), dimensions, settle };
+  // As dimensões saem de um elemento solto, não do ladrilho da fila: com a grade desmontada (a fila
+  // externa segue enviando em outra tela), nada renderiza o ladrilho e a foto esperaria o prazo à toa.
+  // O ladrilho também reporta (`settle` aceita só a primeira resposta).
+  if (typeof document !== 'undefined') {
+    if (kind === 'video') {
+      const video = document.createElement('video');
+      video.preload = 'metadata';
+      video.muted = true;
+      const done = (dimensions: Dimensions) => {
+        settle(dimensions);
+        // a leitura acabou: o elemento solto não segura o arquivo decodificado
+        video.onloadedmetadata = video.onerror = null;
+        video.removeAttribute('src');
+        video.load();
+      };
+      video.onloadedmetadata = () => done(readDimensions(video));
+      video.onerror = () => done({});
+      video.src = preview.url;
+    } else {
+      const image = new Image();
+      const done = (dimensions: Dimensions) => {
+        settle(dimensions);
+        // a leitura acabou: o elemento solto não segura a imagem decodificada
+        image.onload = image.onerror = null;
+        image.removeAttribute('src');
+      };
+      image.onload = () => done(readDimensions(image));
+      image.onerror = () => done({});
+      image.src = preview.url;
+    }
+  }
+  return preview;
 }
 
 function readDimensions(element: HTMLImageElement | HTMLVideoElement): Dimensions {
@@ -85,16 +120,64 @@ const tileGrid = 'grid grid-cols-[repeat(auto-fill,minmax(calc(4*var(--space-10)
 /** Sem resposta da prévia nesse prazo, o resultado sai sem dimensões e a vaga se libera. */
 const dimensionsTimeout = 5000;
 
+/** A fila interna de quem usa uma fila de fora nunca recebe arquivo; o envio dela não existe. */
+const noUpload = () => Promise.reject(new Error('MediaUploader sem `upload` nem `queue`.'));
+
 const withoutDimensions = () =>
   new Promise<Dimensions>((resolve) => {
     setTimeout(() => resolve({}), dimensionsTimeout);
   });
 
-export type MediaUploaderProps<T> = Omit<ComponentProps<'div'>, 'children'> & {
-  /** Envia um arquivo: reporta o progresso (0 a 100) por `onProgress` e para quando `signal` aborta. */
+/** A prévia local de um arquivo na fila, de onde saem as dimensões. */
+export type MediaPreview = Preview;
+
+/** Uma fila de envio de mídia; `createMediaUploadQueue` cria uma que vive fora da árvore de componentes. */
+export type MediaUploadQueue<T> = UploadQueue<T, MediaPreview>;
+
+type MediaQueueConfig<T> = {
   upload: (file: File, options: MediaUploadOptions) => Promise<T>;
-  /** Envio concluído: o resultado de `upload` e o arquivo com as dimensões lidas. */
-  onUploaded?: (result: T, media: UploadedMedia) => void;
+  onUploaded?: (result: T, media: UploadedMedia) => void | Promise<void>;
+  concurrency?: number;
+};
+
+function mediaQueueOptions<T>({ upload, onUploaded, concurrency = 3 }: MediaQueueConfig<T>): UploadQueueOptions<T, Preview> {
+  return {
+    // a prévia é interna: não vai para o `upload` de quem usa
+    upload: (file, options) => upload(file, options),
+    concurrency,
+    release: (preview) => URL.revokeObjectURL(preview.url),
+    async complete(result, { file, payload }) {
+      const dimensions = await Promise.race([payload.dimensions, withoutDimensions()]);
+      await onUploaded?.(result, { file, kind: payload.kind, ...dimensions });
+    },
+  };
+}
+
+/**
+ * Cria uma fila de envio que não pertence a um componente: passada a `MediaUploader` por `queue`,
+ * ela sobrevive à desmontagem dele e segue enviando (o envio e a gravação são os desta fila, de quem
+ * a criou). Quem a cria decide quando descartá-la, com `destroy()`.
+ */
+export function createMediaUploadQueue<T>(config: MediaQueueConfig<T>): MediaUploadQueue<T> {
+  return createUploadQueue(mediaQueueOptions(config));
+}
+
+export type MediaUploaderProps<T> = Omit<ComponentProps<'div'>, 'children'> & {
+  /**
+   * Fila de fora (`createMediaUploadQueue`): o componente mostra e enfileira nela, mas não a cria
+   * nem a destrói; o envio, a gravação e o paralelismo são de quem a criou, e `upload`, `onUploaded`
+   * e `concurrency` não valem.
+   */
+  queue?: MediaUploadQueue<T>;
+  /** Envia um arquivo: reporta o progresso (0 a 100) por `onProgress` e para quando `signal` aborta. Obrigatório sem `queue`. */
+  upload?: (file: File, options: MediaUploadOptions) => Promise<T>;
+  /**
+   * Envio concluído: o resultado de `upload` e o arquivo com as dimensões lidas. Se devolve uma promessa,
+   * o arquivo só sai da fila quando ela termina: a gravação que ainda está em voo conta como envio em curso.
+   */
+  onUploaded?: (result: T, media: UploadedMedia) => void | Promise<void>;
+  /** Quantos arquivos sobem ao mesmo tempo. */
+  concurrency?: number;
   /** Mídia já enviada, na ordem de exibição. */
   items?: MediaItem[];
   /** Nova ordem, pelos ids, ao soltar um item movido. Sem ela, a grade não reordena. */
@@ -116,8 +199,6 @@ export type MediaUploaderProps<T> = Omit<ComponentProps<'div'>, 'children'> & {
   maxSize?: number;
   /** Quantos arquivos a galeria comporta, contando os já enviados. */
   maxFiles?: number;
-  /** Quantos arquivos sobem ao mesmo tempo. */
-  concurrency?: number;
   /** Rótulo do botão de envio. */
   uploadLabel?: string;
   /** Convite da área de envio. */
@@ -129,6 +210,7 @@ export type MediaUploaderProps<T> = Omit<ComponentProps<'div'>, 'children'> & {
 
 export function MediaUploader<T>({
   className,
+  queue: externalQueue,
   upload,
   onUploaded,
   items = [],
@@ -165,16 +247,14 @@ export function MediaUploader<T>({
   // o item fica guardado depois de fechar: o título não some durante a animação de saída
   const [removal, setRemoval] = useState<{ item: MediaItem; open: boolean } | null>(null);
 
-  const queue = useUploadQueue<T, Preview>({
-    // a prévia é interna: não vai para o `upload` de quem usa
-    upload: (file, options) => upload(file, options),
-    concurrency,
-    release: (preview) => URL.revokeObjectURL(preview.url),
-    async complete(result, { file, payload }) {
-      const dimensions = await Promise.race([payload.dimensions, withoutDimensions()]);
-      onUploaded?.(result, { file, kind: payload.kind, ...dimensions });
-    },
+  // A fila interna só trabalha sem `queue`; com ela, fica parada e vazia.
+  const [ownQueue] = useState(() => createMediaUploadQueue<T>({ upload: upload ?? noUpload, onUploaded, concurrency }));
+  useLayoutEffect(() => {
+    ownQueue.setOptions(mediaQueueOptions({ upload: upload ?? noUpload, onUploaded, concurrency }));
   });
+  useEffect(() => () => ownQueue.destroy(), [ownQueue]);
+  const queue = externalQueue ?? ownQueue;
+  const queueEntries = useUploadEntries(queue);
 
   const reorder = useReorder({ items, getId: (item) => item.id, getLabel: (item) => item.name, onReorder, disabled });
 
@@ -190,7 +270,7 @@ export function MediaUploader<T>({
       accept,
       maxSize,
       maxFiles,
-      current: items.length + queue.entries.length,
+      current: items.length + queueEntries.length,
     });
     setRejected([...refused, ...screened.rejected]);
     queue.add(screened.accepted, createPreview);
@@ -241,7 +321,7 @@ export function MediaUploader<T>({
         )}
         {...dropZone}
       >
-        {items.length === 0 && queue.entries.length === 0 && (
+        {items.length === 0 && queueEntries.length === 0 && (
           // sem mídia: o espaço em areia da foto, com o rótulo do que vai ali
           <span className={cn(mediaFrame, 'aspect-4/3 w-[calc(4*var(--space-10))]')}>
             <span className="gv-eyebrow">{placeholder}</span>
@@ -320,9 +400,9 @@ export function MediaUploader<T>({
         </ul>
       )}
 
-      {queue.entries.length > 0 && (
+      {queueEntries.length > 0 && (
         <ul aria-label="Envios em andamento" className={tileGrid}>
-          {queue.entries.map((entry) => (
+          {queueEntries.map((entry) => (
             <QueueTile key={entry.key} entry={entry} disabled={disabled} onRemove={queue.remove} onRetry={queue.retry} />
           ))}
         </ul>

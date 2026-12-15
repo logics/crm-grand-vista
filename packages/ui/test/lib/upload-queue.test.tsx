@@ -2,7 +2,7 @@
 import '../support/dom.js';
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { type UploadQueueOptions, useUploadQueue } from '../../src/lib/upload-queue.js';
+import { type UploadQueueOptions, createUploadQueue, useUploadQueue } from '../../src/lib/upload-queue.js';
 import { fakeUpload } from '../support/upload.js';
 
 const file = (name: string) => new File([new Uint8Array(1)], name);
@@ -109,5 +109,56 @@ describe('useUploadQueue', () => {
     queue.unmount();
     expect(queue.calls[0]!.options.signal.aborted).toBe(true);
     expect(queue.release.mock.calls.map(([payload]) => payload)).toEqual(['a', 'b']);
+  });
+});
+
+describe('createUploadQueue (sem React)', () => {
+  const setup = (concurrency = 1) => {
+    const fake = fakeUpload();
+    const release = vi.fn();
+    const queue = createUploadQueue<string, string>({
+      upload: fake.upload,
+      concurrency,
+      release,
+      complete: () => {},
+    });
+    return { ...fake, queue, release };
+  };
+
+  it('envia sem componente nenhum e conta o andamento: "12 de 40" é done e total', async () => {
+    const { queue, calls } = setup();
+    queue.add(['a', 'b', 'c'].map(file), (added) => added.name);
+    expect(queue.getProgress()).toEqual({ done: 0, total: 3 });
+
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    calls[0]!.resolve('a');
+    await vi.waitFor(() => expect(queue.getProgress()).toEqual({ done: 1, total: 3 }));
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    calls[1]!.resolve('b');
+    await vi.waitFor(() => expect(calls).toHaveLength(3));
+    calls[2]!.resolve('c');
+    // vazia, a contagem recomeça
+    await vi.waitFor(() => expect(queue.getProgress()).toEqual({ done: 0, total: 0 }));
+  });
+
+  it('avisa quem assina a cada mudança e para de avisar depois de cancelar a assinatura', () => {
+    const { queue } = setup();
+    const listener = vi.fn();
+    const unsubscribe = queue.subscribe(listener);
+    queue.add([file('a')], () => 'a');
+    expect(listener).toHaveBeenCalled();
+    listener.mockClear();
+    unsubscribe();
+    queue.add([file('b')], () => 'b');
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('`destroy` aborta o que sobe, libera o dado de cada arquivo e esvazia a fila', () => {
+    const { queue, calls, release } = setup();
+    queue.add([file('a'), file('b')], (added) => added.name);
+    queue.destroy();
+    expect(calls[0]!.options.signal.aborted).toBe(true);
+    expect(release.mock.calls.map(([payload]) => payload)).toEqual(['a', 'b']);
+    expect(queue.getEntries()).toEqual([]);
   });
 });

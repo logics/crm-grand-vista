@@ -370,6 +370,7 @@ export const FIELD_REGISTRY = {
   },
   farm_media: {
     label: 'Foto',
+    plural: 'fotos',
     gender: 'f',
     fields: {
       ...RECORD_COLUMNS,
