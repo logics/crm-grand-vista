@@ -164,21 +164,18 @@ function GalleryUploadProgress({ galleryId }: { galleryId: string }) {
   const farmId = useParams().id ?? '';
   const { done, total, failed } = useGalleryUploadStatus(slug, farmId, galleryId);
   const sending = total - done - failed;
-  if (sending > 0) {
-    return (
-      <span className="text-xs text-text-muted" role="status">
-        Enviando {done} de {total}
-      </span>
-    );
-  }
-  if (failed > 0) {
-    return (
-      <span className="text-xs text-status-danger-fg" role="status">
-        {failed === 1 ? '1 foto com falha no envio' : `${failed} fotos com falha no envio`}
-      </span>
-    );
-  }
-  return null;
+  if (sending <= 0 && failed === 0) return null;
+  const failure = failed === 1 ? '1 foto com falha no envio' : `${failed} fotos com falha no envio`;
+  return (
+    <span className="flex flex-wrap gap-x-3 text-xs" role="status">
+      {sending > 0 && (
+        <span className="text-text-muted">
+          Enviando {done} de {total}
+        </span>
+      )}
+      {failed > 0 && <span className="text-status-danger-fg">{failure}</span>}
+    </span>
+  );
 }
 
 /** O cartão da galeria: a `preview` (ou o espaço em areia com o nome), "Nome · contagem" e, para quem edita, o menu "⋯". */
