@@ -207,36 +207,37 @@ function GalleryCard({
   }
   return (
     <div className="flex items-center gap-4">
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-label={`Abrir ${gallery.name}`}
-        className="flex min-w-0 flex-1 items-center gap-4 rounded-media text-left"
-      >
-        <span
-          aria-hidden="true"
-          className="grid h-12 w-16 shrink-0 place-items-center overflow-hidden rounded-media bg-surface-muted px-2 text-xs text-text-muted"
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`Abrir ${gallery.name}`}
+          className="flex min-w-0 items-center gap-4 rounded-media text-left"
         >
-          {gallery.preview ? (
-            <img
-              src={gallery.preview.thumbUrl}
-              alt=""
-              loading="lazy"
-              className="size-full object-cover"
-              onError={onPreviewError}
-              onLoad={onPreviewLoad}
-            />
-          ) : (
-            <span className="line-clamp-2 text-center break-words">{gallery.name}</span>
-          )}
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col text-sm text-text-body">
-          <span className="truncate">
+          <span
+            aria-hidden="true"
+            className="grid h-12 w-16 shrink-0 place-items-center overflow-hidden rounded-media bg-surface-muted px-2 text-xs text-text-muted"
+          >
+            {gallery.preview ? (
+              <img
+                src={gallery.preview.thumbUrl}
+                alt=""
+                loading="lazy"
+                className="size-full object-cover"
+                onError={onPreviewError}
+                onLoad={onPreviewLoad}
+              />
+            ) : (
+              <span className="line-clamp-2 text-center break-words">{gallery.name}</span>
+            )}
+          </span>
+          <span className="min-w-0 flex-1 truncate text-sm text-text-body">
             <GalleryTitle gallery={gallery} />
           </span>
-          <GalleryUploadProgress galleryId={gallery.id} />
-        </span>
-      </button>
+        </button>
+        {/* fora do botão: o conteúdo do botão é apresentacional, e o andamento precisa ser anunciado */}
+        <GalleryUploadProgress galleryId={gallery.id} />
+      </div>
       {canEdit && <GalleryMenu ref={trigger} gallery={gallery} onRename={onRename} onDelete={onDelete} />}
     </div>
   );

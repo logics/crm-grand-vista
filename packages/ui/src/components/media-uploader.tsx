@@ -123,7 +123,7 @@ export type MediaUploadQueue<T> = UploadQueue<T, MediaPreview>;
 
 type MediaQueueConfig<T> = {
   upload: (file: File, options: MediaUploadOptions) => Promise<T>;
-  onUploaded?: (result: T, media: UploadedMedia) => void;
+  onUploaded?: (result: T, media: UploadedMedia) => void | Promise<void>;
   concurrency?: number;
 };
 
@@ -135,7 +135,7 @@ function mediaQueueOptions<T>({ upload, onUploaded, concurrency = 3 }: MediaQueu
     release: (preview) => URL.revokeObjectURL(preview.url),
     async complete(result, { file, payload }) {
       const dimensions = await Promise.race([payload.dimensions, withoutDimensions()]);
-      onUploaded?.(result, { file, kind: payload.kind, ...dimensions });
+      await onUploaded?.(result, { file, kind: payload.kind, ...dimensions });
     },
   };
 }
@@ -158,8 +158,11 @@ export type MediaUploaderProps<T> = Omit<ComponentProps<'div'>, 'children'> & {
   queue?: MediaUploadQueue<T>;
   /** Envia um arquivo: reporta o progresso (0 a 100) por `onProgress` e para quando `signal` aborta. Obrigatório sem `queue`. */
   upload?: (file: File, options: MediaUploadOptions) => Promise<T>;
-  /** Envio concluído: o resultado de `upload` e o arquivo com as dimensões lidas. */
-  onUploaded?: (result: T, media: UploadedMedia) => void;
+  /**
+   * Envio concluído: o resultado de `upload` e o arquivo com as dimensões lidas. Se devolve uma promessa,
+   * o arquivo só sai da fila quando ela termina: a gravação que ainda está em voo conta como envio em curso.
+   */
+  onUploaded?: (result: T, media: UploadedMedia) => void | Promise<void>;
   /** Quantos arquivos sobem ao mesmo tempo. */
   concurrency?: number;
   /** Mídia já enviada, na ordem de exibição. */

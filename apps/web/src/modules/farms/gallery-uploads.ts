@@ -137,7 +137,8 @@ function createGalleryUploads(context: GalleryUploadsContext, key: string, notif
         );
         return { uploadId, galleryId: target };
       },
-      onUploaded: (result, media) => void attach(result, media.file.name, media.width, media.height),
+      // a gravação é devolvida: a foto só sai da fila (e do aviso de sair) depois de gravada
+      onUploaded: (result, media) => attach(result, media.file.name, media.width, media.height),
     }),
   };
 
@@ -186,8 +187,8 @@ function createGalleryUploads(context: GalleryUploadsContext, key: string, notif
     } catch (error) {
       patch({ failure: `“${filename}”: ${messageOf(error, 'Não foi possível gravar a foto.')}` });
     } finally {
-      // A lista de galerias (contagem e `preview`), as fotos de cada galeria e o histórico.
-      await refresh();
+      // A lista de galerias (contagem e `preview`), as fotos de cada galeria e o histórico; a fila não espera a releitura.
+      void refresh();
     }
   }
 

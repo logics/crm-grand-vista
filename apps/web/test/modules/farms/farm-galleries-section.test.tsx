@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '../../support/dom.js';
 import type { PermissionCode } from '@crm/shared';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { act } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,6 +16,9 @@ const generatePhotoVariants = vi.hoisted(() => vi.fn());
 const uploadFile = vi.hoisted(() => vi.fn());
 vi.mock('../../../src/modules/farms/photo-variants.js', () => ({ generatePhotoVariants }));
 vi.mock('../../../src/storage/upload-file.js', () => ({ uploadFile }));
+
+/** Quando definida, o POST de anexar foto espera por ela: a gravação fica em voo o tempo que o teste quiser. */
+let attachGate: Promise<void> | null = null;
 
 const TAKEN = 'Já existe uma galeria com este nome nesta fazenda.';
 const GALLERIES = '/e/grand-vista/farms/f1/galleries';
@@ -81,6 +84,7 @@ function open(
       const body = raw ? (JSON.parse(raw) as { name?: string; ids?: string[] }) : undefined;
       writes.push({ method, path: url.pathname, body });
       if (method === 'POST' && url.pathname.endsWith('/photos')) {
+        await attachGate;
         const galleryId = url.pathname.split('/').at(-2)!;
         attached.push({ galleryId, body: body as Record<string, unknown> });
         const created = photo(`p${attached.length}`, String((body as Record<string, unknown>).filename));
@@ -134,6 +138,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  attachGate = null;
   // a fila de envio mora fora da árvore: um teste não herda a do anterior
   disposeFarmUploads('grand-vista', 'f1');
 });
@@ -602,5 +607,61 @@ describe('fila de envio fora da grade (lote)', () => {
 
     await uploads.finish(0);
     await waitFor(() => expect(unload()).toBe(false));
+  });
+
+  it('a gravação em voo conta como envio em curso: o aviso e o beforeunload valem até o POST terminar', async () => {
+    const { attached, router } = open([gallery('g1', 'Sede')]);
+    const user = userEvent.setup();
+    const uploads = holdUploads();
+    let release!: () => void;
+    attachGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const unload = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    await screen.findByRole('button', { name: 'Adicionar fotos' });
+    await choose(user, jpeg('IMG_1.jpg'));
+    await waitFor(() => expect(uploads.started()).toBe(1));
+    await uploads.finish(0);
+
+    // o arquivo já subiu ao R2, mas a foto ainda não foi gravada
+    await waitFor(() => expect(screen.getByRole('progressbar', { name: 'Enviando IMG_1.jpg' })).toBeInTheDocument());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(attached).toHaveLength(0);
+    expect(screen.getByRole('progressbar', { name: 'Enviando IMG_1.jpg' })).toBeInTheDocument();
+    expect(unload()).toBe(true);
+    await act(() => void router.navigate('/e/grand-vista/farms'));
+    expect(await screen.findByRole('dialog', { name: 'Sair sem salvar?' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Continuar editando' }));
+
+    release();
+    await waitFor(() => expect(attached).toHaveLength(1));
+    await waitFor(() => expect(unload()).toBe(false));
+  });
+
+  it('o lote vale enquanto a ficha está aberta (esvaziar a fila e enviar mais mantém o mesmo), e outra visita à ficha gera outro', async () => {
+    const visit = open([gallery('g1', 'Sede')]);
+    const user = userEvent.setup();
+
+    await screen.findByRole('button', { name: 'Adicionar fotos' });
+    await choose(user, jpeg('IMG_1.jpg'));
+    await waitFor(() => expect(visit.attached).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByRole('progressbar')).not.toBeInTheDocument());
+    await choose(user, jpeg('IMG_2.jpg'));
+    await waitFor(() => expect(visit.attached).toHaveLength(2));
+    expect(visit.attached[1]!.body.batchId).toBe(visit.attached[0]!.body.batchId);
+
+    // sai da ficha e volta: a fila é outra, com outro lote
+    cleanup();
+    disposeFarmUploads('grand-vista', 'f1');
+    const next = open([gallery('g1', 'Sede')]);
+    await screen.findByRole('button', { name: 'Adicionar fotos' });
+    await choose(user, jpeg('IMG_3.jpg'));
+    await waitFor(() => expect(next.attached).toHaveLength(1));
+    expect(next.attached[0]!.body.batchId).not.toBe(visit.attached[0]!.body.batchId);
   });
 });
