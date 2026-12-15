@@ -42,10 +42,15 @@ const contentVariant = {
     'inset-x-0 bottom-0 max-h-[92%] rounded-t-sheet',
     'motion-safe:data-[state=open]:animate-sheet-in motion-safe:data-[state=closed]:animate-sheet-out',
   ].join(' '),
+  // tela inteira: o visualizador de arquivos (`FileViewer`), sobre o scrim, sem cantos nem folga
+  fullscreen: [
+    'inset-0 rounded-none',
+    'motion-safe:data-[state=open]:animate-fade-in motion-safe:data-[state=closed]:animate-fade-out',
+  ].join(' '),
 } as const;
 
 export type DialogContentProps = ComponentProps<typeof DialogPrimitive.Content> & {
-  /** `center` é o modal centrado; `sheet` sobe da borda inferior, para telas estreitas. */
+  /** `center` é o modal centrado; `sheet` sobe da borda inferior, para telas estreitas; `fullscreen` ocupa a tela toda. */
   variant?: keyof typeof contentVariant;
   /** Botão "Fechar" no canto do cabeçalho. */
   showCloseButton?: boolean;

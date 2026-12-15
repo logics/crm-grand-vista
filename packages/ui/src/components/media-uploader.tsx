@@ -1,6 +1,6 @@
 import { type ComponentProps, type DragEvent, type ReactNode, type SyntheticEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn.js';
-import { mediaFill, mediaFrame } from '../lib/styles.js';
+import { focusRing, mediaFill, mediaFrame } from '../lib/styles.js';
 import { type FieldControlProps, useFieldControl } from '../lib/field-control.js';
 import { formatBytes, type RejectedFile, screenFiles } from '../lib/media-files.js';
 import { useReorder } from '../lib/reorder.js';
@@ -184,6 +184,8 @@ export type MediaUploaderProps<T> = Omit<ComponentProps<'div'>, 'children'> & {
   onReorder?: (ids: string[]) => void;
   /** Remoção confirmada. Sem ela, a grade não remove. */
   onRemove?: (item: MediaItem) => void;
+  /** Clique na miniatura de um item enviado (o visualizador). Sem ele, a miniatura não é botão. */
+  onOpen?: (item: MediaItem) => void;
   /** Tipos aceitos, na sintaxe do `accept` do `<input type="file">`. */
   accept?: string;
   /**
@@ -216,6 +218,7 @@ export function MediaUploader<T>({
   items = [],
   onReorder,
   onRemove,
+  onOpen,
   accept = 'image/*,video/*',
   screen: screenFile,
   onThumbnailError,
@@ -363,6 +366,7 @@ export function MediaUploader<T>({
             <MediaTile
               key={item.id}
               name={item.name}
+              onOpen={onOpen && (() => onOpen(item))}
               moving={reorder.movingId === item.id}
               {...reorder.itemProps(item)}
               thumbnail={
@@ -485,6 +489,8 @@ function KindPlaceholder({ kind }: { kind: MediaKind }) {
 
 type MediaTileProps = Omit<ComponentProps<'li'>, 'children'> & {
   name: string;
+  /** Clique na miniatura: um botão sobre ela, abaixo dos botões dos cantos. */
+  onOpen?: () => void;
   thumbnail: ReactNode;
   /** Marca no canto inferior da miniatura (vídeo). */
   badge?: ReactNode;
@@ -499,7 +505,7 @@ type MediaTileProps = Omit<ComponentProps<'li'>, 'children'> & {
 };
 
 /** Ladrilho da grade: miniatura sobre a areia, nome e situação. */
-function MediaTile({ className, name, thumbnail, badge, start, end, moving = false, children, ...props }: MediaTileProps) {
+function MediaTile({ className, name, onOpen, thumbnail, badge, start, end, moving = false, children, ...props }: MediaTileProps) {
   return (
     <li aria-label={name} className={cn('flex min-w-0 flex-col gap-3', className)} {...props}>
       {/* 4:3, a proporção das fotos de campo */}
@@ -511,6 +517,14 @@ function MediaTile({ className, name, thumbnail, badge, start, end, moving = fal
         )}
       >
         {thumbnail}
+        {onOpen && (
+          <button
+            type="button"
+            aria-label={`Abrir ${name}`}
+            className={cn('absolute inset-0 cursor-pointer rounded-media', focusRing)}
+            onClick={onOpen}
+          />
+        )}
         {badge && (
           <span className="absolute bottom-3 left-3 grid size-control-height-sm place-items-center rounded-pill bg-surface-card text-text-body shadow-xs">
             {badge}

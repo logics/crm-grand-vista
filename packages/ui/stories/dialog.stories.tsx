@@ -51,4 +51,6 @@ export const Centrado: Story = {};
 
 export const Folha: Story = { args: { variant: 'sheet' } };
 
+export const TelaCheia: Story = { name: 'Tela cheia', args: { variant: 'fullscreen' } };
+
 export const SemBotaoFechar: Story = { name: 'Sem botão fechar', args: { showCloseButton: false } };

@@ -351,6 +351,19 @@ describe('MediaUploader — mídia enviada', () => {
     expect(onThumbnailLoad).toHaveBeenCalledWith(expect.objectContaining({ id: 'sede' }));
   });
 
+  it('abre o item pelo clique na miniatura, com o botão nomeado pelo arquivo; sem onOpen não há botão', async () => {
+    const onOpen = vi.fn();
+    const { rerender } = render(<MediaUploader upload={fakeUpload().upload} items={gallery} onOpen={onOpen} />);
+    await userEvent.click(within(sent()).getByRole('button', { name: 'Abrir sede.jpg' }));
+    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 'sede', name: 'sede.jpg' }));
+    // a miniatura abre também pelo teclado
+    within(sent()).getByRole('button', { name: 'Abrir pivo.jpg' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(onOpen).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'pivo' }));
+    rerender(<MediaUploader upload={fakeUpload().upload} items={gallery} />);
+    expect(within(sent()).queryByRole('button', { name: /^Abrir/ })).not.toBeInTheDocument();
+  });
+
   it('sem mídia, a área mostra o espaço em areia com o rótulo', () => {
     render(<MediaUploader upload={fakeUpload().upload} placeholder="Fotos da sede" />);
     expect(screen.getByText('Fotos da sede')).toBeInTheDocument();
