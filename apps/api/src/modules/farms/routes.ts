@@ -401,6 +401,8 @@ export function createFarmsRoutes({ storage }: { storage: StorageBucket }) {
             entity: 'farm_media',
             parentColumn: 'farm_id',
             nameColumn: 'filename',
+            // As fotos de um mesmo lote e galeria viram uma linha só: "12 fotos adicionadas em Sede".
+            collapse: { by: 'gallery_id' },
             // Foto é feminino: "Foto adicionada em Sede: IMG_4821.jpg", "Foto removida de Sede: …".
             qualifier: { column: 'gallery_id', kinds: ['created', 'deleted'], format: (gallery) => gallery, placement: 'prefix', prepositions: { created: 'em', deleted: 'de' } },
           },

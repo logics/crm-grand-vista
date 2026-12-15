@@ -86,6 +86,22 @@ describe('wrapper de auditoria', () => {
     expect(ids.size).toBe(1);
   });
 
+  it('`changeId` informado vale no lugar do gerado, para saves de transações diferentes', async () => {
+    const changeId = uuidv7();
+    const ids: string[] = [];
+    for (const name of ['Lote 1', 'Lote 2']) {
+      ids.push(
+        await db.withTenant(tenantId, async (tx) => {
+          const writes = auditedWrites(tx, { tenantId, userId }, { changeId });
+          return (await writes.insert(accessProfiles, { tenantId, name })).id;
+        }),
+      );
+    }
+    const rows = [...(await logOf(ids[0]!)), ...(await logOf(ids[1]!))];
+    expect(rows.length).toBeGreaterThan(0);
+    expect(new Set(rows.map((r) => r.changeId))).toEqual(new Set([changeId]));
+  });
+
   it('campo não alterado não gera linha', async () => {
     const id = await db.withTenant(tenantId, async (tx) => {
       const writes = auditedWrites(tx, { tenantId, userId });

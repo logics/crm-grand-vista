@@ -68,6 +68,11 @@ export const attachFarmPhotoSchema = z.object({
   filename: farmPhotoFilenameSchema,
   width: side.nullish(),
   height: side.nullish(),
+  /**
+   * O lote de envio: a fila de cada galeria gera um UUID ao nascer e o manda em cada foto. O servidor
+   * deriva o `change_id` dele (com o usuário e a galeria); sem ele, a foto grava com o `change_id` normal.
+   */
+  batchId: z.uuid().optional(),
 });
 
 export type AttachFarmPhotoInput = z.output<typeof attachFarmPhotoSchema>;

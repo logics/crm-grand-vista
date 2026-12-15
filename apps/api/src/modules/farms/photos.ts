@@ -31,6 +31,7 @@ import type { EffectiveAccess } from '../../authorization/effective-access.js';
 import { attachUpload, type VerifiedUpload } from '../../storage/attach.js';
 import type { UploadPurpose } from '../../storage/purposes.js';
 import { readUrl, type StorageBucket } from '../../storage/service.js';
+import { batchChangeId } from './photo-batch.js';
 import { farmScopeOf } from './scope.js';
 import type { FarmRejection } from './service.js';
 
@@ -209,7 +210,16 @@ export async function attachFarmPhoto(
   if ((totals?.total ?? 0) >= FARM_PHOTOS_PER_GALLERY_LIMIT) return { rejected: FARM_PHOTO_LIMIT_MESSAGE };
 
   const { contentType, size } = await attachUpload(tx, verified);
-  const created = await auditedWrites(tx, actor).insert(farmMedia, {
+  const writes = auditedWrites(
+    tx,
+    actor,
+    input.batchId === undefined || actor.userId === null
+      ? undefined
+      : {
+          changeId: batchChangeId({ tenantId: actor.tenantId, userId: actor.userId, farmId, galleryId, batchId: input.batchId }),
+        },
+  );
+  const created = await writes.insert(farmMedia, {
     tenantId: actor.tenantId,
     farmId,
     galleryId,

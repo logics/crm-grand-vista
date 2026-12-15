@@ -90,6 +90,8 @@ export type FieldType = FieldMeta['type'];
 export interface EntityMeta {
   /** Rótulo no singular. */
   label: string;
+  /** Rótulo no plural, em minúsculas, para o histórico agrupar linhas iguais ("12 fotos adicionadas em Sede"). */
+  plural?: string;
   gender: GrammaticalGender;
   /** Por coluna do banco, na ordem do formulário — a mesma do histórico. */
   fields: Readonly<Record<string, FieldMeta>>;
