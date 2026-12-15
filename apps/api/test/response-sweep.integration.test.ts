@@ -70,6 +70,7 @@ const sweepUpload = { id: '' };
 
 /** Envio `pending` com objeto no bucket e categoria que a amostra do `POST /farms/:id/documents` anexa; criados no `beforeAll`. */
 const sweepDocument = { uploadId: '', categoryId: '' };
+const sweepPhoto = { uploadId: '' };
 
 /** Documento já anexado à fazenda da varredura, que a amostra do `PATCH` edita; criado no `beforeAll`. */
 const sweepAttached = { id: '' };
@@ -203,6 +204,13 @@ const SAMPLES: Record<string, (actor: Actor, tenantSlug: string) => Sample> = {
   }),
   'DELETE /e/:tenant/farms/:id/galleries/:galleryId': (_actor, tenantSlug) => ({
     path: `/e/${tenantSlug}/farms/${sweepFarm.id}/galleries/${sweepGalleries.removableId}`,
+  }),
+  'GET /e/:tenant/farms/:id/galleries/:galleryId/photos': (_actor, tenantSlug) => ({
+    path: `/e/${tenantSlug}/farms/${sweepFarm.id}/galleries/${sweepGalleries.id}/photos`,
+  }),
+  'POST /e/:tenant/farms/:id/galleries/:galleryId/photos': (_actor, tenantSlug) => ({
+    path: `/e/${tenantSlug}/farms/${sweepFarm.id}/galleries/${sweepGalleries.id}/photos`,
+    body: { uploadId: sweepPhoto.uploadId, filename: 'varredura.jpg', ...FLAG_PROBE },
   }),
   'GET /e/:tenant/farms/:id/history': (_actor, tenantSlug) => ({
     path: `/e/${tenantSlug}/farms/${sweepFarm.id}/history`,
@@ -402,6 +410,23 @@ describe('varredura das respostas da API', () => {
       expect((await fetch(url, { method: 'PUT', headers, body: Buffer.alloc(10, 'a') })).status).toBe(200);
     }
     sweepDocument.uploadId = pending.id;
+
+    // Envio de foto de verdade, com as três variantes.
+    const pendingPhoto = await db.withTenant(tenant.id, (tx) =>
+      createPendingUpload(tx, {
+        tenantId: tenant.id,
+        purpose: 'farm_photo',
+        variants: [
+          { name: 'original', contentType: 'image/jpeg', size: 10 },
+          { name: 'display', contentType: 'image/webp', size: 10 },
+          { name: 'thumb', contentType: 'image/webp', size: 10 },
+        ],
+      }),
+    );
+    for (const { url, headers } of await signUploadVariants({ client: s3, bucket: env.R2_BUCKET }, pendingPhoto)) {
+      expect((await fetch(url, { method: 'PUT', headers, body: Buffer.alloc(10, 'a') })).status).toBe(200);
+    }
+    sweepPhoto.uploadId = pendingPhoto.id;
 
     for (const user of [commonUser, superAdmin]) {
       await createMembership(db, user.id, tenant.id, { isDefault: true });

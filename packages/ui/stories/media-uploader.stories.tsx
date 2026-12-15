@@ -118,3 +118,17 @@ export const NoCampo: Story = {
     </Field>
   ),
 };
+
+export const TriagemDeQuemUsa: Story = {
+  name: 'Triagem de quem usa',
+  args: {
+    upload: stalled([35, 80]),
+    accept: 'image/*,video/*',
+    screen: (file) => (file.type.startsWith('video/') ? 'é um vídeo; aqui só entram fotos.' : null),
+  },
+  render: (args) => (
+    <WithDroppedFiles>
+      <MediaUploader {...args} />
+    </WithDroppedFiles>
+  ),
+};

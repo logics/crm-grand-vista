@@ -35,8 +35,10 @@ export type UploadedMedia = {
 export type MediaItem = {
   id: string;
   kind: MediaKind;
-  /** Nome do arquivo; também é o texto alternativo da miniatura. */
+  /** Nome do arquivo, mostrado embaixo da miniatura. */
   name: string;
+  /** Texto alternativo da miniatura; sem ele, o nome do arquivo. */
+  alt?: string;
   /** Endereço da miniatura; sem ele, fica o espaço em areia. */
   thumbnail?: string;
 };
@@ -101,6 +103,15 @@ export type MediaUploaderProps<T> = Omit<ComponentProps<'div'>, 'children'> & {
   onRemove?: (item: MediaItem) => void;
   /** Tipos aceitos, na sintaxe do `accept` do `<input type="file">`. */
   accept?: string;
+  /**
+   * Triagem própria de quem usa, antes da fila e do `accept`: devolve o motivo da recusa (a
+   * frase que segue o nome do arquivo na lista de recusados) ou `null` se o arquivo pode seguir.
+   */
+  screen?: (file: File) => string | null;
+  /** A miniatura de um item enviado não carregou (a URL assinada pode ter vencido): quem usa pode pedir uma nova. */
+  onThumbnailError?: (item: MediaItem) => void;
+  /** A miniatura de um item enviado carregou: quem recupera URL vencida libera aquele item para uma próxima expiração. */
+  onThumbnailLoad?: (item: MediaItem) => void;
   /** Tamanho máximo de cada arquivo, em bytes. */
   maxSize?: number;
   /** Quantos arquivos a galeria comporta, contando os já enviados. */
@@ -109,6 +120,8 @@ export type MediaUploaderProps<T> = Omit<ComponentProps<'div'>, 'children'> & {
   concurrency?: number;
   /** Rótulo do botão de envio. */
   uploadLabel?: string;
+  /** Convite da área de envio. */
+  dropLabel?: string;
   /** Rótulo do espaço em areia quando não há mídia. */
   placeholder?: string;
   disabled?: boolean;
@@ -122,10 +135,14 @@ export function MediaUploader<T>({
   onReorder,
   onRemove,
   accept = 'image/*,video/*',
+  screen: screenFile,
+  onThumbnailError,
+  onThumbnailLoad,
   maxSize,
   maxFiles,
   concurrency = 3,
   uploadLabel = 'Enviar fotos',
+  dropLabel = 'Arraste fotos e vídeos para cá',
   placeholder = 'Fotos da propriedade',
   disabled = false,
   id,
@@ -162,13 +179,20 @@ export function MediaUploader<T>({
   const reorder = useReorder({ items, getId: (item) => item.id, getLabel: (item) => item.name, onReorder, disabled });
 
   const add = (files: File[]) => {
-    const screened = screenFiles(files, {
+    const refused: RejectedFile[] = [];
+    const candidates = files.filter((file) => {
+      const reason = screenFile?.(file) ?? null;
+      if (reason === null) return true;
+      refused.push({ file, reason });
+      return false;
+    });
+    const screened = screenFiles(candidates, {
       accept,
       maxSize,
       maxFiles,
       current: items.length + queue.entries.length,
     });
-    setRejected(screened.rejected);
+    setRejected([...refused, ...screened.rejected]);
     queue.add(screened.accepted, createPreview);
   };
 
@@ -223,7 +247,7 @@ export function MediaUploader<T>({
             <span className="gv-eyebrow">{placeholder}</span>
           </span>
         )}
-        <p className="m-0 text-sm text-text-muted">Arraste fotos e vídeos para cá</p>
+        <p className="m-0 text-sm text-text-muted">{dropLabel}</p>
         <Button
           ref={uploadButton}
           variant="secondary"
@@ -263,7 +287,14 @@ export function MediaUploader<T>({
               {...reorder.itemProps(item)}
               thumbnail={
                 item.thumbnail ? (
-                  <img src={item.thumbnail} alt={item.name} loading="lazy" className={mediaFill} />
+                  <img
+                    src={item.thumbnail}
+                    alt={item.alt ?? item.name}
+                    loading="lazy"
+                    className={mediaFill}
+                    onError={onThumbnailError && (() => onThumbnailError(item))}
+                    onLoad={onThumbnailLoad && (() => onThumbnailLoad(item))}
+                  />
                 ) : (
                   <KindPlaceholder kind={item.kind} />
                 )

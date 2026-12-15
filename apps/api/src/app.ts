@@ -9,6 +9,7 @@ import type { Auth } from './modules/auth/auth.js';
 import { createAuthRoutes } from './modules/auth/routes.js';
 import { createContactsRoutes } from './modules/contacts/routes.js';
 import { FARM_DOCUMENT_PURPOSE } from './modules/farms/documents.js';
+import { FARM_PHOTO_PURPOSE } from './modules/farms/photos.js';
 import { createFarmsRoutes } from './modules/farms/routes.js';
 import { createMunicipalitiesRoutes } from './modules/municipalities/routes.js';
 import { createPermissionsRoutes } from './modules/permissions/routes.js';
@@ -24,7 +25,7 @@ interface AppDependencies {
   db: Database;
   env: Pick<ApiEnv, 'WEB_URL' | 'R2_BUCKET'> & S3Config;
   loginRateLimit?: LoginRateLimit;
-  /** Finalidades de envio dos módulos consumidores. Por padrão, as de produção (hoje, `farm_document`). */
+  /** Finalidades de envio dos módulos consumidores. Por padrão, as de produção (`farm_document` e `farm_photo`). */
   uploadPurposes?: PurposeRegistry;
 }
 
@@ -32,7 +33,7 @@ interface AppDependencies {
 // módulo de negócio (`src/modules/<nome>`) se registra em `tenantRoutes`. Toda
 // rota declara o acesso (`src/authorization/route-access.ts`): o
 // app não é criado com uma rota que não declare.
-export function createApp({ auth, db, env, loginRateLimit, uploadPurposes = createPurposeRegistry([FARM_DOCUMENT_PURPOSE]) }: AppDependencies) {
+export function createApp({ auth, db, env, loginRateLimit, uploadPurposes = createPurposeRegistry([FARM_DOCUMENT_PURPOSE, FARM_PHOTO_PURPOSE]) }: AppDependencies) {
   const storage = { client: createS3Client(env), bucket: env.R2_BUCKET };
 
   // A resolução da empresa vem antes de qualquer rota e vale para todas: não

@@ -61,7 +61,7 @@ test('preenche o técnico, troca a aptidão e vê no histórico; sair sujo pergu
   // formulário sujo: navegar pelo menu pergunta
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Editar' }).click();
-  await page.getByRole('textbox', { name: /^Nome/ }).fill('Outro nome');
+  await page.getByRole('textbox', { name: /^Nome\*?$/ }).fill('Outro nome');
   await page.getByRole('button', { name: 'Fazendas' }).click();
   await expect(page.getByRole('dialog', { name: 'Sair sem salvar?' })).toBeVisible();
 });

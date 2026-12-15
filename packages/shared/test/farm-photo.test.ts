@@ -3,6 +3,8 @@ import {
   FARM_PHOTO_ACCEPT,
   FARM_PHOTO_HEIC_MESSAGE,
   FARM_PHOTO_TYPES,
+  attachFarmPhotoSchema,
+  farmPhotoMatchesType,
   farmPhotoTypeOf,
   isHeicFilename,
 } from '../src/farm-photo.js';
@@ -57,5 +59,30 @@ describe('HEIC', () => {
     expect(isHeicFilename('IMG_1.heif')).toBe(true);
     expect(isHeicFilename('IMG_1.jpg')).toBe(false);
     expect(FARM_PHOTO_HEIC_MESSAGE).toBe('Fotos HEIC não são aceitas; exporte como JPEG.');
+  });
+});
+
+describe('attachFarmPhotoSchema', () => {
+  const uploadId = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
+
+  it('aceita nome com extensão da tabela de fotos e dimensões opcionais', () => {
+    expect(attachFarmPhotoSchema.safeParse({ uploadId, filename: ' IMG_4821.JPG ', width: 4032, height: 3024 })).toMatchObject({
+      success: true,
+      data: { filename: 'IMG_4821.JPG', width: 4032, height: 3024 },
+    });
+    expect(attachFarmPhotoSchema.safeParse({ uploadId, filename: 'a.jxl' }).success).toBe(true);
+  });
+
+  it('recusa PDF, HEIC, barras e dimensão fora de 1 a 100.000', () => {
+    for (const filename of ['a.pdf', 'a.heic', 'a/b.jpg', 'sem-extensao']) {
+      expect(attachFarmPhotoSchema.safeParse({ uploadId, filename }).success).toBe(false);
+    }
+    expect(attachFarmPhotoSchema.safeParse({ uploadId, filename: 'a.jpg', width: 0 }).success).toBe(false);
+    expect(attachFarmPhotoSchema.safeParse({ uploadId, filename: 'a.jpg', height: 100_001 }).success).toBe(false);
+  });
+
+  it('confere a extensão contra o tipo gravado', () => {
+    expect(farmPhotoMatchesType('a.jpg', 'image/jpeg')).toBe(true);
+    expect(farmPhotoMatchesType('a.png', 'image/jpeg')).toBe(false);
   });
 });

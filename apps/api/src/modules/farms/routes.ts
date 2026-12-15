@@ -5,6 +5,7 @@ import {
   FARM_DOCUMENT_ALREADY_ATTACHED_MESSAGE,
   FARM_GALLERY_NAME_TAKEN_MESSAGE,
   FARM_NOT_FOUND_MESSAGE,
+  FARM_PHOTO_ALREADY_ATTACHED_MESSAGE,
   FARM_OWNER_CONFLICT_MESSAGE,
   createFarmSchema,
   farmDuplicatesQuerySchema,
@@ -12,6 +13,7 @@ import {
   farmListQuerySchema,
   farmOptionsQuerySchema,
   attachFarmDocumentSchema,
+  attachFarmPhotoSchema,
   reorderFarmGalleriesSchema,
   updateFarmDocumentSchema,
   updateFarmSchema,
@@ -39,7 +41,9 @@ import {
   renameFarmGallery,
   reorderFarmGalleries,
 } from './galleries.js';
-import { UploadRejectedError, uploadErrorResponse, verifyUpload } from '../../storage/attach.js';
+import { attachFarmPhoto, FARM_PHOTO_PURPOSE, listGalleryPhotos, photoAttachable, photoTypeMismatch } from './photos.js';
+import { UploadRejectedError, uploadErrorResponse, verifyUpload, type VerifiedUpload } from '../../storage/attach.js';
+import type { UploadPurpose } from '../../storage/purposes.js';
 import type { StorageBucket } from '../../storage/service.js';
 import { farmReferralHistoryChild, referralRefusal } from '../referrals/routes.js';
 import { createHistoryRoutes } from '../../history/routes.js';
@@ -55,6 +59,7 @@ import {
   isDeleteRefused,
   isForbidden,
   isRejection,
+  type FarmRejection,
   listFarms,
   listFarmsOfOwner,
   updateFarm,
@@ -96,6 +101,45 @@ function galleryNameConflict(error: unknown) {
     return conflict(FARM_GALLERY_NAME_TAKEN_MESSAGE);
   }
   throw error;
+}
+
+/** O anexar de um envio já subido ao R2 (documento ou foto), depois das conferências que não falam com o bucket. */
+interface VerifiedAttach<T> {
+  uploadId: string;
+  filename: string;
+  purpose: UploadPurpose;
+  /** A extensão do nome contra o tipo que o envio confirmou. */
+  typeMismatch: (filename: string, verified: VerifiedUpload) => FarmRejection | null;
+  /** A `UNIQUE (upload_id)` da tabela consumidora: violada, é 409 com a mensagem própria. */
+  uniqueConstraint: string;
+  alreadyAttachedMessage: string;
+  /** A transação do anexar (`attachUpload` e o insert). */
+  attach: (verified: VerifiedUpload) => Promise<T | 'not-found' | FarmRejection>;
+}
+
+/**
+ * `verifyUpload` fala com o R2 e roda fora da transação; o `attach` (com o `attachUpload`) roda
+ * dentro dela. Traduz as recusas do envio, da extensão, do serviço e do envio já anexado.
+ */
+async function attachVerified<T extends object>(c: Context<TenantEnv>, storage: StorageBucket, flow: VerifiedAttach<T>) {
+  const { withTenant } = c.var;
+  let result;
+  try {
+    const verified = await verifyUpload({ withTenant, storage }, flow.uploadId, flow.purpose);
+    const mismatch = flow.typeMismatch(flow.filename, verified);
+    if (mismatch) return c.json(rejection(mismatch.rejected, mismatch.field), 400);
+    result = await flow.attach(verified);
+  } catch (error) {
+    if (error instanceof UploadRejectedError) return uploadErrorResponse(c, error);
+    const { code, constraint } = databaseError(error);
+    if (code === SQLSTATE.uniqueViolation && constraint === flow.uniqueConstraint) {
+      return c.json(conflict(flow.alreadyAttachedMessage), 409);
+    }
+    throw error;
+  }
+  if (result === 'not-found') return c.json(notFound, 404);
+  if (isRejection(result)) return c.json(rejection(result.rejected, result.field), 400);
+  return c.json(result, 201);
 }
 
 const canView = () => requirePermission('fazendas.ver');
@@ -146,7 +190,7 @@ export function createFarmsRoutes({ storage }: { storage: StorageBucket }) {
       if (!isId(c)) return c.json(notFound, 404);
       const { access, withTenant } = c.var;
       const id = c.req.param('id');
-      const list = await withTenant(async (tx) => ((await farmVisible(tx, access, id)) ? listFarmGalleries(tx, id) : null));
+      const list = await withTenant(async (tx) => ((await farmVisible(tx, access, id)) ? listFarmGalleries(tx, storage, id) : null));
       return list ? c.json(list, 200) : c.json(notFound, 404);
     })
     .post('/:id/galleries', requirePermission('fazendas.editar'), zValidator('json', farmGalleryInputSchema), async (c) => {
@@ -189,6 +233,7 @@ export function createFarmsRoutes({ storage }: { storage: StorageBucket }) {
               tx,
               { tenantId: tenant.id, userId },
               access,
+              storage,
               c.req.param('id'),
               c.req.param('galleryId'),
               c.req.valid('json').name,
@@ -208,6 +253,44 @@ export function createFarmsRoutes({ storage }: { storage: StorageBucket }) {
       );
       return result === 'deleted' ? c.body(null, 204) : c.json(notFound, 404);
     })
+    .get('/:id/galleries/:galleryId/photos', canView(), async (c) => {
+      if (!isId(c) || !idSchema.safeParse(c.req.param('galleryId')).success) return c.json(notFound, 404);
+      const { access, withTenant } = c.var;
+      const id = c.req.param('id');
+      const list = await withTenant(async (tx) =>
+        (await farmVisible(tx, access, id))
+          ? listGalleryPhotos(tx, storage, { farmId: id, galleryId: c.req.param('galleryId') })
+          : null,
+      );
+      return list ? c.json(list, 200) : c.json(notFound, 404);
+    })
+    .post(
+      '/:id/galleries/:galleryId/photos',
+      requirePermission('fazendas.editar'),
+      zValidator('json', attachFarmPhotoSchema),
+      async (c) => {
+        if (!isId(c) || !idSchema.safeParse(c.req.param('galleryId')).success) return c.json(notFound, 404);
+        const { tenant, userId, access, withTenant } = c.var;
+        const gallery = { farmId: c.req.param('id'), galleryId: c.req.param('galleryId') };
+        const input = c.req.valid('json');
+
+        // Fazenda e galeria antes de tocar o R2: o que a API recusa não custa uma ida ao bucket.
+        if (!(await withTenant((tx) => photoAttachable(tx, access, gallery)))) return c.json(notFound, 404);
+
+        return attachVerified(c, storage, {
+          uploadId: input.uploadId,
+          filename: input.filename,
+          purpose: FARM_PHOTO_PURPOSE,
+          typeMismatch: photoTypeMismatch,
+          uniqueConstraint: 'farm_media_upload_id_unique',
+          alreadyAttachedMessage: FARM_PHOTO_ALREADY_ATTACHED_MESSAGE,
+          attach: (verified) =>
+            withTenant((tx) =>
+              attachFarmPhoto(tx, { tenantId: tenant.id, userId }, access, storage, gallery, input, verified),
+            ),
+        });
+      },
+    )
     .get('/:id/documents', canView(), async (c) => {
       if (!isId(c)) return c.json(notFound, 404);
       const { access, withTenant } = c.var;
@@ -226,26 +309,16 @@ export function createFarmsRoutes({ storage }: { storage: StorageBucket }) {
       if (attachable === 'not-found') return c.json(notFound, 404);
       if (isRejection(attachable)) return c.json(rejection(attachable.rejected, attachable.field), 400);
 
-      let result;
-      try {
-        // `verifyUpload` fala com o R2 e roda fora da transação; `attachUpload`, dentro dela.
-        const verified = await verifyUpload({ withTenant, storage }, input.uploadId, FARM_DOCUMENT_PURPOSE);
-        const mismatch = typeMismatch(input.filename, verified);
-        if (mismatch) return c.json(rejection(mismatch.rejected, mismatch.field), 400);
-        result = await withTenant((tx) =>
-          attachFarmDocument(tx, { tenantId: tenant.id, userId }, access, id, input, verified),
-        );
-      } catch (error) {
-        if (error instanceof UploadRejectedError) return uploadErrorResponse(c, error);
-        const { code, constraint } = databaseError(error);
-        if (code === SQLSTATE.uniqueViolation && constraint === 'farm_documents_upload_id_unique') {
-          return c.json(conflict(FARM_DOCUMENT_ALREADY_ATTACHED_MESSAGE), 409);
-        }
-        throw error;
-      }
-      if (result === 'not-found') return c.json(notFound, 404);
-      if (isRejection(result)) return c.json(rejection(result.rejected, result.field), 400);
-      return c.json(result, 201);
+      return attachVerified(c, storage, {
+        uploadId: input.uploadId,
+        filename: input.filename,
+        purpose: FARM_DOCUMENT_PURPOSE,
+        typeMismatch,
+        uniqueConstraint: 'farm_documents_upload_id_unique',
+        alreadyAttachedMessage: FARM_DOCUMENT_ALREADY_ATTACHED_MESSAGE,
+        attach: (verified) =>
+          withTenant((tx) => attachFarmDocument(tx, { tenantId: tenant.id, userId }, access, id, input, verified)),
+      });
     })
     .patch(
       '/:id/documents/:documentId',
@@ -323,6 +396,13 @@ export function createFarmsRoutes({ storage }: { storage: StorageBucket }) {
             nameColumn: 'filename',
             verbs: { created: 'anexado' },
             qualifier: { column: 'document_category_id', kinds: ['created'], format: (category) => category },
+          },
+          {
+            entity: 'farm_media',
+            parentColumn: 'farm_id',
+            nameColumn: 'filename',
+            // Foto é feminino: "Foto adicionada em Sede: IMG_4821.jpg", "Foto removida de Sede: …".
+            qualifier: { column: 'gallery_id', kinds: ['created', 'deleted'], format: (gallery) => gallery, placement: 'prefix', prepositions: { created: 'em', deleted: 'de' } },
           },
           {
             entity: 'farm_galleries',

@@ -439,9 +439,24 @@ export {
 export type { FarmGallery, FarmGalleryInput, FarmGalleryList, ReorderFarmGalleriesInput } from './farm-gallery.js';
 export {
   FARM_PHOTO_ACCEPT,
+  FARM_PHOTO_ALREADY_ATTACHED_MESSAGE,
+  FARM_PHOTO_CONTENT_TYPES,
+  FARM_PHOTO_DISPLAY_MAX_BYTES,
   FARM_PHOTO_HEIC_MESSAGE,
+  FARM_PHOTO_LIMIT_MESSAGE,
+  FARM_PHOTO_MAX_SIDE,
+  FARM_PHOTO_ORIGINAL_MAX_BYTES,
+  FARM_PHOTO_THUMB_MAX_BYTES,
   FARM_PHOTO_TYPES,
+  FARM_PHOTO_TYPE_MISMATCH_MESSAGE,
+  FARM_PHOTO_TYPE_NOT_ACCEPTED_MESSAGE,
+  FARM_PHOTO_VARIANT_CONTENT_TYPES,
   FARM_PHOTO_VARIANT_EDGES,
+  FARM_PHOTOS_PER_GALLERY_LIMIT,
+  attachFarmPhotoSchema,
+  farmPhotoFilenameSchema,
+  farmPhotoMatchesType,
   farmPhotoTypeOf,
   isHeicFilename,
 } from './farm-photo.js';
+export type { AttachFarmPhotoInput, FarmPhoto, FarmPhotoList } from './farm-photo.js';

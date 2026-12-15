@@ -23,6 +23,7 @@ export { buyerCrops, buyerPaymentMethods, buyerProfiles, buyerRegions } from './
 export { farmAptitudes, farmCrops, farmOwners, farms } from './farms.js';
 export { farmDocuments } from './farm-documents.js';
 export { farmGalleries } from './farm-galleries.js';
+export { farmMedia } from './farm-media.js';
 export { referralLinks } from './referral-links.js';
 export { storageUploads } from './storage-uploads.js';
 export type { StorageUploadVariant } from './storage-uploads.js';

@@ -65,6 +65,7 @@ describe('varredura de schema', () => {
       'farm_crops',
       'farm_documents',
       'farm_galleries',
+      'farm_media',
       'farm_owners',
       'farms',
       'lead_sources',

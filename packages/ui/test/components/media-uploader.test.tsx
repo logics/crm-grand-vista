@@ -199,6 +199,21 @@ describe('MediaUploader', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('“matricula.pdf” não é de um tipo aceito aqui. Escolha outro arquivo.');
     });
 
+    it('a triagem de quem usa recusa antes da fila, com o motivo, e deixa seguir o resto', async () => {
+      const { upload } = fakeUpload();
+      const screenFile = (file: File) => (file.name.endsWith('.heic') ? 'Fotos HEIC não são aceitas; exporte como JPEG.' : null);
+      render(<MediaUploader upload={upload} accept="image/*" screen={screenFile} />);
+      await chooseFiles(new File(['x'], 'IMG_1.heic', { type: 'image/heic' }), photo('sede.jpg'));
+
+      expect(upload.mock.calls.map(([file]) => file.name)).toEqual(['sede.jpg']);
+      expect(screen.getByRole('alert')).toHaveTextContent('“IMG_1.heic” Fotos HEIC não são aceitas; exporte como JPEG.');
+    });
+
+    it('o convite da área de envio pode ser trocado', () => {
+      render(<MediaUploader upload={fakeUpload().upload} dropLabel="Arraste fotos para cá" />);
+      expect(screen.getByText('Arraste fotos para cá')).toBeInTheDocument();
+    });
+
     it('recusa arquivo maior que o limite', async () => {
       const { upload } = fakeUpload();
       render(<MediaUploader upload={upload} maxSize={2 * 1024 * 1024} />);
@@ -252,9 +267,7 @@ describe('MediaUploader', () => {
           <MediaUploader upload={fakeUpload().upload} />
         </Field>,
       );
-      expect(screen.getByRole('button', { name: 'Galeria principal' })).toHaveAccessibleDescription(
-        'Fotos aéreas primeiro',
-      );
+      expect(screen.getByRole('button', { name: 'Galeria principal' })).toHaveAccessibleDescription('Fotos aéreas primeiro');
     });
   });
 });
@@ -292,7 +305,10 @@ const gallery: MediaItem[] = [
 ];
 
 const sent = () => screen.getByRole('list', { name: 'Mídia enviada' });
-const order = () => within(sent()).getAllByRole('listitem').map((item) => item.getAttribute('aria-label'));
+const order = () =>
+  within(sent())
+    .getAllByRole('listitem')
+    .map((item) => item.getAttribute('aria-label'));
 
 describe('MediaUploader — mídia enviada', () => {
   it('mostra cada item com miniatura; sem miniatura, o espaço em areia com o rótulo', () => {
@@ -303,6 +319,36 @@ describe('MediaUploader — mídia enviada', () => {
     expect(within(pivo).queryByRole('img')).not.toBeInTheDocument();
     expect(pivo).toHaveTextContent('Foto');
     expect(within(sent()).getByRole('listitem', { name: 'voo.mp4' })).toHaveTextContent('Vídeo');
+  });
+
+  it('usa o texto alternativo do item na miniatura, mantendo o nome do arquivo embaixo dela', () => {
+    render(
+      <MediaUploader
+        upload={fakeUpload().upload}
+        items={[
+          { id: 'sede', kind: 'photo', name: 'IMG_4821.jpg', alt: 'Sede, foto 1', thumbnail: 'https://cdn.exemplo/sede.jpg' },
+        ]}
+      />,
+    );
+    expect(within(sent()).getByRole('img', { name: 'Sede, foto 1' })).toHaveAttribute('src', 'https://cdn.exemplo/sede.jpg');
+    expect(within(sent()).getByRole('listitem', { name: 'IMG_4821.jpg' })).toHaveTextContent('IMG_4821.jpg');
+  });
+
+  it('avisa quando a miniatura de um item não carrega ou volta a carregar', () => {
+    const onThumbnailError = vi.fn();
+    const onThumbnailLoad = vi.fn();
+    render(
+      <MediaUploader
+        upload={fakeUpload().upload}
+        items={[{ id: 'sede', kind: 'photo', name: 'sede.jpg', thumbnail: 'https://cdn.exemplo/sede.jpg' }]}
+        onThumbnailError={onThumbnailError}
+        onThumbnailLoad={onThumbnailLoad}
+      />,
+    );
+    fireEvent.error(within(sent()).getByRole('img', { name: 'sede.jpg' }));
+    expect(onThumbnailError).toHaveBeenCalledWith(expect.objectContaining({ id: 'sede' }));
+    fireEvent.load(within(sent()).getByRole('img', { name: 'sede.jpg' }));
+    expect(onThumbnailLoad).toHaveBeenCalledWith(expect.objectContaining({ id: 'sede' }));
   });
 
   it('sem mídia, a área mostra o espaço em areia com o rótulo', () => {

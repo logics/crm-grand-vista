@@ -1,7 +1,8 @@
 // Fotos da fazenda: a tabela única de tipos do original por extensão
 // (`docs/specs/fase-1-fazendas-galerias.md`, finalidade `farm_photo`). É usada pelo
 // `accept` do seletor, pelo tipo declarado no envio e pela validação do nome.
-import { fileExtensionOf } from './farm-document.js';
+import { z } from 'zod';
+import { attachedFilenameSchema, fileExtensionOf } from './farm-document.js';
 
 /** Extensão (sem ponto, minúscula) → `content-type` exato do original. HEIC não entra. */
 export const FARM_PHOTO_TYPES: Readonly<Record<string, string>> = {
@@ -30,3 +31,65 @@ export function farmPhotoTypeOf(filename: string): string | null {
 
 /** Se o nome é de uma foto HEIC/HEIF, recusada no computador com a mensagem própria. */
 export const isHeicFilename = (filename: string) => ['heic', 'heif'].includes(fileExtensionOf(filename) ?? '');
+
+/** Os `content-type` distintos do original, para a finalidade de envio. */
+export const FARM_PHOTO_CONTENT_TYPES: readonly string[] = [...new Set(Object.values(FARM_PHOTO_TYPES))];
+
+/** Tipos das variantes geradas no navegador: WebP, ou JPEG quando o navegador não codifica WebP. */
+export const FARM_PHOTO_VARIANT_CONTENT_TYPES: readonly string[] = ['image/webp', 'image/jpeg'];
+
+const MIB = 1024 ** 2;
+export const FARM_PHOTO_ORIGINAL_MAX_BYTES = 50 * MIB;
+export const FARM_PHOTO_DISPLAY_MAX_BYTES = 8 * MIB;
+export const FARM_PHOTO_THUMB_MAX_BYTES = 1 * MIB;
+
+/** Teto de fotos por galeria. */
+export const FARM_PHOTOS_PER_GALLERY_LIMIT = 300;
+
+/** Lado máximo, em pixels, aceito para `width` e `height` do original. */
+export const FARM_PHOTO_MAX_SIDE = 100_000;
+
+export const FARM_PHOTO_LIMIT_MESSAGE = `Esta galeria chegou a ${FARM_PHOTOS_PER_GALLERY_LIMIT} fotos.`;
+export const FARM_PHOTO_ALREADY_ATTACHED_MESSAGE = 'Este arquivo já foi anexado.';
+export const FARM_PHOTO_TYPE_NOT_ACCEPTED_MESSAGE = 'Este tipo de arquivo não é aceito como foto da fazenda.';
+export const FARM_PHOTO_TYPE_MISMATCH_MESSAGE = 'A extensão do nome não corresponde ao tipo da foto enviada.';
+
+/** Nome da foto: as regras do nome de documento, com as extensões da tabela de fotos. */
+export const farmPhotoFilenameSchema = attachedFilenameSchema(farmPhotoTypeOf, FARM_PHOTO_TYPE_NOT_ACCEPTED_MESSAGE);
+
+/** Se a extensão do nome é a do tipo gravado no envio. */
+export const farmPhotoMatchesType = (filename: string, contentType: string) => farmPhotoTypeOf(filename) === contentType;
+
+const side = z.number().int().min(1).max(FARM_PHOTO_MAX_SIDE);
+
+/** `POST /farms/:id/galleries/:galleryId/photos`: uma foto por pedido; as dimensões são as do original. */
+export const attachFarmPhotoSchema = z.object({
+  uploadId: z.uuid(),
+  filename: farmPhotoFilenameSchema,
+  width: side.nullish(),
+  height: side.nullish(),
+});
+
+export type AttachFarmPhotoInput = z.output<typeof attachFarmPhotoSchema>;
+
+/** Foto de uma galeria, com as URLs assinadas das variantes que a grade mostra. */
+export interface FarmPhoto {
+  id: string;
+  galleryId: string;
+  uploadId: string;
+  filename: string;
+  caption: string | null;
+  contentType: string;
+  sizeBytes: number;
+  width: number | null;
+  height: number | null;
+  isCover: boolean;
+  thumbUrl: string;
+  displayUrl: string;
+  /** Data do envio, ISO 8601. */
+  uploadedAt: string;
+}
+
+export interface FarmPhotoList {
+  items: FarmPhoto[];
+}

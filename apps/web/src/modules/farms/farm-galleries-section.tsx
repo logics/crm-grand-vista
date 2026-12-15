@@ -12,8 +12,11 @@ import {
   ReorderableList,
 } from '@crm/ui';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { useParams } from 'react-router';
+import { forwardRef, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useParams, useSearchParams } from 'react-router';
+import { messageOf } from '../../lib/error-message.js';
+import { MEDIA_URL_STALE_TIME_MS, mediaId, mediaLoaded, recoverMediaUrl } from '../../lib/media-url-recovery.js';
+import { ErrorMessage } from '../../shell/error-message.js';
 import { LoadFailedState, LoadingState } from '../../shell/page-state.js';
 import { useCan } from '../../shell/tenant-access.js';
 import { tenantQueryKey, useTenantQuery, useTenantSlug } from '../../shell/tenant-query.js';
@@ -24,13 +27,18 @@ import {
   renameFarmGallery,
   reorderFarmGalleries,
 } from './farms-api.js';
+import { FarmGalleryGrid, GalleryTitle } from './farm-gallery-grid.js';
 
 // Seção "Galerias" da ficha da fazenda (`docs/specs/fase-1-fazendas-galerias.md`): o índice
-// de galerias, reordenável, com criar, renomear e apagar para quem edita. As fotos e a grade
-// chegam com a fatia seguinte; por ora o cartão mostra o espaço em areia com o nome.
+// de galerias, reordenável, com criar, renomear e apagar para quem edita, e a grade da galeria
+// aberta no lugar (`?gallery=<id>`). Com uma galeria só o índice é pulado, e sem nenhuma a seção é
+// a área de envio com o nome da galeria ("vazio num gesto").
 
 const useFarmGalleries = (farmId: string) =>
-  useTenantQuery(['farms', farmId, 'galleries'], (slug) => fetchFarmGalleries(slug, farmId));
+  useTenantQuery(['farms', farmId, 'galleries'], (slug) => fetchFarmGalleries(slug, farmId), {
+    // O índice traz a `preview` assinada: relê antes de a URL vencer.
+    staleTime: MEDIA_URL_STALE_TIME_MS,
+  });
 
 /** Título da seção, com a contagem de fotos: "Galerias · 230". */
 export function FarmGalleriesTitle() {
@@ -39,8 +47,6 @@ export function FarmGalleriesTitle() {
   if (!data) return 'Galerias';
   return `Galerias · ${data.items.reduce((total, gallery) => total + gallery.photoCount, 0)}`;
 }
-
-const messageOf = (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback);
 
 interface NameFormProps {
   initial: string;
@@ -102,18 +108,61 @@ function NameForm({ initial, submitLabel, onSubmit, onCancel }: NameFormProps) {
   );
 }
 
+interface GalleryMenuProps {
+  gallery: FarmGallery;
+  onRename: () => void;
+  onDelete: () => void;
+}
+
+/** O menu "⋯" da galeria, no cartão do índice e no cabeçalho da grade. */
+const GalleryMenu = forwardRef<HTMLButtonElement, GalleryMenuProps>(function GalleryMenu({ gallery, onRename, onDelete }, ref) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <IconButton ref={ref} icon="more-horizontal" label={`Ações de ${gallery.name}`} size="sm" />
+      </PopoverTrigger>
+      <PopoverContent align="end" className="flex w-auto min-w-44 flex-col gap-1 p-2">
+        <PopoverClose asChild>
+          <Button variant="ghost" size="sm" onClick={onRename}>
+            Renomear
+          </Button>
+        </PopoverClose>
+        <PopoverClose asChild>
+          <Button variant="ghost" size="sm" onClick={onDelete}>
+            Apagar galeria
+          </Button>
+        </PopoverClose>
+      </PopoverContent>
+    </Popover>
+  );
+});
+
 interface GalleryCardProps {
   gallery: FarmGallery;
   canEdit: boolean;
   renaming: boolean;
+  onOpen: () => void;
   onRename: () => void;
   onRenameSubmit: (name: string) => Promise<void>;
   onRenameCancel: () => void;
   onDelete: () => void;
+  onPreviewError: () => void;
+  onPreviewLoad: () => void;
 }
 
-/** O cartão da galeria: o espaço em areia com o nome, "Nome · contagem" e, para quem edita, o menu "⋯". */
-function GalleryCard({ gallery, canEdit, renaming, onRename, onRenameSubmit, onRenameCancel, onDelete }: GalleryCardProps) {
+/** O cartão da galeria: a `preview` (ou o espaço em areia com o nome), "Nome · contagem" e, para quem edita, o menu "⋯". */
+function GalleryCard({
+  gallery,
+  canEdit,
+  renaming,
+  onOpen,
+  onRename,
+  onRenameSubmit,
+  onRenameCancel,
+  onDelete,
+  onPreviewError,
+  onPreviewLoad,
+}: GalleryCardProps) {
   const trigger = useRef<HTMLButtonElement>(null);
   const wasRenaming = useRef(false);
   // O campo do renomear some ao salvar ou cancelar: o foco volta ao menu "⋯" do cartão.
@@ -127,37 +176,44 @@ function GalleryCard({ gallery, canEdit, renaming, onRename, onRenameSubmit, onR
   }
   return (
     <div className="flex items-center gap-4">
-      <div
-        aria-hidden="true"
-        className="grid h-12 w-16 shrink-0 place-items-center overflow-hidden rounded-media bg-surface-muted px-2 text-xs text-text-muted"
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={`Abrir ${gallery.name}`}
+        className="flex min-w-0 flex-1 items-center gap-4 rounded-media text-left"
       >
-        <span className="line-clamp-2 text-center break-words">{gallery.name}</span>
-      </div>
-      <p className="m-0 min-w-0 flex-1 truncate text-sm text-text-body">
-        <span className="font-semibold">{gallery.name}</span>
-        <span className="text-text-muted"> · {gallery.photoCount}</span>
-      </p>
-      {canEdit && (
-        <Popover>
-          <PopoverTrigger asChild>
-            <IconButton ref={trigger} icon="more-horizontal" label={`Ações de ${gallery.name}`} size="sm" />
-          </PopoverTrigger>
-          <PopoverContent align="end" className="flex w-auto min-w-44 flex-col gap-1 p-2">
-            <PopoverClose asChild>
-              <Button variant="ghost" size="sm" onClick={onRename}>
-                Renomear
-              </Button>
-            </PopoverClose>
-            <PopoverClose asChild>
-              <Button variant="ghost" size="sm" onClick={onDelete}>
-                Apagar galeria
-              </Button>
-            </PopoverClose>
-          </PopoverContent>
-        </Popover>
-      )}
+        <span
+          aria-hidden="true"
+          className="grid h-12 w-16 shrink-0 place-items-center overflow-hidden rounded-media bg-surface-muted px-2 text-xs text-text-muted"
+        >
+          {gallery.preview ? (
+            <img
+              src={gallery.preview.thumbUrl}
+              alt=""
+              loading="lazy"
+              className="size-full object-cover"
+              onError={onPreviewError}
+              onLoad={onPreviewLoad}
+            />
+          ) : (
+            <span className="line-clamp-2 text-center break-words">{gallery.name}</span>
+          )}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-sm text-text-body">
+          <GalleryTitle gallery={gallery} />
+        </span>
+      </button>
+      {canEdit && <GalleryMenu ref={trigger} gallery={gallery} onRename={onRename} onDelete={onDelete} />}
     </div>
   );
+}
+
+/** "As 23 fotos desta galeria também serão apagadas, sem possibilidade de recuperação." */
+function deletionNotice(photoCount: number) {
+  if (photoCount === 0) return 'A galeria será apagada, sem possibilidade de recuperação.';
+  const photos =
+    photoCount === 1 ? 'A foto desta galeria também será apagada' : `As ${photoCount} fotos desta galeria também serão apagadas`;
+  return `${photos}, sem possibilidade de recuperação.`;
 }
 
 export function FarmGalleriesSection() {
@@ -166,6 +222,7 @@ export function FarmGalleriesSection() {
   const canEdit = useCan('fazendas.editar');
   const queryClient = useQueryClient();
   const galleries = useFarmGalleries(farmId);
+  const [params, setParams] = useSearchParams();
   const [creating, setCreating] = useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<FarmGallery | null>(null);
@@ -179,13 +236,28 @@ export function FarmGalleriesSection() {
   }, [creating]);
 
   const galleriesKey = tenantQueryKey(slug, 'farms', farmId, 'galleries');
-  /** A lista e o histórico da ficha relidos depois de uma escrita (inclusive a recusada: a lista pode ter mudado em outra aba). */
+  /** A lista, as fotos e o histórico da ficha relidos depois de uma escrita (inclusive a recusada: a lista pode ter mudado em outra aba). */
   const refresh = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: galleriesKey }),
       queryClient.invalidateQueries({ queryKey: tenantQueryKey(slug, 'farms', farmId, 'history') }),
     ]);
   };
+
+  /** Grava `gallery` e `view` na URL, mantendo o resto dela; nulo tira o parâmetro. */
+  const patchParams = (changes: { gallery: string | null; view: 'index' | null }) =>
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      for (const [key, value] of Object.entries(changes)) {
+        if (value === null) next.delete(key);
+        else next.set(key, value);
+      }
+      return next;
+    });
+  /** Abre a grade da galeria no lugar (`?gallery=`); o índice explícito (`?view=index`) sai da URL. */
+  const open = (id: string) => patchParams({ gallery: id, view: null });
+  /** Volta ao índice, mesmo com uma galeria só (senão o índice, e o "⋯" dele, seriam inalcançáveis). */
+  const backToIndex = () => patchParams({ gallery: null, view: 'index' });
 
   if (galleries.isPending) return <LoadingState />;
   if (!galleries.data) {
@@ -225,6 +297,11 @@ export function FarmGalleriesSection() {
     try {
       await deleteFarmGallery(slug, farmId, gallery.id);
       setFailure(null);
+      // As fotos da galeria apagada não existem mais: nada de relê-las (404).
+      queryClient.removeQueries({ queryKey: [...galleriesKey, gallery.id] });
+      // A grade da galeria apagada não pode ficar aberta; sem galeria nenhuma, a URL volta limpa (o vazio recomeça).
+      if (items.length <= 1) patchParams({ gallery: null, view: null });
+      else if (params.get('gallery') === gallery.id) backToIndex();
     } catch (error) {
       setFailure(messageOf(error, 'Não foi possível apagar a galeria.'));
     } finally {
@@ -232,59 +309,90 @@ export function FarmGalleriesSection() {
     }
   };
 
+  // A galeria da grade: a da URL; ou a única, se o índice não foi pedido.
+  const requested = items.find((gallery) => gallery.id === params.get('gallery'));
+  const single = items.length === 1 && params.get('view') !== 'index' ? items[0] : undefined;
+  const active = requested ?? single;
+  const empty = items.length === 0;
+
+  const menuFor = (gallery: FarmGallery) => (
+    <GalleryMenu gallery={gallery} onRename={() => setRenamingId(gallery.id)} onDelete={() => setDeleting(gallery)} />
+  );
+
+  // Sem permissão de editar e sem galeria: nada a enviar.
+  if (empty && !canEdit) return <p className="m-0 text-sm text-text-muted">Nenhuma foto cadastrada.</p>;
+
   return (
     <div className="flex flex-col gap-5">
-      {failure && (
-        <p role="alert" className="m-0 text-sm text-status-danger-fg">
-          {failure}
-        </p>
-      )}
-      {items.length === 0 && !creating && (
-        <p className="m-0 text-sm text-text-muted">
-          {canEdit ? 'Nenhuma galeria ainda. Crie a primeira para organizar as fotos.' : 'Nenhuma foto cadastrada.'}
-        </p>
-      )}
-      {items.length > 0 && (
-        <ReorderableList
-          aria-label="Galerias da fazenda"
-          items={items}
-          getId={(gallery) => gallery.id}
-          getLabel={(gallery) => gallery.name}
-          onReorder={canEdit ? (ids) => void reorder(ids) : undefined}
-          renderItem={(gallery) => (
-            <GalleryCard
-              gallery={gallery}
-              canEdit={canEdit}
-              renaming={renamingId === gallery.id}
-              onRename={() => {
-                setCreating(false);
-                setRenamingId(gallery.id);
-              }}
-              onRenameSubmit={(name) => rename(gallery, name)}
-              onRenameCancel={() => setRenamingId(null)}
-              onDelete={() => setDeleting(gallery)}
-            />
-          )}
+      {failure && <ErrorMessage>{failure}</ErrorMessage>}
+      {(empty || active) && (
+        <FarmGalleryGrid
+          key="grid"
+          farmId={farmId}
+          gallery={active ?? null}
+          canEdit={canEdit}
+          onBack={active && !empty ? backToIndex : undefined}
+          actions={active && renamingId !== active.id ? menuFor(active) : undefined}
+          onChanged={refresh}
+          onCreated={open}
         />
       )}
-      {canEdit && creating && (
-        <NameForm initial="" submitLabel="Criar galeria" onSubmit={create} onCancel={() => setCreating(false)} />
+      {active && renamingId === active.id && (
+        <NameForm
+          initial={active.name}
+          submitLabel="Salvar"
+          onSubmit={(name) => rename(active, name)}
+          onCancel={() => setRenamingId(null)}
+        />
       )}
-      {canEdit && !creating && (
-        <div>
-          <Button
-            ref={newButton}
-            variant="secondary"
-            size="sm"
-            icon="plus"
-            onClick={() => {
-              setRenamingId(null);
-              setCreating(true);
-            }}
-          >
-            Nova galeria
-          </Button>
-        </div>
+      {!empty && !active && (
+        <>
+          <ReorderableList
+            aria-label="Galerias da fazenda"
+            items={items}
+            getId={(gallery) => gallery.id}
+            getLabel={(gallery) => gallery.name}
+            onReorder={canEdit ? (ids) => void reorder(ids) : undefined}
+            renderItem={(gallery) => (
+              <GalleryCard
+                gallery={gallery}
+                canEdit={canEdit}
+                renaming={renamingId === gallery.id}
+                onOpen={() => open(gallery.id)}
+                onRename={() => {
+                  setCreating(false);
+                  setRenamingId(gallery.id);
+                }}
+                onRenameSubmit={(name) => rename(gallery, name)}
+                onRenameCancel={() => setRenamingId(null)}
+                onDelete={() => setDeleting(gallery)}
+                onPreviewError={() =>
+                  recoverMediaUrl(queryClient, { queryKey: galleriesKey, media: mediaId(gallery.id, 'preview') })
+                }
+                onPreviewLoad={() => mediaLoaded(queryClient, mediaId(gallery.id, 'preview'))}
+              />
+            )}
+          />
+          {canEdit && creating && (
+            <NameForm initial="" submitLabel="Criar galeria" onSubmit={create} onCancel={() => setCreating(false)} />
+          )}
+          {canEdit && !creating && (
+            <div>
+              <Button
+                ref={newButton}
+                variant="secondary"
+                size="sm"
+                icon="plus"
+                onClick={() => {
+                  setRenamingId(null);
+                  setCreating(true);
+                }}
+              >
+                Nova galeria
+              </Button>
+            </div>
+          )}
+        </>
       )}
       <ConfirmDialog
         open={deleting !== null}
@@ -292,7 +400,7 @@ export function FarmGalleriesSection() {
           if (!open) setDeleting(null);
         }}
         title={`Apagar a galeria ${deleting?.name ?? ''}?`}
-        description="A galeria será apagada, sem possibilidade de recuperação."
+        description={deletionNotice(deleting?.photoCount ?? 0)}
         confirmLabel="Apagar galeria"
         onConfirm={() => {
           const target = deleting;

@@ -60,7 +60,19 @@ export interface HistoryChildDeclaration<Table extends string = string> {
    * metadados, `format` recebe o nome atual do referenciado ("Documento anexado:
    * Matrícula.pdf (Matrículas)"), não o id.
    */
-  qualifier?: { column: string; kinds: readonly HistoryKind[]; format: (value: string) => string };
+  qualifier?: {
+    column: string;
+    kinds: readonly HistoryKind[];
+    format: (value: string) => string;
+    /**
+     * Onde o complemento entra no título. `suffix` (padrão): depois do nome, "Documento anexado:
+     * Matrícula.pdf (Matrículas)". `prefix`: entre o verbo e o nome, com a preposição do tipo de
+     * entrada, "Foto adicionada em Sede: IMG_4821.jpg".
+     */
+    placement?: 'suffix' | 'prefix';
+    /** A preposição de cada tipo de entrada no `prefix` ("em", "de"); `em` se faltar. */
+    prepositions?: Partial<Record<HistoryKind, string>>;
+  };
   /**
    * O verbo do título por tipo de entrada, quando o padrão (adicionado, alterado,
    * removido) não serve: o documento da fazenda é "anexado".
@@ -391,7 +403,12 @@ function titleOfChild(
     qualifierField?.type === 'reference'
       ? formatReference(options.references, qualifierField.references, stored ?? null)
       : stored;
-  const suffix = qualifier && raw && qualifier.kinds.includes(kind) ? ` (${qualifier.format(raw)})` : '';
+  const applies = qualifier && raw && qualifier.kinds.includes(kind);
+  if (applies && qualifier.placement === 'prefix') {
+    const head = `${shortTitle} ${qualifier.prepositions?.[kind] ?? 'em'} ${qualifier.format(raw)}`;
+    return name ? `${head}: ${name}` : head;
+  }
+  const suffix = applies ? ` (${qualifier.format(raw)})` : '';
   return name ? `${shortTitle}: ${name}${suffix}` : `${shortTitle}${suffix}`;
 }
 
@@ -466,6 +483,30 @@ export function referencesToResolve(
 }
 
 /**
+ * Referência a registro que já foi apagado e cujo histórico está entre as linhas (um filho
+ * declarado, como a galeria da foto): o nome é o último que a auditoria registrou dele, nunca
+ * o id nem "(registro excluído)". Só referências por coluna de nome e chave `id`.
+ */
+function withAuditedNames(references: ReferenceNames, rows: readonly AuditRow[], subject: HistorySubject): ReferenceNames {
+  const resolved = new Map([...references].map(([key, names]) => [key, new Map(names)]));
+  for (const [key, { ids, table, nameColumn, label, keyColumn = 'id' }] of referencesToResolve(rows, subject)) {
+    if (label || keyColumn !== 'id') continue;
+    const names = resolved.get(key) ?? new Map<string, string>();
+    for (const id of ids) {
+      if (names.has(id)) continue;
+      const last = rows
+        .filter((row) => row.entity === table && row.entityId === id && row.field === nameColumn)
+        .sort(byId)
+        .at(-1);
+      const name = last?.newValue ?? last?.oldValue;
+      if (name) names.set(id, name);
+    }
+    resolved.set(key, names);
+  }
+  return resolved;
+}
+
+/**
  * Uma entrada por save, mais nova primeiro, com os campos na ordem do registro
  * e os filhos declarados como linhas próprias. Coluna oculta ou fora do
  * registro não aparece, nem linha de filho barrada pelo filtro; save sem nada
@@ -475,7 +516,7 @@ export function assembleHistory(rows: readonly AuditRow[], options: AssembleOpti
   const { entity, entityId, children = [], registry = FIELD_REGISTRY, authors, references, reader } = options;
   const meta = metaOf(registry, entity);
   const fields = metaFields(meta);
-  const formatting: ChildrenContext = { entityId, references, reader, context: options.context ?? DEFAULT_DISPLAY_CONTEXT };
+  const formatting: ChildrenContext = { entityId, references: withAuditedNames(references, rows, options), reader, context: options.context ?? DEFAULT_DISPLAY_CONTEXT };
 
   const sorted = [...rows].sort(byId);
   const seen = visibleChildren(sorted, options, reader);

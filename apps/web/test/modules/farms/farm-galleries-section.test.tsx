@@ -1,12 +1,19 @@
 // @vitest-environment jsdom
 import '../../support/dom.js';
 import type { PermissionCode } from '@crm/shared';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { session, stubFakeApi } from '../../support/fake-api.js';
 import { farmDetail } from '../../support/farm-fixture.js';
 import { renderApp } from '../../support/render-app.js';
+
+// O teste roda sem `createImageBitmap` nem canvas, e o envio ao R2 tem teste próprio (`upload-file.test.ts`):
+// aqui as duas costuras são trocadas, e o que se prova é o que a seção faz com elas.
+const generatePhotoVariants = vi.hoisted(() => vi.fn());
+const uploadFile = vi.hoisted(() => vi.fn());
+vi.mock('../../../src/modules/farms/photo-variants.js', () => ({ generatePhotoVariants }));
+vi.mock('../../../src/storage/upload-file.js', () => ({ uploadFile }));
 
 const TAKEN = 'Já existe uma galeria com este nome nesta fazenda.';
 const GALLERIES = '/e/grand-vista/farms/f1/galleries';
@@ -19,15 +26,32 @@ interface Gallery {
   photoCount: number;
   preview: null;
 }
-const gallery = (id: string, name: string): Gallery => ({ id, name, photoCount: 0, preview: null });
+const gallery = (id: string, name: string, photoCount = 0): Gallery => ({ id, name, photoCount, preview: null });
+
+interface Photo {
+  id: string;
+  filename: string;
+  caption: string | null;
+  thumbUrl: string;
+  displayUrl: string;
+}
+const photo = (id: string, filename: string, caption: string | null = null): Photo => ({
+  id,
+  filename,
+  caption,
+  thumbUrl: `https://silo.exemplo/${id}/thumb`,
+  displayUrl: `https://silo.exemplo/${id}/display`,
+});
 
 /** Um servidor de galerias em memória: a API falsa atende o GET e este wrapper, as escritas. */
 function open(
   initial: Gallery[],
   permissions: PermissionCode[] = ['fazendas.ver', 'fazendas.editar'],
   path = '/e/grand-vista/farms/f1',
+  photosOf: Record<string, Photo[]> = {},
 ) {
   const items = [...initial];
+  const attached: { galleryId: string; body: Record<string, unknown> }[] = [];
   const writes: { method: string; path: string; body: unknown }[] = [];
   const api = stubFakeApi({
     session: session(),
@@ -48,10 +72,19 @@ function open(
       const request = input instanceof Request ? input : null;
       const url = new URL(request?.url ?? String(input));
       const method = request?.method ?? init?.method ?? 'GET';
+      const photosPath = url.pathname.match(/\/galleries\/([^/]+)\/photos$/);
+      if (method === 'GET' && photosPath) return json({ items: photosOf[photosPath[1]!] ?? [] });
       if (method === 'GET' || !url.pathname.startsWith(GALLERIES)) return real(input, init);
       const raw = request ? await request.clone().text() : String(init?.body ?? '');
       const body = raw ? (JSON.parse(raw) as { name?: string; ids?: string[] }) : undefined;
       writes.push({ method, path: url.pathname, body });
+      if (method === 'POST' && url.pathname.endsWith('/photos')) {
+        const galleryId = url.pathname.split('/').at(-2)!;
+        attached.push({ galleryId, body: body as Record<string, unknown> });
+        const created = photo(`p${attached.length}`, String((body as Record<string, unknown>).filename));
+        (photosOf[galleryId] ??= []).push(created);
+        return json(created, 201);
+      }
       const id = url.pathname.split('/').at(-1)!;
       if (method === 'POST') {
         if (items.some((item) => item.name.toLowerCase() === body?.name?.toLowerCase())) {
@@ -81,11 +114,43 @@ function open(
       return new Response(null, { status: 204 });
     }),
   );
-  renderApp(path);
-  return { api, writes, items };
+  const { router } = renderApp(path);
+  return { api, writes, items, attached, router };
 }
 
+beforeEach(() => {
+  let sent = 0;
+  const variant = (type: string) => ({ blob: new Blob(['v'], { type }), type, width: 2, height: 2 });
+  generatePhotoVariants
+    .mockReset()
+    .mockImplementation(async () => ({ display: variant('image/webp'), thumb: variant('image/webp') }));
+  uploadFile.mockReset().mockImplementation(async () => ({ uploadId: `u${(sent += 1)}` }));
+  // o jsdom não implementa URLs de objeto
+  URL.createObjectURL = vi.fn(() => 'blob:previa');
+  URL.revokeObjectURL = vi.fn();
+});
+
 afterEach(() => vi.unstubAllGlobals());
+
+const jpeg = (name: string) => new File(['x'], name, { type: 'image/jpeg' });
+/**
+ * Escolhe os arquivos e libera a leitura da prévia (o jsdom não dispara o `load` da imagem): um
+ * observador dispara o `load` de cada prévia assim que ela entra na tela, sem esperar o prazo de 5 s.
+ */
+async function choose(_user: ReturnType<typeof userEvent.setup>, ...files: File[]) {
+  // `applyAccept: false`: o filtro do `accept` do seletor é do navegador, e a recusa de HEIC é a da seção
+  const user = userEvent.setup({ applyAccept: false });
+  const release = () => document.querySelectorAll('img[data-preview]').forEach((preview) => fireEvent.load(preview));
+  const observer = new MutationObserver(release);
+  observer.observe(document.body, { childList: true, subtree: true });
+  try {
+    await user.upload(screen.getByLabelText('Selecionar arquivos', { selector: 'input' }), files);
+    release();
+  } finally {
+    // as prévias seguintes (envios que ainda não começaram) continuam sendo liberadas por um instante
+    setTimeout(() => observer.disconnect(), 1500);
+  }
+}
 
 const names = () =>
   within(screen.getByRole('list', { name: 'Galerias da fazenda' }))
@@ -122,7 +187,7 @@ describe('seção "Galerias" da ficha da fazenda', () => {
   });
 
   it('cria: "Nova galeria" abre o campo, o 409 aparece no campo e o nome corrigido entra na lista', async () => {
-    const { writes } = open([gallery('g1', 'Sede')]);
+    const { writes } = open([gallery('g1', 'Sede'), gallery('g2', 'Lavoura')]);
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole('button', { name: 'Nova galeria' }));
@@ -179,10 +244,12 @@ describe('seção "Galerias" da ficha da fazenda', () => {
     await user.click(await screen.findByRole('button', { name: 'Apagar galeria' }));
     expect(await screen.findByRole('dialog', { name: 'Apagar a galeria Sede?' })).toBeInTheDocument();
     expect(writes).toEqual([]);
+    expect(
+      within(screen.getByRole('dialog')).getByText('A galeria será apagada, sem possibilidade de recuperação.'),
+    ).toBeInTheDocument();
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Apagar galeria' }));
 
-    await waitFor(() => expect(names()).toHaveLength(1));
-    expect(names()[0]).toContain('Lavoura');
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Abrir Sede' })).not.toBeInTheDocument());
     expect(writes).toEqual([{ method: 'DELETE', path: `${GALLERIES}/g1`, body: undefined }]);
   });
 
@@ -195,16 +262,197 @@ describe('seção "Galerias" da ficha da fazenda', () => {
     expect(screen.queryByRole('button', { name: /^Mover / })).not.toBeInTheDocument();
   });
 
-  it('vazio: com editar convida a criar a primeira; sem editar diz "Nenhuma foto cadastrada."', async () => {
-    open([]);
-    expect(await screen.findByText(/Nenhuma galeria ainda/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Nova galeria' })).toBeInTheDocument();
+  it('o diálogo de apagar avisa quantas fotos saem junto, no singular e no plural', async () => {
+    open([gallery('g1', 'Sede', 23), gallery('g2', 'Lavoura', 1)]);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Ações de Sede' }));
+    await user.click(await screen.findByRole('button', { name: 'Apagar galeria' }));
+    expect(
+      within(await screen.findByRole('dialog')).getByText(
+        'As 23 fotos desta galeria também serão apagadas, sem possibilidade de recuperação.',
+      ),
+    ).toBeInTheDocument();
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar' }));
+    await user.click(await screen.findByRole('button', { name: 'Ações de Lavoura' }));
+    await user.click(await screen.findByRole('button', { name: 'Apagar galeria' }));
+    expect(
+      within(await screen.findByRole('dialog')).getByText(
+        'A foto desta galeria também será apagada, sem possibilidade de recuperação.',
+      ),
+    ).toBeInTheDocument();
   });
 
-  it('vazio sem fazendas.editar', async () => {
+  it('com uma galeria só, o índice é pulado e a grade aparece direto, com as fotos da galeria', async () => {
+    open([gallery('g1', 'Sede', 2)], undefined, undefined, { g1: [photo('p1', 'IMG_1.jpg'), photo('p2', 'IMG_2.jpg')] });
+
+    const list = await screen.findByRole('list', { name: 'Mídia enviada' });
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((item) => item.getAttribute('aria-label')),
+    ).toEqual(['IMG_1.jpg', 'IMG_2.jpg']);
+    const thumb = within(list).getByRole('img', { name: 'Sede, foto 1' });
+    expect(thumb).toHaveAttribute('src', 'https://silo.exemplo/p1/thumb');
+    expect(thumb).toHaveAttribute('loading', 'lazy');
+    expect(screen.queryByRole('list', { name: 'Galerias da fazenda' })).not.toBeInTheDocument();
+  });
+
+  it('a miniatura sem legenda tem como texto alternativo o nome da galeria e a posição; com legenda, a legenda', async () => {
+    open([gallery('g1', 'Sede', 3)], undefined, undefined, {
+      g1: [photo('p1', 'IMG_1.jpg'), photo('p2', 'IMG_2.jpg'), photo('p3', 'IMG_3.jpg', 'Curral de manejo')],
+    });
+
+    const list = await screen.findByRole('list', { name: 'Mídia enviada' });
+    expect(within(list).getByRole('img', { name: 'Sede, foto 1' })).toHaveAttribute('src', 'https://silo.exemplo/p1/thumb');
+    expect(within(list).getByRole('img', { name: 'Sede, foto 2' })).toHaveAttribute('src', 'https://silo.exemplo/p2/thumb');
+    expect(within(list).getByRole('img', { name: 'Curral de manejo' })).toHaveAttribute('src', 'https://silo.exemplo/p3/thumb');
+    // O nome do arquivo continua embaixo da miniatura.
+    expect(within(list).getByRole('listitem', { name: 'IMG_2.jpg' })).toHaveTextContent('IMG_2.jpg');
+  });
+
+  it('com várias galerias abre a grade pelo cartão, com "← Todas as galerias" e ?gallery= na URL', async () => {
+    const { router } = open([gallery('g1', 'Sede', 1), gallery('g2', 'Lavoura', 1)], undefined, undefined, {
+      g2: [photo('p9', 'LAVOURA_9.jpg')],
+    });
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Abrir Lavoura' }));
+    expect(await screen.findByRole('img', { name: 'Lavoura, foto 1' })).toBeInTheDocument();
+    expect(router.state.location.search).toBe('?gallery=g2');
+
+    await user.click(screen.getByRole('button', { name: 'Todas as galerias' }));
+    expect(await screen.findByRole('list', { name: 'Galerias da fazenda' })).toBeInTheDocument();
+    expect(router.state.location.search).toBe('?view=index');
+  });
+
+  it('com uma galeria só, "← Todas as galerias" leva ao índice, que tem o cartão com o menu "⋯"; o cartão volta à grade', async () => {
+    open([gallery('g1', 'Sede', 1)], undefined, undefined, { g1: [photo('p1', 'IMG_1.jpg')] });
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Todas as galerias' }));
+    expect(await screen.findByRole('list', { name: 'Galerias da fazenda' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ações de Sede' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Abrir Sede' }));
+    expect(await screen.findByRole('img', { name: 'Sede, foto 1' })).toBeInTheDocument();
+  });
+
+  it('vazio num gesto: o campo vem como "Geral", soltar as fotos cria a galeria e cada foto é gravada ao subir', async () => {
+    const { writes, attached } = open([]);
+    const user = userEvent.setup();
+
+    const field = await screen.findByRole('textbox', { name: 'Nome da galeria' });
+    expect(field).toHaveValue('Geral');
+    expect(screen.queryByRole('button', { name: 'Nova galeria' })).not.toBeInTheDocument();
+    await user.clear(field);
+    await user.type(field, 'Sede');
+
+    await choose(user, jpeg('IMG_1.jpg'), jpeg('IMG_2.jpg'));
+
+    await waitFor(() => expect(attached).toHaveLength(2));
+    expect(writes.filter(({ method, path }) => method === 'POST' && path === GALLERIES).map(({ body }) => body)).toEqual([
+      { name: 'Sede' },
+    ]);
+    expect(attached.map(({ galleryId }) => galleryId)).toEqual(['g10', 'g10']);
+    expect(attached.map(({ body }) => body.filename)).toEqual(['IMG_1.jpg', 'IMG_2.jpg']);
+    expect(attached[0]!.body.uploadId).toMatch(/^u\d$/);
+    // as três variantes, com o tipo do original saído da extensão
+    const request = uploadFile.mock.calls[0]![1] as { purpose: string; variants: Record<string, Blob> };
+    expect(request.purpose).toBe('farm_photo');
+    expect(Object.keys(request.variants).sort()).toEqual(['display', 'original', 'thumb']);
+    expect(request.variants.original!.type).toBe('image/jpeg');
+    // a mesma grade segue depois da criação, já com a galeria na lista
+    expect(await screen.findByRole('heading', { name: /^Sede/ })).toBeInTheDocument();
+  });
+
+  it('a foto enviada na grade de uma galeria aberta pelo cartão entra nela', async () => {
+    const { attached } = open([gallery('g1', 'Sede'), gallery('g2', 'Lavoura')]);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Abrir Sede' }));
+    await choose(user, jpeg('IMG_7.jpg'));
+    await waitFor(() => expect(attached).toHaveLength(1));
+    expect(attached[0]!.galleryId).toBe('g1');
+  });
+
+  it('vazio com ?view=index na URL (depois de apagar a última galeria): a grade não sai da tela no meio do lote', async () => {
+    const { attached, router } = open([], undefined, '/e/grand-vista/farms/f1?view=index');
+    const user = userEvent.setup();
+    const field = await screen.findByRole('textbox', { name: 'Nome da galeria' });
+    await user.clear(field);
+    await user.type(field, 'Sede');
+
+    await choose(user, jpeg('IMG_1.jpg'), jpeg('IMG_2.jpg'));
+
+    await waitFor(() => expect(attached).toHaveLength(2), { timeout: 8000 });
+    expect(await screen.findByRole('heading', { name: /^Sede/ })).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Galerias da fazenda' })).not.toBeInTheDocument();
+    expect(router.state.location.search).toContain('gallery=');
+  });
+
+  it('HEIC é recusado antes do envio, com a mensagem própria, e o JPEG segue', async () => {
+    const { attached } = open([gallery('g1', 'Sede')]);
+    const user = userEvent.setup();
+    await screen.findByRole('list', { name: 'Mídia enviada' }).catch(() => undefined);
+
+    const heic = new File(['x'], 'IMG_9.HEIC', { type: 'image/heic' });
+    await choose(user, heic, jpeg('IMG_9.jpg'));
+
+    expect(await screen.findByText(/Fotos HEIC não são aceitas; exporte como JPEG\./)).toBeInTheDocument();
+    await waitFor(() => expect(attached).toHaveLength(1));
+    expect(attached[0]!.body.filename).toBe('IMG_9.jpg');
+    expect(generatePhotoVariants).toHaveBeenCalledTimes(1);
+  });
+
+  it('a recusa do servidor ao gravar a foto (teto) aparece na seção', async () => {
+    const { api } = open([gallery('g1', 'Sede')]);
+    void api;
+    const real = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = input instanceof Request ? input : null;
+        const method = request?.method ?? init?.method ?? 'GET';
+        if (method === 'POST' && (request?.url ?? String(input)).endsWith('/photos')) {
+          return json({ error: { code: 'validation_error', message: 'Esta galeria chegou a 300 fotos.' } }, 400);
+        }
+        return real(input, init);
+      }),
+    );
+    const user = userEvent.setup();
+    await screen.findByRole('list', { name: 'Mídia enviada' }).catch(() => undefined);
+    await choose(user, jpeg('IMG_301.jpg'));
+
+    expect(await screen.findByText(/IMG_301\.jpg.*Esta galeria chegou a 300 fotos\./)).toBeInTheDocument();
+  });
+
+  it('miniatura que não carrega pede as URLs de novo uma vez só (URL vencida)', async () => {
+    open([gallery('g1', 'Sede', 1)], undefined, undefined, { g1: [photo('p1', 'IMG_1.jpg')] });
+    const photoReads = () =>
+      vi
+        .mocked(globalThis.fetch)
+        .mock.calls.filter(([input]) => String(input instanceof Request ? input.url : input).endsWith('/g1/photos'));
+    const thumb = await screen.findByRole('img', { name: 'Sede, foto 1' });
+    const before = photoReads().length;
+
+    fireEvent.error(thumb);
+    await waitFor(() => expect(photoReads().length).toBe(before + 1));
+    fireEvent.error(await screen.findByRole('img', { name: 'Sede, foto 1' }));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(photoReads().length).toBe(before + 1);
+  });
+
+  it('sem fazendas.editar e sem galeria, diz "Nenhuma foto cadastrada." e não oferece envio', async () => {
     open([], ['fazendas.ver']);
     expect(await screen.findByText('Nenhuma foto cadastrada.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Nova galeria' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Adicionar fotos' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Nome da galeria' })).not.toBeInTheDocument();
+  });
+
+  it('sem fazendas.editar, a grade lista as fotos e desabilita o envio', async () => {
+    open([gallery('g1', 'Sede', 1)], ['fazendas.ver'], undefined, { g1: [photo('p1', 'IMG_1.jpg')] });
+    expect(await screen.findByRole('img', { name: 'Sede, foto 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Adicionar fotos' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /^Ações de/ })).not.toBeInTheDocument();
   });
 
   it('não aparece em "nova fazenda"', async () => {
