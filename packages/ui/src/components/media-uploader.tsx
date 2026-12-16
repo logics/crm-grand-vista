@@ -1,6 +1,6 @@
 import { type ComponentProps, type DragEvent, type ReactNode, type SyntheticEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn.js';
-import { focusRing, mediaFill, mediaFrame } from '../lib/styles.js';
+import { focusRing, mediaFill, mediaFrame, mobileTouchTarget } from '../lib/styles.js';
 import { type FieldControlProps, useFieldControl } from '../lib/field-control.js';
 import { formatBytes, type RejectedFile, screenFiles } from '../lib/media-files.js';
 import { useReorder } from '../lib/reorder.js';
@@ -13,10 +13,12 @@ import {
   createUploadQueue,
   useUploadEntries,
 } from '../lib/upload-queue.js';
+import { Badge } from './badge.js';
 import { Button } from './button.js';
 import { ConfirmDialog } from './confirm-dialog.js';
-import { Icon } from './icon.js';
+import { Icon, type IconName } from './icon.js';
 import { IconButton, type IconButtonProps } from './icon-button.js';
+import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '../primitives/popover.js';
 import { RejectedFiles, UploadStatus, uploadDismissLabel } from './upload-status.js';
 
 // Envio de fotos e vídeos de uma galeria. Não conhece R2 nem API: o envio é a
@@ -48,6 +50,16 @@ export type MediaItem = {
   alt?: string;
   /** Endereço da miniatura; sem ele, fica o espaço em areia. */
   thumbnail?: string;
+  /** Selo de texto sobre a miniatura, no canto inferior esquerdo ("Capa"). */
+  badge?: string;
+};
+
+/** Item do menu "⋯" do ladrilho: o que fazer com a mídia, decidido por quem usa o componente. */
+export type MediaTileAction = {
+  label: string;
+  icon?: IconName;
+  onSelect: () => void;
+  disabled?: boolean;
 };
 
 type Dimensions = Pick<UploadedMedia, 'width' | 'height' | 'durationSeconds'>;
@@ -186,6 +198,11 @@ export type MediaUploaderProps<T> = Omit<ComponentProps<'div'>, 'children'> & {
   onRemove?: (item: MediaItem) => void;
   /** Clique na miniatura de um item enviado (o visualizador). Sem ele, a miniatura não é botão. */
   onOpen?: (item: MediaItem) => void;
+  /**
+   * Os itens do menu "⋯" de cada ladrilho, escolhidos por quem usa. Lista vazia (ou sem a prop): sem
+   * menu. A alça de arrastar não entra aqui: segue visível no canto do ladrilho.
+   */
+  tileActions?: (item: MediaItem) => MediaTileAction[];
   /** Tipos aceitos, na sintaxe do `accept` do `<input type="file">`. */
   accept?: string;
   /**
@@ -219,6 +236,7 @@ export function MediaUploader<T>({
   onReorder,
   onRemove,
   onOpen,
+  tileActions,
   accept = 'image/*,video/*',
   screen: screenFile,
   onThumbnailError,
@@ -384,19 +402,25 @@ export function MediaUploader<T>({
                 )
               }
               badge={item.kind === 'video' && item.thumbnail && <Icon name="video" title={kindLabel.video} />}
+              label={item.badge && <Badge size="sm" tone="gold">{item.badge}</Badge>}
               start={
                 onReorder && (
                   <TileAction icon="grip-vertical" label={`Mover ${item.name}`} {...reorder.handleProps(item)} />
                 )
               }
               end={
-                onRemove && (
-                  <TileAction
-                    icon="trash-2"
-                    label={`Remover ${item.name}`}
-                    disabled={disabled}
-                    onClick={() => setRemoval({ item, open: true })}
-                  />
+                (onRemove || tileActions) && (
+                  <div className="flex items-center gap-2">
+                    {tileActions && <TileMenu item={item} actions={tileActions(item)} disabled={disabled} />}
+                    {onRemove && (
+                      <TileAction
+                        icon="trash-2"
+                        label={`Remover ${item.name}`}
+                        disabled={disabled}
+                        onClick={() => setRemoval({ item, open: true })}
+                      />
+                    )}
+                  </div>
                 )
               }
             />
@@ -482,6 +506,42 @@ function TileAction(props: Omit<IconButtonProps, 'size' | 'variant'>) {
   return <IconButton size="sm" variant="outline" {...props} />;
 }
 
+/** O "⋯" do ladrilho: um popover com os itens de quem usa; cada escolha fecha o menu e devolve o foco ao gatilho. */
+function TileMenu({ item, actions, disabled }: { item: MediaItem; actions: MediaTileAction[]; disabled: boolean }) {
+  if (actions.length === 0) return null;
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <IconButton
+          icon="more-horizontal"
+          label={`Ações de ${item.name}`}
+          size="sm"
+          variant="outline"
+          disabled={disabled}
+          className={mobileTouchTarget.square}
+        />
+      </PopoverTrigger>
+      {/* largura mínima de 160 px (4 × espaço 10), para o rótulo mais longo não quebrar */}
+      <PopoverContent align="end" className="flex w-auto min-w-[calc(4*var(--space-10))] flex-col gap-1 p-2">
+        {actions.map((action) => (
+          <PopoverClose asChild key={action.label}>
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={action.icon}
+              disabled={action.disabled}
+              className={cn('justify-start', mobileTouchTarget.bar)}
+              onClick={action.onSelect}
+            >
+              {action.label}
+            </Button>
+          </PopoverClose>
+        ))}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 /** Sem miniatura: o rótulo do tipo sobre a areia do ladrilho, nunca imagem genérica. */
 function KindPlaceholder({ kind }: { kind: MediaKind }) {
   return <span className="gv-eyebrow">{kindLabel[kind]}</span>;
@@ -494,6 +554,8 @@ type MediaTileProps = Omit<ComponentProps<'li'>, 'children'> & {
   thumbnail: ReactNode;
   /** Marca no canto inferior da miniatura (vídeo). */
   badge?: ReactNode;
+  /** Selo de texto no canto inferior esquerdo ("Capa"); com o `badge` do vídeo, os dois ficam lado a lado. */
+  label?: ReactNode;
   /** Botão no canto superior esquerdo da miniatura. */
   start?: ReactNode;
   /** Botão no canto superior direito da miniatura. */
@@ -505,7 +567,7 @@ type MediaTileProps = Omit<ComponentProps<'li'>, 'children'> & {
 };
 
 /** Ladrilho da grade: miniatura sobre a areia, nome e situação. */
-function MediaTile({ className, name, onOpen, thumbnail, badge, start, end, moving = false, children, ...props }: MediaTileProps) {
+function MediaTile({ className, name, onOpen, thumbnail, badge, label, start, end, moving = false, children, ...props }: MediaTileProps) {
   return (
     <li aria-label={name} className={cn('flex min-w-0 flex-col gap-3', className)} {...props}>
       {/* 4:3, a proporção das fotos de campo */}
@@ -525,10 +587,15 @@ function MediaTile({ className, name, onOpen, thumbnail, badge, start, end, movi
             onClick={onOpen}
           />
         )}
-        {badge && (
-          <span className="absolute bottom-3 left-3 grid size-control-height-sm place-items-center rounded-pill bg-surface-card text-text-body shadow-xs">
-            {badge}
-          </span>
+        {(badge || label) && (
+          <div className="pointer-events-none absolute bottom-3 left-3 flex items-center gap-2">
+            {badge && (
+              <span className="grid size-control-height-sm place-items-center rounded-pill bg-surface-card text-text-body shadow-xs">
+                {badge}
+              </span>
+            )}
+            {label}
+          </div>
         )}
         {start && <div className="absolute top-3 left-3">{start}</div>}
         {end && <div className="absolute top-3 right-3">{end}</div>}

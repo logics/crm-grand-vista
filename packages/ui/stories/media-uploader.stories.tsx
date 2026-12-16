@@ -119,6 +119,20 @@ export const GradeComItens: Story = {
   render: (args) => <StatefulGallery {...args} />,
 };
 
+/** O "⋯" de cada ladrilho traz os itens de quem usa; a alça de arrastar segue ao lado, e o selo marca a capa. */
+export const ComMenuESelo: Story = {
+  name: 'Com menu e selo',
+  args: {
+    items: gallery.map((item, index) => (index === 0 ? { ...item, badge: 'Capa' } : item)),
+    onReorder: fn(),
+    tileActions: () => [
+      { label: 'Editar legenda', icon: 'pencil', onSelect: fn() },
+      { label: 'Usar como capa', icon: 'image', onSelect: fn() },
+    ],
+  },
+  render: (args) => <StatefulGallery {...args} />,
+};
+
 export const Desabilitado: Story = {
   args: { items: gallery, onReorder: fn(), onRemove: fn(), disabled: true },
 };
