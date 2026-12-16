@@ -87,6 +87,13 @@ export function FarmDocumentsSection() {
   const listRef = useRef<HTMLDivElement>(null);
   // Os documentos que a busca deixava na tela quando o visualizador abriu; nulo (aberto pela URL), todos.
   const [shown, setShown] = useState<ReadonlySet<string> | null>(null);
+  const documentParam = params.get('document');
+  // Fechado o visualizador, o retrato da busca vale nada: a próxima abertura (clique ou URL) tira o seu.
+  const [lastParam, setLastParam] = useState(documentParam);
+  if (lastParam !== documentParam) {
+    setLastParam(documentParam);
+    if (documentParam === null) setShown(null);
+  }
   const documents = useFarmDocuments(farmId);
   const categories = useTenantQuery(['document-categories', 'active'], fetchDocumentCategories);
 
@@ -181,7 +188,6 @@ export function FarmDocumentsSection() {
   // O visualizador (`?document=`): abrir empilha uma entrada marcada com `documentViewer`, para o "voltar" do
   // navegador fechá-lo; folhear troca o documento na mesma entrada. Fechar desfaz a entrada que a abertura
   // empilhou; aberto direto pela URL (sem a marca), tira só o parâmetro, sem sair da ficha.
-  const documentParam = params.get('document');
   const setDocumentParam = (id: string | null, options?: { replace?: boolean; state?: unknown }) =>
     setParams((current) => {
       const next = new URLSearchParams(current);

@@ -169,6 +169,20 @@ describe('visualizador de documentos (?document=)', () => {
     expect(dialog).toHaveAccessibleName('Matrícula 3.jpg');
   });
 
+  it('o retrato da busca não sobrevive ao modal: aberto depois pela URL, valem todos os documentos', async () => {
+    const { router } = open();
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByRole('searchbox', { name: 'Buscar documentos' }), 'Matrícula');
+    await user.click(await openRow('Matrícula 1.pdf'));
+    expect(await within(await viewer()).findByText('1 de 3')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Fechar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    await act(() => router.navigate(`${FARM}?document=d3`));
+    expect(await within(await viewer()).findByText('2 de 4')).toBeInTheDocument();
+  });
+
   it('HEIC continua só com "Baixar"', async () => {
     open();
     const row = await screen.findByRole('listitem', { name: 'Foto.heic' });

@@ -94,12 +94,12 @@ export function FarmDocumentViewer({
     onDismiss();
   }, [failed, url.error, onFailure, onDismiss]);
 
-  const items: FileViewerItem[] = documents.map((document) => ({
-    id: document.id,
-    kind: viewerKindOf(document.contentType) ?? 'image',
-    src: document.id === current?.id ? (url.data ?? '') : '',
-    title: document.filename,
-    subtitle: document.category.name,
+  const items: FileViewerItem[] = documents.map((entry) => ({
+    id: entry.id,
+    kind: viewerKindOf(entry.contentType) ?? 'image',
+    src: entry.id === current?.id ? (url.data ?? '') : '',
+    title: entry.filename,
+    subtitle: entry.category.name,
   }));
   const documentOf = (item: FileViewerItem) => documents.find(({ id }) => id === item.id);
 
