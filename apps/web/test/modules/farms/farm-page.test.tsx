@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { session, stubFakeApi } from '../../support/fake-api.js';
 import { renderApp } from '../../support/render-app.js';
 
-const farm = (systemMeaning: string, statusName: string, documentCount = 0) => ({
+const farm = (systemMeaning: string, statusName: string, documentCount = 0, photoCount = 0) => ({
   id: 'f1',
   name: 'Fazenda Boa Vista',
   municipality: { ibgeCode: '5218805', name: 'Rio Verde', uf: 'GO' },
@@ -38,6 +38,7 @@ const farm = (systemMeaning: string, statusName: string, documentCount = 0) => (
   owners: [],
   referralChain: [],
   documentCount,
+  photoCount,
   createdAt: '2026-01-02T10:00:00.000Z',
 });
 
@@ -52,14 +53,14 @@ function open(
   meaning: 'inactive' | 'available',
   permissions: string[],
   answer: () => Response = () => new Response(null, { status: 204 }),
-  documentCount = 0,
+  { documentCount = 0, photoCount = 0 }: { documentCount?: number; photoCount?: number } = {},
 ) {
   const api = stubFakeApi({
     session: session(),
     permissions: permissions as never,
     dataScopes: { fazendas: 'all' },
     records: {
-      '/e/grand-vista/farms/f1': farm(meaning, meaning === 'inactive' ? 'Desativada' : 'Disponível', documentCount),
+      '/e/grand-vista/farms/f1': farm(meaning, meaning === 'inactive' ? 'Desativada' : 'Disponível', documentCount, photoCount),
       '/e/grand-vista/farms/f1/history': emptyHistory,
       '/e/grand-vista/farms': { items: [], total: 0, page: 1, pageSize: 25 },
     },
@@ -150,29 +151,32 @@ describe('excluir pela ficha da fazenda', () => {
   });
 });
 
-describe('aviso de documentos no diálogo de exclusão', () => {
-  const SINGULAR = 'O documento da fazenda também será apagado, sem possibilidade de recuperação.';
-  const PLURAL = 'Os 12 documentos da fazenda também serão apagados, sem possibilidade de recuperação.';
+describe('aviso de fotos e documentos no diálogo de exclusão', () => {
+  const END = ', sem possibilidade de recuperação.';
 
-  const dialogOf = async (documentCount: number) => {
-    const { api } = open('inactive', ['fazendas.ver', 'fazendas.excluir'], undefined, documentCount);
+  const dialogOf = async (counts: { documentCount?: number; photoCount?: number }) => {
+    const { api } = open('inactive', ['fazendas.ver', 'fazendas.excluir'], undefined, counts);
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Excluir' }));
     return { api, dialog: await screen.findByRole('dialog') };
   };
 
-  it('sem documentos não mostra aviso', async () => {
-    const { dialog } = await dialogOf(0);
-    expect(within(dialog).queryByText(/documento/)).toBeNull();
+  it('sem fotos nem documentos não mostra aviso', async () => {
+    const { dialog } = await dialogOf({});
+    expect(within(dialog).queryByText(/documento|foto/)).toBeNull();
   });
 
-  it('com 1 documento mostra o singular', async () => {
-    const { dialog } = await dialogOf(1);
-    expect(within(dialog).getByText(SINGULAR)).toBeInTheDocument();
-  });
-
-  it('com 12 documentos mostra o plural com a quantidade', async () => {
-    const { dialog } = await dialogOf(12);
-    expect(within(dialog).getByText(PLURAL)).toBeInTheDocument();
+  it.each([
+    [{ documentCount: 1 }, 'O documento da fazenda também será apagado'],
+    [{ documentCount: 12 }, 'Os 12 documentos da fazenda também serão apagados'],
+    [{ photoCount: 1 }, 'A foto da fazenda também será apagada'],
+    [{ photoCount: 230 }, 'As 230 fotos da fazenda também serão apagadas'],
+    [{ photoCount: 1, documentCount: 1 }, 'A foto e o documento da fazenda também serão apagados'],
+    [{ photoCount: 1, documentCount: 12 }, 'A foto e os 12 documentos da fazenda também serão apagados'],
+    [{ photoCount: 230, documentCount: 1 }, 'As 230 fotos e o documento da fazenda também serão apagados'],
+    [{ photoCount: 230, documentCount: 12 }, 'As 230 fotos e os 12 documentos da fazenda também serão apagados'],
+  ])('com %j mostra "%s"', async (counts, sentence) => {
+    const { dialog } = await dialogOf(counts);
+    expect(within(dialog).getByText(sentence + END)).toBeInTheDocument();
   });
 
   it('reconsulta a fazenda ao abrir o diálogo, para a contagem não ficar velha', async () => {

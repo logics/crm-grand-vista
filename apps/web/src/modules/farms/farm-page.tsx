@@ -25,12 +25,26 @@ import { tenantQueryKey, useTenantQuery, useTenantSlug } from '../../shell/tenan
 import { farmSections } from './farm-sections.js';
 import { deleteFarm, fetchFarm, fetchFarmHistory } from './farms-api.js';
 
-/** Aviso do diálogo de exclusão: os documentos saem junto e os arquivos não voltam. Nulo sem documentos. */
-function documentsWarning(count: number): string | null {
-  if (!(count > 0)) return null;
-  const subject =
-    count === 1 ? 'O documento da fazenda também será apagado' : `Os ${count} documentos da fazenda também serão apagados`;
-  return `${subject}, sem possibilidade de recuperação.`;
+/**
+ * Aviso do diálogo de exclusão: as fotos e os documentos saem junto e os arquivos não voltam. Junta numa frase só as
+ * partes com contagem maior que zero; sozinha, cada parte concorda com o próprio substantivo, e as duas juntas
+ * pedem "serão apagados". Nulo sem fotos nem documentos.
+ */
+function deletionWarning(photoCount: number, documentCount: number): string | null {
+  const items = [
+    { count: photoCount, one: 'a foto', many: `as ${photoCount} fotos`, verbs: ['será apagada', 'serão apagadas'] },
+    {
+      count: documentCount,
+      one: 'o documento',
+      many: `os ${documentCount} documentos`,
+      verbs: ['será apagado', 'serão apagados'],
+    },
+  ].filter((item) => item.count > 0);
+  const [first, second] = items;
+  if (!first) return null;
+  const subject = items.map((item) => (item.count === 1 ? item.one : item.many)).join(' e ');
+  const verb = second ? 'serão apagados' : first.verbs[first.count === 1 ? 0 : 1];
+  return `${subject.charAt(0).toUpperCase()}${subject.slice(1)} da fazenda também ${verb}, sem possibilidade de recuperação.`;
 }
 
 /** Ficha da fazenda: cabeçalho e as seções registradas. */
@@ -57,7 +71,7 @@ export function FarmPage() {
   if (!farm.data)
     return <LoadFailedState inline title="Não foi possível carregar a fazenda" onRetry={() => void farm.refetch()} />;
   const record = farm.data;
-  const warning = documentsWarning(record.documentCount);
+  const warning = deletionWarning(record.photoCount, record.documentCount);
 
   return (
     <div className="flex flex-col gap-gap-shell">
