@@ -74,6 +74,15 @@ export function FarmDocumentViewer({
     { enabled: current !== undefined, staleTime: MEDIA_URL_STALE_TIME_MS },
   );
 
+  // Os vizinhos já vêm pedidos: folhear não espera a rede, e a tecla segurada não perde passos.
+  const before = documents[found - 1];
+  const after = documents[found + 1];
+  useEffect(() => {
+    for (const neighbor of [before, after]) {
+      if (neighbor) void fetchDocumentViewUrl(queryClient, slug, farmId, neighbor.uploadId).catch(() => undefined);
+    }
+  }, [before, after, queryClient, slug, farmId]);
+
   const lost = documentId !== null && found < 0;
   const failed = url.isError;
   useEffect(() => {

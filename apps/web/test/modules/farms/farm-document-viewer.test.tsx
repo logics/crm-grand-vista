@@ -141,7 +141,9 @@ describe('visualizador de documentos (?document=)', () => {
     const dialog = await viewer();
     expect(within(dialog).getByText('1 de 3')).toBeInTheDocument();
 
-    await user.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}');
+    await user.keyboard('{ArrowRight}');
+    expect(await within(dialog).findByText('2 de 3')).toBeInTheDocument();
+    await user.keyboard('{ArrowRight}');
     expect(await within(dialog).findByText('3 de 3')).toBeInTheDocument();
     expect(dialog).toHaveAccessibleName('Matrícula 3.jpg');
     expect(within(dialog).queryByRole('button', { name: 'Próximo' })).not.toBeInTheDocument();
