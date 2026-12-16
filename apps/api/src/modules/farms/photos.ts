@@ -251,8 +251,7 @@ export async function deletePhotos(tx: Transaction, writes: AuditedWrites, where
 
 /**
  * Grava a legenda da foto por escrita auditada (`Legenda alterada: nome` no histórico). Fazenda com
- * `FOR KEY SHARE` e foto com `FOR UPDATE`, como o `PATCH` do documento: não bloqueia a edição dos
- * dados da fazenda. Foto de outra fazenda, inexistente ou fora do escopo é `not-found`; legenda
+ * `FOR NO KEY UPDATE` e foto com `FOR UPDATE` (spec, "Travas e concorrência"). Foto de outra fazenda, inexistente ou fora do escopo é `not-found`; legenda
  * igual à gravada não escreve nada (sem entrada no histórico).
  */
 export async function updateFarmPhoto(
@@ -264,12 +263,7 @@ export async function updateFarmPhoto(
   photoId: string,
   input: UpdateFarmPhotoInput,
 ): Promise<FarmPhoto | 'not-found'> {
-  const [farm] = await tx
-    .select({ id: farms.id })
-    .from(farms)
-    .where(and(eq(farms.id, farmId), farmScopeOf(access)))
-    .for('key share', { of: farms });
-  if (!farm) return 'not-found';
+  if (!(await lockFarm(tx, access, farmId))) return 'not-found';
   const [current] = await tx
     .select()
     .from(farmMedia)
@@ -307,6 +301,8 @@ export async function setFarmCover(
     .for('update');
   if (!photo) return 'not-found';
   if (photo.isCover) return 'ok';
+  // A capa atual também é travada (spec: "atual e nova"), na ordem fazenda → fotos.
+  await tx.select({ id: farmMedia.id }).from(farmMedia).where(and(eq(farmMedia.farmId, farmId), eq(farmMedia.isCover, true))).for('update');
   await tx
     .update(farmMedia)
     .set({ isCover: false })
