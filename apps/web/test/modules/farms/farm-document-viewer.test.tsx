@@ -259,6 +259,21 @@ describe('visualizador de documentos (?document=)', () => {
     ).toBe(true);
   });
 
+  it('falha de "Baixar" aparece no rodapé do modal e some junto com ele', async () => {
+    open(`${FARM}?document=d3`, DOCUMENTS, {
+      '/e/grand-vista/uploads/u-d3/url?disposition=attachment': () => new Response(null, { status: 500 }),
+    });
+    const user = userEvent.setup();
+
+    const dialog = await viewer();
+    await user.click(within(dialog).getByRole('button', { name: 'Baixar' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/baixar o arquivo/);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Fechar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('URL que não vem: o modal não abre, a seção avisa e a URL volta ao que era', async () => {
     const { search } = open(FARM, DOCUMENTS, {
       '/e/grand-vista/uploads/u-d2/url?disposition=inline': () => new Response(null, { status: 500 }),

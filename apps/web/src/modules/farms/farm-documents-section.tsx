@@ -196,7 +196,12 @@ export function FarmDocumentsSection() {
       return next;
     }, options);
   const openedHere = isViewerState(location.state);
-  const closeViewer = () => (openedHere ? void navigate(-1) : setDocumentParam(null, { replace: true }));
+  const closeViewer = () => {
+    // A falha de uma ação do modal (baixar, folhear) morre com ele: não fica um alerta velho na ficha.
+    setFailure(null);
+    if (openedHere) void navigate(-1);
+    else setDocumentParam(null, { replace: true });
+  };
   const dismissViewer = () => setDocumentParam(null, { replace: true });
 
   /** Os documentos que o visualizador folheia: na ordem em que a seção os mostra, só os que ele abre e que a busca deixava ver. */

@@ -74,7 +74,7 @@ export function FarmDocumentViewer({
     { enabled: current !== undefined, staleTime: MEDIA_URL_STALE_TIME_MS },
   );
 
-  // Os vizinhos já vêm pedidos: folhear não espera a rede, e a tecla segurada não perde passos.
+  // Os vizinhos já vêm pedidos: folhear quase nunca espera a rede.
   const before = documents[found - 1];
   const after = documents[found + 1];
   useEffect(() => {
