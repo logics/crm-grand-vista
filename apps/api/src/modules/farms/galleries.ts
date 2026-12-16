@@ -1,7 +1,7 @@
 // Galerias da fazenda (`docs/specs/fase-1-fazendas-galerias.md`): listar, criar, renomear,
 // reordenar e apagar. Toda escrita trava primeiro a fazenda (`FOR NO KEY UPDATE`) e depois a
 // galeria afetada: a ordem fixa de toda a fatia (fazenda → galerias → fotos).
-import { auditedWrites, farmGalleries, farmMedia, farms, type AuditActor, type Transaction } from '@crm/db';
+import { auditedWrites, farmGalleries, farmMedia, type AuditActor, type Transaction } from '@crm/db';
 import {
   FARM_GALLERIES_LIMIT,
   FARM_GALLERY_LIMIT_MESSAGE,
@@ -13,7 +13,7 @@ import { and, asc, count, eq, sql } from 'drizzle-orm';
 import type { EffectiveAccess } from '../../authorization/effective-access.js';
 import type { StorageBucket } from '../../storage/service.js';
 import { deletePhotos, gallerySummaries, type GallerySummary } from './photos.js';
-import { farmScopeOf } from './scope.js';
+import { lockFarm } from './locks.js';
 import type { FarmRejection } from './service.js';
 
 /** Nome da restrição única do nome: a rota reconhece o 409 por ele, não pela tabela (que tem outra `UNIQUE`). */
@@ -30,16 +30,6 @@ const serialize = (row: Pick<GalleryRow, 'id' | 'name'>, summary: GallerySummary
   photoCount: summary.photoCount,
   preview: summary.preview,
 });
-
-/** A fazenda no escopo, travada para escrita; nulo é 404. */
-async function lockFarm(tx: Transaction, access: EffectiveAccess, farmId: string): Promise<boolean> {
-  const [farm] = await tx
-    .select({ id: farms.id })
-    .from(farms)
-    .where(and(eq(farms.id, farmId), farmScopeOf(access)))
-    .for('no key update', { of: farms });
-  return farm !== undefined;
-}
 
 /** As galerias da fazenda na ordem do índice `(farm_id, display_order, id)`. A fazenda já foi conferida no escopo. */
 export async function listFarmGalleries(tx: Transaction, storage: StorageBucket, farmId: string): Promise<FarmGalleryList> {

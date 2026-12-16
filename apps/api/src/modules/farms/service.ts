@@ -47,6 +47,7 @@ import {
   type FarmOwnerInput,
   type Farm,
   type FarmDetail,
+  type FarmListItem,
   type FarmDuplicate,
   type FarmDuplicatesQuery,
   type FarmListQuery,
@@ -61,7 +62,8 @@ import { ensureContactRole } from '../../contact-roles/ensure.js';
 import { defaultEntries } from '../settings/service.js';
 import { deleteReferralChain, readReferralChain, replaceReferralChain } from '../referrals/service.js';
 import { referredBy } from '../referrals/referred-by.js';
-import { deletePhotos } from './photos.js';
+import type { StorageBucket } from '../../storage/service.js';
+import { deletePhotos, farmCovers } from './photos.js';
 import { farmScopeOf } from './scope.js';
 
 type FarmRow = typeof farms.$inferSelect;
@@ -314,13 +316,27 @@ function farmFilters(tx: Transaction, access: EffectiveAccess, query: FarmListQu
   ];
 }
 
-export async function listFarms(tx: Transaction, access: EffectiveAccess, query: FarmListQuery): Promise<ListPage<Farm>> {
+/** A lista de fazendas; a capa de cada item é resolvida só para a página, depois do escopo e dos filtros. */
+export async function listFarms(
+  tx: Transaction,
+  storage: StorageBucket,
+  access: EffectiveAccess,
+  query: FarmListQuery,
+): Promise<ListPage<FarmListItem>> {
   const page = await paginatedQuery(tx, farmList, query, {
     scope: farmScopeOf(access),
     filters: farmFilters(tx, access, query),
     searchAlso: farmSearchAlso(tx, query.q),
   });
-  return { ...page, items: await serialize(tx, page.items) };
+  const [items, covers] = await Promise.all([
+    serialize(tx, page.items),
+    farmCovers(
+      tx,
+      storage,
+      page.items.map((row) => row.id),
+    ),
+  ]);
+  return { ...page, items: items.map((farm) => ({ ...farm, cover: covers.get(farm.id) ?? null })) };
 }
 
 async function findRow(tx: Transaction, access: EffectiveAccess, id: string, lock = false): Promise<FarmRow | null> {
@@ -374,11 +390,13 @@ export async function farmVisible(tx: Transaction, access: EffectiveAccess, id: 
 
 /** A fazenda com a cadeia de indicação e a contagem de documentos, como `GET /:id`, `POST` e `PATCH` a devolvem. */
 async function withReferralChain(tx: Transaction, tenantId: string, farm: Farm): Promise<FarmDetail> {
-  const [counted] = await tx.select({ total: count() }).from(farmDocuments).where(eq(farmDocuments.farmId, farm.id));
+  const [documents] = await tx.select({ total: count() }).from(farmDocuments).where(eq(farmDocuments.farmId, farm.id));
+  const [photos] = await tx.select({ total: count() }).from(farmMedia).where(eq(farmMedia.farmId, farm.id));
   return {
     ...farm,
     referralChain: await readReferralChain(tx, tenantId, { kind: 'farm', id: farm.id }),
-    documentCount: counted?.total ?? 0,
+    documentCount: documents?.total ?? 0,
+    photoCount: photos?.total ?? 0,
   };
 }
 

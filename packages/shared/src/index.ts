@@ -206,6 +206,7 @@ export {
   FARM_DUPLICATE_REASON_LABELS,
   createFarmSchema,
   farmDetailSchema,
+  farmListItemSchema,
   farmDuplicateSchema,
   farmDuplicatesQuerySchema,
   farmFormSchema,
@@ -235,6 +236,7 @@ export type {
   CreateFarmInput,
   DocumentStatus,
   Farm,
+  FarmListItem,
   FarmDetail,
   FarmDuplicate,
   FarmDuplicateReason,
@@ -453,10 +455,13 @@ export {
   FARM_PHOTO_VARIANT_CONTENT_TYPES,
   FARM_PHOTO_VARIANT_EDGES,
   FARM_PHOTOS_PER_GALLERY_LIMIT,
+  FARM_PHOTO_CAPTION_MAX_LENGTH,
   attachFarmPhotoSchema,
+  setFarmCoverSchema,
+  updateFarmPhotoSchema,
   farmPhotoFilenameSchema,
   farmPhotoMatchesType,
   farmPhotoTypeOf,
   isHeicFilename,
 } from './farm-photo.js';
-export type { AttachFarmPhotoInput, FarmPhoto, FarmPhotoList } from './farm-photo.js';
+export type { AttachFarmPhotoInput, FarmPhoto, FarmPhotoList, SetFarmCoverInput, UpdateFarmPhotoInput } from './farm-photo.js';

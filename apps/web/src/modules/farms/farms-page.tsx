@@ -1,4 +1,4 @@
-import { FIELD_REGISTRY, LEVEL_LABELS, farmListQuerySchema, farmPriceSummary, municipalityLabel, type Farm } from '@crm/shared';
+import { FIELD_REGISTRY, LEVEL_LABELS, farmListQuerySchema, farmPriceSummary, municipalityLabel, type Farm, type FarmListItem } from '@crm/shared';
 import { Badge, Button, FarmCard } from '@crm/ui';
 import { useNavigate } from 'react-router';
 import { ListPage } from '../../listing/list-page.js';
@@ -7,6 +7,7 @@ import { useCan } from '../../shell/tenant-access.js';
 import { tenantPath } from '../../shell/tenant-path.js';
 import { useTenantSlug } from '../../shell/tenant-query.js';
 import { useAreaFormatter } from '../settings/display-context.js';
+import { FarmCover } from './farm-cover.js';
 import { FarmFilters } from './farm-filters.js';
 import { fetchFarms } from './farms-api.js';
 
@@ -26,7 +27,7 @@ export function FarmsPage() {
   const navigate = useNavigate();
   const canCreate = useCan('fazendas.criar');
   const formatArea = useAreaFormatter();
-  const open = (farm: Farm) => navigate(tenantPath(slug, `farms/${farm.id}`));
+  const open = (farm: FarmListItem) => navigate(tenantPath(slug, `farms/${farm.id}`));
 
   return (
     <div className="flex flex-col gap-gap-shell">
@@ -47,6 +48,7 @@ export function FarmsPage() {
         onRowClick={open}
         searchPlaceholder="Buscar fazenda"
         columns={[
+          { key: 'cover', label: <span className="sr-only">Capa</span>, width: 48, render: (farm) => <FarmCover cover={farm.cover} /> },
           { key: 'name', label: fields.name.label, strong: true, sortable: true, render: (farm) => farm.name },
           { key: 'municipality', label: fields.municipality_ibge_code.label, render: (farm) => municipalityLabel(farm.municipality) },
           { key: 'totalAreaHa', label: fields.total_area_ha.label, sortable: true, render: (farm) => formatArea(farm.totalAreaHa) },
@@ -64,6 +66,7 @@ export function FarmsPage() {
             price={farmPriceSummary(farm)}
             priceUnit={null}
             area={formatArea(farm.totalAreaHa)}
+            image={farm.cover?.thumbUrl}
             status={farm.commercialStatus.name}
             statusTone="neutral"
             onClick={() => open(farm)}

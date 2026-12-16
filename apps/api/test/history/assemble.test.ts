@@ -960,6 +960,66 @@ describe('foto da fazenda como filho (galeria no título, nome da galeria apagad
   });
 });
 
+describe('foto da fazenda: legenda e capa (título pelo campo alterado, coluna oculta sem entrada)', () => {
+  const FARM_ID = '0190a000-0000-7000-8000-0000000000f1';
+  const PHOTO_ID = '0190a000-0000-7000-8000-00000000b001';
+
+  const registry = {
+    farms: { label: 'Fazenda', gender: 'f', fields: { ...RECORD_COLUMNS, name: { type: 'text', label: 'Nome' } } },
+    farm_media: {
+      label: 'Foto',
+      gender: 'f',
+      fields: {
+        ...RECORD_COLUMNS,
+        farm_id: HIDDEN,
+        filename: HIDDEN,
+        caption: { type: 'text', label: 'Legenda', gender: 'f' },
+        is_cover: HIDDEN,
+        display_order: HIDDEN,
+      },
+    },
+  } satisfies Record<string, EntityMeta>;
+
+  const children: HistoryChildDeclaration[] = [
+    { entity: 'farm_media', parentColumn: 'farm_id', nameColumn: 'filename', titleFromChangedField: true },
+  ];
+  const assemble = (rows: AuditRow[], declarations = children) =>
+    assembleHistory(rows, {
+      ...base,
+      entity: 'farms',
+      entityId: FARM_ID,
+      registry,
+      children: declarations,
+      references: new Map(),
+    });
+  const photo = (changeId: string, field: string, oldValue: string | null, newValue: string | null) =>
+    row(changeId, field, oldValue, newValue, { entity: 'farm_media', entityId: PHOTO_ID });
+  // O estado da foto vem das linhas de criação: `farm_id` e `filename` a ligam à fazenda.
+  const created = [
+    photo('c1', 'id', null, PHOTO_ID),
+    photo('c1', 'farm_id', null, FARM_ID),
+    photo('c1', 'filename', null, 'IMG_4821.jpg'),
+  ];
+
+  it('só a legenda mudou: o título do filho e o da entrada são "Legenda alterada", no feminino', () => {
+    const [entry] = assemble([...created, photo('c2', 'caption', null, 'Curral')]).filter((item) => item.changeId === 'c2');
+    expect(entry?.title).toBe('Legenda alterada');
+    expect(entry?.children[0]?.title).toBe('Legenda alterada: IMG_4821.jpg');
+    expect(entry?.children[0]?.changes).toEqual([{ field: 'Legenda', from: null, to: 'Curral' }]);
+  });
+
+  it('sem `titleFromChangedField`, o título continua o do filho ("Foto alterada")', () => {
+    const plain = [{ entity: 'farm_media', parentColumn: 'farm_id', nameColumn: 'filename' }];
+    const entry = assemble([...created, photo('c2', 'caption', null, 'Curral')], plain).find((item) => item.changeId === 'c2');
+    expect(entry?.children[0]?.title).toBe('Foto alterada: IMG_4821.jpg');
+  });
+
+  it('trocar a capa (só `is_cover`, oculto) não gera entrada', () => {
+    const entries = assemble([...created, photo('c3', 'is_cover', 'false', 'true'), photo('c4', 'is_cover', 'true', 'false')]);
+    expect(entries.map((entry) => entry.changeId)).toEqual(['c1']);
+  });
+});
+
 describe('foto da fazenda: várias fotos do mesmo save numa linha (collapse)', () => {
   const FARM_ID = '0190a000-0000-7000-8000-0000000000f1';
   const SEDE = '0190a000-0000-7000-8000-00000000a001';
@@ -1055,7 +1115,10 @@ describe('foto da fazenda: várias fotos do mesmo save numa linha (collapse)', (
 
   it('fotos removidas: "2 fotos removidas de Sede"; adicionadas e removidas não se misturam', () => {
     const [entry] = assemble([...photo('c1', 1, SEDE, true), ...photo('c1', 2, SEDE, true), ...photo('c1', 3, SEDE)]);
-    expect(entry?.children.map((child) => child.title)).toEqual(['2 fotos removidas de Sede', 'Foto adicionada em Sede: IMG_3.jpg']);
+    expect(entry?.children.map((child) => child.title)).toEqual([
+      '2 fotos removidas de Sede',
+      'Foto adicionada em Sede: IMG_3.jpg',
+    ]);
   });
 
   it('saves diferentes não se juntam', () => {

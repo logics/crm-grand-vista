@@ -5,14 +5,18 @@ import {
   FARM_GALLERY_NAME_MAX_LENGTH,
   isHeicFilename,
   type FarmGallery,
+  type FarmPhoto,
 } from '@crm/shared';
-import { Button, Field, Input, MediaUploader, type MediaItem } from '@crm/ui';
+import { Button, Dialog, Field, Input, MediaUploader, type MediaItem, type MediaTileAction } from '@crm/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
+import { messageOf } from '../../lib/error-message.js';
 import { mediaId, mediaLoaded, recoverMediaUrl } from '../../lib/media-url-recovery.js';
 import { ErrorMessage } from '../../shell/error-message.js';
 import { LoadFailedState } from '../../shell/page-state.js';
-import { useTenantSlug } from '../../shell/tenant-query.js';
+import { tenantQueryKey, useTenantSlug } from '../../shell/tenant-query.js';
+import { setFarmCover, updateFarmPhoto } from './farms-api.js';
+import { FarmPhotoCaptionDialog } from './farm-photo-caption-dialog.js';
 import { galleryPhotosKey, useGalleryPhotos } from './gallery-photos.js';
 import { NEW_GALLERY, galleryUploads, useGalleryUploadsState } from './gallery-uploads.js';
 
@@ -34,6 +38,9 @@ export function GalleryTitle({ gallery }: { gallery: Pick<FarmGallery, 'name' | 
 
 /** Texto alternativo da miniatura: sem legenda, o nome da galeria e a posição ("Sede, foto 3"). */
 export const photoAlt = (galleryName: string, index: number) => `${galleryName}, foto ${index + 1}`;
+
+/** O selo da capa sobre a miniatura. */
+const COVER_BADGE = 'Capa';
 
 /** HEIC é recusado antes da fila, com a mensagem própria. */
 const screenPhoto = (file: File) => (isHeicFilename(file.name) ? FARM_PHOTO_HEIC_MESSAGE : null);
@@ -68,7 +75,7 @@ export function FarmGalleryGrid({ farmId, gallery, canEdit, onBack, actions, onO
   const photos = useGalleryPhotos(farmId, galleryId);
   const photosKey = galleryPhotosKey(slug, farmId, galleryId);
 
-  // A legenda (#235) vira o `alt` quando existir; até lá, o nome da galeria e a posição.
+  // A legenda é o `alt` da miniatura; sem ela, o nome da galeria e a posição.
   const galleryName = gallery?.name ?? name;
   const items: MediaItem[] = (photos.data?.items ?? []).map((photo, index) => ({
     id: photo.id,
@@ -76,7 +83,57 @@ export function FarmGalleryGrid({ farmId, gallery, canEdit, onBack, actions, onO
     name: photo.filename,
     alt: photo.caption ?? photoAlt(galleryName, index),
     thumbnail: photo.thumbUrl || undefined,
+    ...(photo.isCover ? { badge: COVER_BADGE } : {}),
   }));
+
+  const [captioning, setCaptioning] = useState<FarmPhoto | null>(null);
+  const [actionFailure, setActionFailure] = useState<string | null>(null);
+  /** O "⋯" da foto na grade, para devolver o foco quando o diálogo da legenda fecha. */
+  const tileMenuOf = (photo: FarmPhoto) =>
+    Array.from(document.querySelectorAll<HTMLElement>('button')).find(
+      (button) => button.getAttribute('aria-label') === `Ações de ${photo.filename}`,
+    ) ?? null;
+  const photoOf = (item: MediaItem) => photos.data?.items.find((photo) => photo.id === item.id);
+
+  /** A legenda grava, e a grade, o visualizador (mesma consulta) e o histórico da ficha releem. */
+  const saveCaption = async (photo: FarmPhoto, caption: string | null) => {
+    await updateFarmPhoto(slug, farmId, photo.id, { caption });
+    setCaptioning(null);
+    setActionFailure(null);
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: photosKey }),
+      queryClient.invalidateQueries({ queryKey: tenantQueryKey(slug, 'farms', farmId, 'history') }),
+    ]);
+  };
+
+  /** A capa é da fazenda: o selo muda de foto, mesmo se a anterior está em outra galeria, e a lista de fazendas muda de miniatura. */
+  const chooseCover = async (photo: FarmPhoto) => {
+    try {
+      await setFarmCover(slug, farmId, photo.id);
+      setActionFailure(null);
+    } catch (error) {
+      setActionFailure(messageOf(error, 'Não foi possível escolher a capa.'));
+    } finally {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: tenantQueryKey(slug, 'farms', farmId, 'galleries') }),
+        queryClient.invalidateQueries({ queryKey: tenantQueryKey(slug, 'farms') }),
+      ]);
+    }
+  };
+
+  const tileActions = canEdit
+    ? (item: MediaItem): MediaTileAction[] => {
+        const photo = photoOf(item);
+        if (!photo) return [];
+        return [
+          { label: 'Editar legenda', icon: 'pencil', onSelect: () => setCaptioning(photo) },
+          // Não há "deixar de ser capa": a que já é a capa não oferece o item.
+          ...(photo.isCover
+            ? []
+            : [{ label: 'Usar como capa', icon: 'image' as const, onSelect: () => void chooseCover(photo) }]),
+        ];
+      }
+    : undefined;
 
   return (
     <div className="flex flex-col gap-5">
@@ -98,7 +155,7 @@ export function FarmGalleryGrid({ farmId, gallery, canEdit, onBack, actions, onO
       {photos.isError && (
         <LoadFailedState inline title="Não foi possível carregar as fotos" onRetry={() => void photos.refetch()} />
       )}
-      {failure && <ErrorMessage>{failure}</ErrorMessage>}
+      {(failure ?? actionFailure) && <ErrorMessage>{failure ?? actionFailure}</ErrorMessage>}
       {!gallery && !createdId && (
         <Field label="Nome da galeria" error={nameError} className="max-w-96">
           <Input
@@ -116,6 +173,7 @@ export function FarmGalleryGrid({ farmId, gallery, canEdit, onBack, actions, onO
         maxSize={FARM_PHOTO_ORIGINAL_MAX_BYTES}
         screen={screenPhoto}
         onOpen={onOpenPhoto && ((item) => onOpenPhoto(item.id))}
+        tileActions={tileActions}
         onThumbnailError={(item) => recoverMediaUrl(queryClient, { queryKey: photosKey, media: mediaId(item.id, 'thumb') })}
         onThumbnailLoad={(item) => mediaLoaded(queryClient, mediaId(item.id, 'thumb'))}
         uploadLabel="Adicionar fotos"
@@ -123,6 +181,15 @@ export function FarmGalleryGrid({ farmId, gallery, canEdit, onBack, actions, onO
         placeholder="Fotos da galeria"
         disabled={!canEdit}
       />
+      <Dialog open={captioning !== null} onOpenChange={(open) => !open && setCaptioning(null)}>
+        {captioning && (
+          <FarmPhotoCaptionDialog
+            photo={captioning}
+            onSave={(caption) => saveCaption(captioning, caption)}
+            focusAfterClose={() => tileMenuOf(captioning)}
+          />
+        )}
+      </Dialog>
     </div>
   );
 }

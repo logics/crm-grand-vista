@@ -384,7 +384,7 @@ export const FIELD_REGISTRY = {
       },
       kind: HIDDEN,
       filename: HIDDEN,
-      caption: { type: 'text', label: 'Legenda' },
+      caption: { type: 'text', label: 'Legenda', gender: 'f' },
       upload_id: HIDDEN,
       content_type: HIDDEN,
       size_bytes: HIDDEN,

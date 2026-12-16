@@ -3,6 +3,7 @@
 // `accept` do seletor, pelo tipo declarado no envio e pela validação do nome.
 import { z } from 'zod';
 import { attachedFilenameSchema, fileExtensionOf } from './farm-document.js';
+import { optionalText } from './text.js';
 
 /** Extensão (sem ponto, minúscula) → `content-type` exato do original. HEIC não entra. */
 export const FARM_PHOTO_TYPES: Readonly<Record<string, string>> = {
@@ -98,3 +99,16 @@ export interface FarmPhoto {
 export interface FarmPhotoList {
   items: FarmPhoto[];
 }
+
+/** Tamanho máximo da legenda da foto, em caracteres. */
+export const FARM_PHOTO_CAPTION_MAX_LENGTH = 200;
+
+/** `PATCH /farms/:id/photos/:photoId`: a legenda, com até 200 caracteres; vazia vira nula. */
+export const updateFarmPhotoSchema = z.object({
+  caption: optionalText(FARM_PHOTO_CAPTION_MAX_LENGTH, 'A legenda'),
+});
+export type UpdateFarmPhotoInput = z.output<typeof updateFarmPhotoSchema>;
+
+/** `PUT /farms/:id/cover`: a foto escolhida como capa da fazenda. */
+export const setFarmCoverSchema = z.object({ photoId: z.uuid() });
+export type SetFarmCoverInput = z.output<typeof setFarmCoverSchema>;

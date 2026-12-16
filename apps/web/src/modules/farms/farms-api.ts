@@ -6,7 +6,6 @@ import {
   type AttachFarmDocumentInput,
   type UpdateFarmDocumentInput,
   type CreateFarmInput,
-  type Farm,
   type FarmDetail,
   type FarmDocument,
   type DispositionType,
@@ -15,7 +14,9 @@ import {
   type FarmGalleryInput,
   type FarmGalleryList,
   type FarmPhoto,
+  type FarmListItem,
   type FarmPhotoList,
+  type UpdateFarmPhotoInput,
   type AttachFarmPhotoInput,
   type FarmDuplicate,
   type FarmDuplicatesQuery,
@@ -52,10 +53,10 @@ function listParams(query: FarmListQuery): Record<string, string> {
   return params;
 }
 
-export async function fetchFarms(slug: string, query: FarmListQuery): Promise<ListPage<Farm>> {
+export async function fetchFarms(slug: string, query: FarmListQuery): Promise<ListPage<FarmListItem>> {
   const response = await api.e[':tenant'].farms.$get({ param: { tenant: slug }, query: listParams(query) });
   if (!response.ok) throw new Error(`Falha ao listar as fazendas: HTTP ${response.status}.`);
-  return (await response.json()) as ListPage<Farm>;
+  return (await response.json()) as ListPage<FarmListItem>;
 }
 
 async function readOptions(response: Response): Promise<FarmOptionsPage> {
@@ -258,4 +259,20 @@ export async function attachFarmPhoto(
   });
   if (response.status !== 201) throw await failure(response);
   return (await response.json()) as FarmPhoto;
+}
+
+/** Grava a legenda da foto (vazia vira nula na API); a recusa traz a mensagem pronta. */
+export async function updateFarmPhoto(slug: string, id: string, photoId: string, json: UpdateFarmPhotoInput): Promise<FarmPhoto> {
+  const response = await api.e[':tenant'].farms[':id'].photos[':photoId'].$patch({
+    param: { tenant: slug, id, photoId },
+    json,
+  });
+  if (response.status !== 200) throw await failure(response);
+  return (await response.json()) as FarmPhoto;
+}
+
+/** Faz da foto a capa da fazenda (de qualquer galeria dela). */
+export async function setFarmCover(slug: string, id: string, photoId: string): Promise<void> {
+  const response = await api.e[':tenant'].farms[':id'].cover.$put({ param: { tenant: slug, id }, json: { photoId } });
+  if (response.status !== 204) throw await failure(response);
 }
