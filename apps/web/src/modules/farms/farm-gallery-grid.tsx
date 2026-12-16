@@ -9,11 +9,11 @@ import {
 import { Button, Field, Input, MediaUploader, type MediaItem } from '@crm/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
-import { MEDIA_URL_STALE_TIME_MS, mediaId, mediaLoaded, recoverMediaUrl } from '../../lib/media-url-recovery.js';
+import { mediaId, mediaLoaded, recoverMediaUrl } from '../../lib/media-url-recovery.js';
 import { ErrorMessage } from '../../shell/error-message.js';
 import { LoadFailedState } from '../../shell/page-state.js';
-import { tenantQueryKey, useTenantQuery, useTenantSlug } from '../../shell/tenant-query.js';
-import { fetchGalleryPhotos } from './farms-api.js';
+import { useTenantSlug } from '../../shell/tenant-query.js';
+import { galleryPhotosKey, useGalleryPhotos } from './gallery-photos.js';
 import { NEW_GALLERY, galleryUploads, useGalleryUploadsState } from './gallery-uploads.js';
 
 // A grade de uma galeria (`docs/specs/fase-1-fazendas-galerias.md`): as fotos da galeria no
@@ -46,11 +46,13 @@ interface FarmGalleryGridProps {
   onBack?: () => void;
   /** O menu "⋯" da galeria (Renomear, Apagar galeria), montado pela seção. */
   actions?: ReactNode;
+  /** Clique na miniatura: a seção abre o visualizador nessa foto (`?media=`). */
+  onOpenPhoto?: (photoId: string) => void;
   /** A galeria acabou de ser criada pelo primeiro envio: a seção a põe na URL, antes de a lista a trazer, para a grade não sair da tela. */
   onCreated?: (id: string) => void;
 }
 
-export function FarmGalleryGrid({ farmId, gallery, canEdit, onBack, actions, onCreated }: FarmGalleryGridProps) {
+export function FarmGalleryGrid({ farmId, gallery, canEdit, onBack, actions, onOpenPhoto, onCreated }: FarmGalleryGridProps) {
   const slug = useTenantSlug();
   const queryClient = useQueryClient();
   // A fila de envio não é desta grade: mora no store do módulo e segue enviando quando a grade sai da
@@ -63,12 +65,8 @@ export function FarmGalleryGrid({ farmId, gallery, canEdit, onBack, actions, onC
   }, [uploads, onCreated]);
   const galleryId = gallery?.id ?? createdId;
 
-  const photos = useTenantQuery(
-    ['farms', farmId, 'galleries', galleryId, 'photos'],
-    (tenant) => fetchGalleryPhotos(tenant, farmId, galleryId!),
-    { enabled: galleryId !== null, staleTime: MEDIA_URL_STALE_TIME_MS },
-  );
-  const photosKey = tenantQueryKey(slug, 'farms', farmId, 'galleries', galleryId, 'photos');
+  const photos = useGalleryPhotos(farmId, galleryId);
+  const photosKey = galleryPhotosKey(slug, farmId, galleryId);
 
   // A legenda (#235) vira o `alt` quando existir; até lá, o nome da galeria e a posição.
   const galleryName = gallery?.name ?? name;
@@ -117,6 +115,7 @@ export function FarmGalleryGrid({ farmId, gallery, canEdit, onBack, actions, onC
         accept={FARM_PHOTO_ACCEPT}
         maxSize={FARM_PHOTO_ORIGINAL_MAX_BYTES}
         screen={screenPhoto}
+        onOpen={onOpenPhoto && ((item) => onOpenPhoto(item.id))}
         onThumbnailError={(item) => recoverMediaUrl(queryClient, { queryKey: photosKey, media: mediaId(item.id, 'thumb') })}
         onThumbnailLoad={(item) => mediaLoaded(queryClient, mediaId(item.id, 'thumb'))}
         uploadLabel="Adicionar fotos"

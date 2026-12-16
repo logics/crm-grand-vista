@@ -37,6 +37,8 @@ export type FileViewerProps = {
   onImageLoad?: (item: FileViewerItem) => void;
   /** No último item, no lugar do "Próximo". */
   end?: ReactNode;
+  /** Falha de uma ação (baixar, abrir a seguinte): o visualizador cobre a tela, então o aviso mora no rodapé dele. */
+  error?: string | null;
 };
 
 /** Distância horizontal mínima, em pixels de tela, para um toque valer como deslize. */
@@ -52,6 +54,7 @@ export function FileViewer({
   onImageError,
   onImageLoad,
   end,
+  error,
 }: FileViewerProps) {
   // Ao fechar, o índice vira nulo antes da saída terminar: o último item segue na tela até lá.
   const [lastIndex, setLastIndex] = useState(index ?? 0);
@@ -157,6 +160,11 @@ export function FileViewer({
               <Button variant="secondary" size="lg" icon="arrow-left" onClick={() => go(current - 1)}>
                 Anterior
               </Button>
+            )}
+            {error && (
+              <p role="alert" className="m-0 min-w-0 flex-1 text-sm text-text-on-inverse">
+                {error}
+              </p>
             )}
             <div className="ml-auto flex items-center">
               {last ? (

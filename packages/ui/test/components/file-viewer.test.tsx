@@ -153,6 +153,21 @@ describe('FileViewer', () => {
     expect(within(dialog).queryByRole('button', { name: 'Próximo' })).not.toBeInTheDocument();
   });
 
+  it('mostra a falha de uma ação no rodapé, como alerta', () => {
+    render(
+      <FileViewer
+        items={photos}
+        index={0}
+        onIndexChange={vi.fn()}
+        onClose={vi.fn()}
+        onDownload={vi.fn()}
+        onOpenInNewTab={vi.fn()}
+        error="Não foi possível baixar o arquivo. Tente de novo."
+      />,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível baixar o arquivo. Tente de novo.');
+  });
+
   it('PDF vai num iframe, sem img', async () => {
     const pdf: FileViewerItem = { id: 'd1', kind: 'pdf', src: 'https://silo.exemplo/d1/original', title: 'matricula.pdf' };
     render(
