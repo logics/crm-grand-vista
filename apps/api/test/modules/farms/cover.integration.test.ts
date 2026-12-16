@@ -285,7 +285,9 @@ describe('legenda e capa das fotos da fazenda', () => {
         await client.query('select id from farms where id = $1 for no key update', [farm]);
         const first = putCover(farm, a.id);
         await waiting(client, 1);
-        // B entra depois de A estar na fila da trava: a fila é FIFO, então B grava por último.
+        // A espera na trava da fazenda (confirmado em `pg_stat_activity`); B entra depois e a trava só solta
+        // com A e B pendentes. O que se afirma é o resultado: uma capa só, a de B. Sem a trava, A não espera e
+        // `waiting` esgota o prazo.
         const second = putCover(farm, b.id);
         await new Promise((resolve) => setTimeout(resolve, 750));
         await client.query('commit');
