@@ -524,8 +524,16 @@ export type Farm = z.infer<typeof farmSchema>;
 export const farmDetailSchema = farmSchema.extend({
   referralChain: referralChainOutputSchema,
   documentCount: z.number().int().min(0),
+  /** Fotos da fazenda, em todas as galerias. */
+  photoCount: z.number().int().min(0),
 });
 export type FarmDetail = z.infer<typeof farmDetailSchema>;
+
+/** A fazenda da lista: com a capa (a escolhida, senão a primeira foto da primeira galeria que tem foto) ou `null`. */
+export const farmListItemSchema = farmSchema.extend({
+  cover: z.object({ thumbUrl: z.string() }).nullable(),
+});
+export type FarmListItem = z.infer<typeof farmListItemSchema>;
 
 export const FARM_SORT_FIELDS = ['createdAt', 'name', 'totalAreaHa', 'askingPrice'] as const;
 

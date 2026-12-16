@@ -25,12 +25,14 @@ import {
   type AttachFarmPhotoInput,
   type FarmPhoto,
   type FarmPhotoList,
+  type UpdateFarmPhotoInput,
 } from '@crm/shared';
 import { and, asc, count, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { EffectiveAccess } from '../../authorization/effective-access.js';
 import { attachUpload, type VerifiedUpload } from '../../storage/attach.js';
 import type { UploadPurpose } from '../../storage/purposes.js';
 import { readUrl, type StorageBucket } from '../../storage/service.js';
+import { lockFarm } from './locks.js';
 import { batchChangeId } from './photo-batch.js';
 import { farmScopeOf } from './scope.js';
 import type { FarmRejection } from './service.js';
@@ -245,4 +247,135 @@ export async function attachFarmPhoto(
 export async function deletePhotos(tx: Transaction, writes: AuditedWrites, where: SQL): Promise<void> {
   await tx.select({ id: farmMedia.id }).from(farmMedia).where(where).for('update');
   await writes.delete(farmMedia, where);
+}
+
+/**
+ * Grava a legenda da foto por escrita auditada (`Legenda alterada: nome` no histórico). Fazenda com
+ * `FOR KEY SHARE` e foto com `FOR UPDATE`, como o `PATCH` do documento: não bloqueia a edição dos
+ * dados da fazenda. Foto de outra fazenda, inexistente ou fora do escopo é `not-found`; legenda
+ * igual à gravada não escreve nada (sem entrada no histórico).
+ */
+export async function updateFarmPhoto(
+  tx: Transaction,
+  actor: Actor,
+  access: EffectiveAccess,
+  storage: StorageBucket,
+  farmId: string,
+  photoId: string,
+  input: UpdateFarmPhotoInput,
+): Promise<FarmPhoto | 'not-found'> {
+  const [farm] = await tx
+    .select({ id: farms.id })
+    .from(farms)
+    .where(and(eq(farms.id, farmId), farmScopeOf(access)))
+    .for('key share', { of: farms });
+  if (!farm) return 'not-found';
+  const [current] = await tx
+    .select()
+    .from(farmMedia)
+    .where(and(eq(farmMedia.id, photoId), eq(farmMedia.farmId, farmId)))
+    .for('update');
+  if (!current) return 'not-found';
+
+  if (input.caption !== current.caption) {
+    await auditedWrites(tx, actor).update(farmMedia, { caption: input.caption }, eq(farmMedia.id, photoId));
+  }
+  const photo = { ...current, caption: input.caption };
+  const [upload] = await tx.select().from(storageUploads).where(eq(storageUploads.id, photo.uploadId));
+  return serialize(storage, photo, upload!);
+}
+
+/**
+ * Faz da foto a capa da fazenda. A fazenda é travada com `FOR NO KEY UPDATE` (ordem fixa fazenda →
+ * fotos): trocas simultâneas se enfileiram nela e terminam com uma capa só, a do último save. A atual
+ * é desmarcada antes de marcar a nova, porque o índice único parcial `(farm_id) WHERE is_cover` não é
+ * adiável. Sem `auditedWrites`, de propósito: `is_cover` é oculto no histórico (a capa é escolha de
+ * vitrine, como a ordem), e uma linha de auditoria por troca só encheria a paginação com saves que
+ * nunca aparecem (mesma regra de `reorderFarmGalleries`).
+ */
+export async function setFarmCover(
+  tx: Transaction,
+  access: EffectiveAccess,
+  farmId: string,
+  photoId: string,
+): Promise<'ok' | 'not-found'> {
+  if (!(await lockFarm(tx, access, farmId))) return 'not-found';
+  const [photo] = await tx
+    .select({ id: farmMedia.id, isCover: farmMedia.isCover })
+    .from(farmMedia)
+    .where(and(eq(farmMedia.id, photoId), eq(farmMedia.farmId, farmId), eq(farmMedia.kind, 'photo')))
+    .for('update');
+  if (!photo) return 'not-found';
+  if (photo.isCover) return 'ok';
+  await tx
+    .update(farmMedia)
+    .set({ isCover: false })
+    .where(and(eq(farmMedia.farmId, farmId), eq(farmMedia.isCover, true)));
+  await tx.update(farmMedia).set({ isCover: true }).where(eq(farmMedia.id, photoId));
+  return 'ok';
+}
+
+/**
+ * A capa de cada fazenda dada (a página da lista, já recortada pelo escopo): a foto marcada; senão a
+ * primeira foto da primeira galeria que tem foto, por `(display_order, id)` de cada uma; sem foto,
+ * nada. Uma consulta com `LATERAL ... LIMIT 1` por fazenda, que anda pelo índice da capa e pelo
+ * `(gallery_id, display_order, id)`, em vez de ordenar todas as fotos.
+ */
+export async function farmCovers(
+  tx: Transaction,
+  storage: StorageBucket,
+  farmIds: readonly string[],
+): Promise<Map<string, { thumbUrl: string }>> {
+  const covers = new Map<string, { thumbUrl: string }>();
+  if (farmIds.length === 0) return covers;
+  const ids = sql.join(
+    farmIds.map((id) => sql`(${id}::uuid)`),
+    sql`, `,
+  );
+  const rows = await tx.execute<{ farm_id: string; filename: string; upload_id: string }>(sql`
+    select f.id as farm_id,
+           coalesce(chosen.filename, derived.filename) as filename,
+           coalesce(chosen.upload_id, derived.upload_id) as upload_id
+    from (values ${ids}) as f(id)
+    left join lateral (
+      select media.filename, media.upload_id
+      from farm_media media
+      where media.farm_id = f.id and media.is_cover
+      limit 1
+    ) chosen on true
+    left join lateral (
+      select first.filename, first.upload_id
+      from farm_galleries gallery
+      cross join lateral (
+        select media.filename, media.upload_id
+        from farm_media media
+        where media.gallery_id = gallery.id and media.kind = 'photo'
+        order by media.display_order, media.id
+        limit 1
+      ) first
+      where gallery.farm_id = f.id
+      order by gallery.display_order, gallery.id
+      limit 1
+    ) derived on true
+  `);
+  const found = rows.rows.filter((row) => row.upload_id !== null);
+  if (found.length === 0) return covers;
+  const uploads = await tx
+    .select()
+    .from(storageUploads)
+    .where(
+      inArray(
+        storageUploads.id,
+        found.map((row) => row.upload_id),
+      ),
+    );
+  const uploadById = new Map(uploads.map((upload) => [upload.id, upload]));
+  await Promise.all(
+    found.map(async (row) => {
+      const upload = uploadById.get(row.upload_id);
+      const thumbUrl = upload ? await variantUrl(storage, upload, 'thumb', row.filename) : '';
+      if (thumbUrl) covers.set(row.farm_id, { thumbUrl });
+    }),
+  );
+  return covers;
 }

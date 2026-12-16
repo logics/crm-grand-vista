@@ -15,7 +15,9 @@ import {
   attachFarmDocumentSchema,
   attachFarmPhotoSchema,
   reorderFarmGalleriesSchema,
+  setFarmCoverSchema,
   updateFarmDocumentSchema,
+  updateFarmPhotoSchema,
   updateFarmSchema,
 } from '@crm/shared';
 import { zValidator } from '@hono/zod-validator';
@@ -41,7 +43,15 @@ import {
   renameFarmGallery,
   reorderFarmGalleries,
 } from './galleries.js';
-import { attachFarmPhoto, FARM_PHOTO_PURPOSE, listGalleryPhotos, photoAttachable, photoTypeMismatch } from './photos.js';
+import {
+  attachFarmPhoto,
+  FARM_PHOTO_PURPOSE,
+  listGalleryPhotos,
+  photoAttachable,
+  photoTypeMismatch,
+  setFarmCover,
+  updateFarmPhoto,
+} from './photos.js';
 import { UploadRejectedError, uploadErrorResponse, verifyUpload, type VerifiedUpload } from '../../storage/attach.js';
 import type { UploadPurpose } from '../../storage/purposes.js';
 import type { StorageBucket } from '../../storage/service.js';
@@ -148,7 +158,7 @@ export function createFarmsRoutes({ storage }: { storage: StorageBucket }) {
   return new Hono<TenantEnv>()
     .get('/', canView(), zValidator('query', farmListQuerySchema), async (c) => {
       const query = c.req.valid('query');
-      return c.json(await c.var.withTenant((tx) => listFarms(tx, c.var.access, query)), 200);
+      return c.json(await c.var.withTenant((tx) => listFarms(tx, storage, c.var.access, query)), 200);
     })
     .post('/', requirePermission('fazendas.criar'), zValidator('json', createFarmSchema), async (c) => {
       const { tenant, userId, access, withTenant } = c.var;
@@ -291,6 +301,33 @@ export function createFarmsRoutes({ storage }: { storage: StorageBucket }) {
         });
       },
     )
+    .patch(
+      '/:id/photos/:photoId',
+      requirePermission('fazendas.editar'),
+      zValidator('json', updateFarmPhotoSchema),
+      async (c) => {
+        if (!isId(c) || !idSchema.safeParse(c.req.param('photoId')).success) return c.json(notFound, 404);
+        const { tenant, userId, access, withTenant } = c.var;
+        const result = await withTenant((tx) =>
+          updateFarmPhoto(
+            tx,
+            { tenantId: tenant.id, userId },
+            access,
+            storage,
+            c.req.param('id'),
+            c.req.param('photoId'),
+            c.req.valid('json'),
+          ),
+        );
+        return result === 'not-found' ? c.json(notFound, 404) : c.json(result, 200);
+      },
+    )
+    .put('/:id/cover', requirePermission('fazendas.editar'), zValidator('json', setFarmCoverSchema), async (c) => {
+      if (!isId(c)) return c.json(notFound, 404);
+      const { access, withTenant } = c.var;
+      const result = await withTenant((tx) => setFarmCover(tx, access, c.req.param('id'), c.req.valid('json').photoId));
+      return result === 'ok' ? c.body(null, 204) : c.json(notFound, 404);
+    })
     .get('/:id/documents', canView(), async (c) => {
       if (!isId(c)) return c.json(notFound, 404);
       const { access, withTenant } = c.var;
@@ -403,6 +440,8 @@ export function createFarmsRoutes({ storage }: { storage: StorageBucket }) {
             nameColumn: 'filename',
             // As fotos de um mesmo lote e galeria viram uma linha só: "12 fotos adicionadas em Sede".
             collapse: { by: 'gallery_id' },
+            // A foto só tem a legenda visível para alterar: "Legenda alterada: IMG_4821.jpg".
+            titleFromChangedField: true,
             // Foto é feminino: "Foto adicionada em Sede: IMG_4821.jpg", "Foto removida de Sede: …".
             qualifier: { column: 'gallery_id', kinds: ['created', 'deleted'], format: (gallery) => gallery, placement: 'prefix', prepositions: { created: 'em', deleted: 'de' } },
           },

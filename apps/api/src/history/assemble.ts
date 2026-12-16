@@ -91,6 +91,12 @@ export interface HistoryChildDeclaration<Table extends string = string> {
    */
   collapse?: { by: string };
   /**
+   * Na alteração com uma única mudança visível, o título nomeia o campo que mudou, não o filho:
+   * "Legenda alterada: IMG_4821.jpg" em vez de "Foto alterada: IMG_4821.jpg". Com mais de uma
+   * mudança, segue o título do filho.
+   */
+  titleFromChangedField?: boolean;
+  /**
    * Se o leitor vê o filho — a quarta camada de controle de acesso. Decide uma
    * vez por filho, sobre o último estado dele (o de antes da exclusão, se foi
    * excluído), e vale para todos os saves dele. Roda antes da paginação: filho
@@ -488,7 +494,11 @@ function childrenOf(sources: readonly ChildSource[], changeId: string, options: 
       if (kind === 'updated' && changes.length === 0) return [];
 
       const verb = declaration.verbs?.[kind] ?? CHILD_VERBS[kind];
-      const shortTitle = labelWith(verb, meta);
+      const [onlyChange] = changes;
+      const shortTitle =
+        declaration.titleFromChangedField && kind === 'updated' && changes.length === 1 && onlyChange
+          ? labelWith(verb, { label: onlyChange.change.field, gender: onlyChange.gender })
+          : labelWith(verb, meta);
       const qualifierField = fields.find((field) => field.column === declaration.qualifier?.column);
       const title = declaration.collapse
         ? groupTitle(declaration, meta, kind, qualifierValue(declaration, state, qualifierField, options), verb)
