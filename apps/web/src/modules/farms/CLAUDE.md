@@ -57,3 +57,10 @@ Lista, ficha e formulário de fazendas (cadastro mínimo, #145; técnico e comer
 - URLs assinadas (`preview` do índice e `thumb` da grade) têm `staleTime` de `MEDIA_URL_STALE_TIME_MS`; a miniatura que falha pede a lista de novo uma vez só (`recoverMediaUrl`/`mediaLoaded` de `src/lib/media-url-recovery.ts`).
 - Apagar galeria avisa quantas fotos saem junto (`deletionNotice`) e remove do cache as fotos da galeria apagada, para não relê-las (404).
 - Falhas de ação vão ao `ErrorMessage` da casca com `messageOf` (`src/lib/error-message.ts`); falha de carga, ao `LoadFailedState inline`.
+
+## Visualizador da galeria (issue #233)
+
+- `farm-photo-viewer.tsx` liga o `FileViewer` do DS às fotos da galeria aberta, em `display`; mora na seção (não na grade, que é remontada ao trocar de galeria). `gallery-photos.ts` guarda a consulta da lista de fotos (`useGalleryPhotos`), que a grade e o visualizador compartilham.
+- URL: `?media=<id>` (com `?gallery=`). `patchParams` continua o único escritor dos parâmetros e agora também aceita `replace`/`state`; `media` sai sempre que a chamada não a pede. Abrir empilha uma entrada com `state.viewer`, folhear troca a foto com `replace` (mantendo o `state`), e Fechar faz `navigate(-1)` se a entrada é a empilhada na abertura, ou só tira o parâmetro (aberto direto pela URL). O "voltar" do navegador fecha. `?media=` de foto que a galeria não tem é removido.
+- "Próxima galeria: Lavoura →" (slot `end`, só no último item e se há galeria seguinte): busca a lista dela pelo cache (`fetchGalleryPhotosCached`), troca a entrada atual por `?gallery=<seguinte>` e empilha `?gallery=<seguinte>&media=<primeira>`; assim Fechar e o "voltar" param na grade da seguinte, não na da anterior. Seguinte sem fotos: só abre a grade dela. A falha vai ao rodapé do visualizador (`error`).
+- "Baixar" pede `GET /uploads/:id/url?disposition=attachment` (original) no clique; "Abrir em nova aba" abre a própria `display` (`window.open`, sem pedido). A imagem que falha pede a lista uma vez (`recoverMediaUrl`, variante `display`).
