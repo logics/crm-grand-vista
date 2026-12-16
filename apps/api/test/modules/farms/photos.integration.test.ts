@@ -461,6 +461,56 @@ describe('fotos da galeria da fazenda', () => {
       const left = await db.withTenant(tenant.id, (tx) => tx.select().from(farmGalleries).where(eq(farmGalleries.farmId, id)));
       expect(left).toEqual([]);
     });
+
+    const VARIANTS = ['original', 'display', 'thumb'] as const;
+    const keysOf = async (photoList: PhotoBody[]) =>
+      Promise.all(
+        photoList.flatMap((photo) => VARIANTS.map(async (variant) => storageKey((await uploadRow(photo.uploadId))!, variant))),
+      );
+    const inactiveFarmWithPhotos = async (name: string) => {
+      const id = await createFarm(name, managerCookie);
+      const first = await createGallery(id, 'Sede');
+      const second = await createGallery(id, 'Represa');
+      const uploaded = [await attachPhoto('sede-1.jpg', first, id), await attachPhoto('represa-1.png', second, id)];
+      const patched = await app.request(farmUrl(id), jsonRequest('PATCH', { commercialStatusId: inactiveId }, managerCookie));
+      expect(patched.status).toBe(200);
+      return { id, galleryIds: [first, second], uploaded };
+    };
+
+    it('a limpeza apaga do storage as três variantes de cada foto da fazenda excluída, e as linhas dos envios', async () => {
+      const { id, uploaded } = await inactiveFarmWithPhotos('Fazenda da limpeza');
+      const keys = await keysOf(uploaded);
+      expect(keys).toHaveLength(6);
+      for (const key of keys) expect(await objectExists(key)).toBe(true);
+
+      const response = await app.request(farmUrl(id), { method: 'DELETE', headers: { cookie: managerCookie } });
+      expect(response.status).toBe(204);
+
+      const executor = createPeriodicExecutor({
+        tasks: [createStorageCleanupTask({ storage: { client: s3, bucket: env.R2_BUCKET }, logger: console })],
+        listTenants: async () => [{ id: tenant.id, slug: tenant.slug }],
+        withTenant: (tenantId, fn) => db.withTenant(tenantId, fn),
+        logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      });
+      await executor.runOnce(STORAGE_CLEANUP_TASK);
+      for (const key of keys) expect(await objectExists(key)).toBe(false);
+      for (const photo of uploaded) expect(await uploadRow(photo.uploadId)).toBeUndefined();
+    });
+
+    it('rede: DELETE FROM farms direto, como crm_app na empresa, leva galerias e fotos pelo CASCADE e libera os envios', async () => {
+      const { id, galleryIds, uploaded } = await inactiveFarmWithPhotos('Fazenda da rede');
+
+      await db.withTenant(tenant.id, (tx) => tx.execute(sql`delete from farms where id = ${id}`));
+
+      const galleryRows = await db.withTenant(tenant.id, (tx) =>
+        tx.select().from(farmGalleries).where(eq(farmGalleries.farmId, id)),
+      );
+      const mediaRows = await db.withTenant(tenant.id, (tx) => tx.select().from(farmMedia).where(eq(farmMedia.farmId, id)));
+      expect(galleryIds).toHaveLength(2);
+      expect(galleryRows).toEqual([]);
+      expect(mediaRows).toEqual([]);
+      for (const photo of uploaded) expect((await uploadRow(photo.uploadId))?.status).toBe('deleting');
+    });
   });
   describe('lote de envio', () => {
     const BATCH = '0190a000-0000-7000-8000-00000000b001';
