@@ -16,6 +16,7 @@ import {
   documentCategories,
   farmDocuments,
   farmGalleries,
+  farmMedia,
   farms,
   referralLinks,
   storageUploads,
@@ -70,7 +71,7 @@ const sweepUpload = { id: '' };
 
 /** Envio `pending` com objeto no bucket e categoria que a amostra do `POST /farms/:id/documents` anexa; criados no `beforeAll`. */
 const sweepDocument = { uploadId: '', categoryId: '' };
-const sweepPhoto = { uploadId: '' };
+const sweepPhoto = { uploadId: '', id: '' };
 
 /** Documento já anexado à fazenda da varredura, que a amostra do `PATCH` edita; criado no `beforeAll`. */
 const sweepAttached = { id: '' };
@@ -211,6 +212,14 @@ const SAMPLES: Record<string, (actor: Actor, tenantSlug: string) => Sample> = {
   'POST /e/:tenant/farms/:id/galleries/:galleryId/photos': (_actor, tenantSlug) => ({
     path: `/e/${tenantSlug}/farms/${sweepFarm.id}/galleries/${sweepGalleries.id}/photos`,
     body: { uploadId: sweepPhoto.uploadId, filename: 'varredura.jpg', ...FLAG_PROBE },
+  }),
+  'PATCH /e/:tenant/farms/:id/photos/:photoId': (_actor, tenantSlug) => ({
+    path: `/e/${tenantSlug}/farms/${sweepFarm.id}/photos/${sweepPhoto.id}`,
+    body: { caption: 'Legenda da varredura', ...FLAG_PROBE },
+  }),
+  'PUT /e/:tenant/farms/:id/cover': (_actor, tenantSlug) => ({
+    path: `/e/${tenantSlug}/farms/${sweepFarm.id}/cover`,
+    body: { photoId: sweepPhoto.id, ...FLAG_PROBE },
   }),
   'GET /e/:tenant/farms/:id/history': (_actor, tenantSlug) => ({
     path: `/e/${tenantSlug}/farms/${sweepFarm.id}/history`,
@@ -394,6 +403,25 @@ describe('varredura das respostas da API', () => {
           { tenantId: tenant.id, farmId: orderFarm!.id, name: 'Segunda', displayOrder: 1 },
         ])
         .returning({ id: farmGalleries.id });
+      // Uma foto já anexada, que as amostras da legenda e da capa alcançam.
+      const [photoUpload] = await tx
+        .insert(storageUploads)
+        .values({ tenantId: tenant.id, purpose: 'farm_photo', status: 'attached', variants: [], expiresAt: new Date() })
+        .returning({ id: storageUploads.id });
+      const [attachedPhoto] = await tx
+        .insert(farmMedia)
+        .values({
+          tenantId: tenant.id,
+          farmId: farm!.id,
+          galleryId: renamable!.id,
+          kind: 'photo',
+          uploadId: photoUpload!.id,
+          filename: 'varredura-anexada.jpg',
+          contentType: 'image/jpeg',
+          sizeBytes: 1,
+        })
+        .returning({ id: farmMedia.id });
+      sweepPhoto.id = attachedPhoto!.id;
       sweepGalleries.orderFarmId = orderFarm!.id;
       sweepGalleries.orderIds = ordered.map(({ id }) => id).reverse();
     });
