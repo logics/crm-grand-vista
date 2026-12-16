@@ -31,23 +31,20 @@ import { deleteFarm, fetchFarm, fetchFarmHistory } from './farms-api.js';
  * pedem "serão apagados". Nulo sem fotos nem documentos.
  */
 function deletionWarning(photoCount: number, documentCount: number): string | null {
-  const hasPhotos = photoCount > 0;
-  const hasDocuments = documentCount > 0;
-  if (hasPhotos && hasDocuments) {
-    const photos = photoCount === 1 ? 'A foto' : `As ${photoCount} fotos`;
-    const documents = documentCount === 1 ? 'o documento' : `os ${documentCount} documentos`;
-    return `${photos} e ${documents} da fazenda também serão apagados, sem possibilidade de recuperação.`;
-  }
-  if (hasPhotos) {
-    const [subject, verb] = photoCount === 1 ? ['A foto', 'será apagada'] : [`As ${photoCount} fotos`, 'serão apagadas'];
-    return `${subject} da fazenda também ${verb}, sem possibilidade de recuperação.`;
-  }
-  if (hasDocuments) {
-    const [subject, verb] =
-      documentCount === 1 ? ['O documento', 'será apagado'] : [`Os ${documentCount} documentos`, 'serão apagados'];
-    return `${subject} da fazenda também ${verb}, sem possibilidade de recuperação.`;
-  }
-  return null;
+  const items = [
+    { count: photoCount, one: 'a foto', many: `as ${photoCount} fotos`, verbs: ['será apagada', 'serão apagadas'] },
+    {
+      count: documentCount,
+      one: 'o documento',
+      many: `os ${documentCount} documentos`,
+      verbs: ['será apagado', 'serão apagados'],
+    },
+  ].filter((item) => item.count > 0);
+  const [first, second] = items;
+  if (!first) return null;
+  const subject = items.map((item) => (item.count === 1 ? item.one : item.many)).join(' e ');
+  const verb = second ? 'serão apagados' : first.verbs[first.count === 1 ? 0 : 1];
+  return `${subject.charAt(0).toUpperCase()}${subject.slice(1)} da fazenda também ${verb}, sem possibilidade de recuperação.`;
 }
 
 /** Ficha da fazenda: cabeçalho e as seções registradas. */
