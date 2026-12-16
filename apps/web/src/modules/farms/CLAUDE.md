@@ -64,3 +64,9 @@ Lista, ficha e formulário de fazendas (cadastro mínimo, #145; técnico e comer
 - `?media=<id>` é escrito só por `patchParams`, que sempre remove `media` quando a chamada não a pede. A entrada que a abertura empilha leva `state.viewer`: Fechar a desfaz com `navigate(-1)`; aberto direto pela URL, só tira o parâmetro. Folhear usa `replace`.
 - Ao cruzar para a galeria seguinte, a entrada atual é trocada por `?gallery=<seguinte>` e a primeira foto é empilhada à frente, para Fechar e o "voltar" pararem na grade da seguinte, não na da anterior. Seguinte sem fotos: abre só a grade. Falhas de "Baixar" e da troca vão ao rodapé do visualizador (`error`).
 - "Baixar" pede o original com `disposition=attachment` no clique; "Abrir em nova aba" abre a própria `display`, sem pedido.
+
+## Legenda e capa (issue #235)
+
+- O menu "⋯" do ladrilho (`tileActions` do `MediaUploader`) só existe com `fazendas.editar` e tem "Editar legenda" e "Usar como capa" (a foto que já é a capa não oferece o segundo: não há "deixar de ser capa"). A capa é da fazenda, não da galeria: depois de `PUT /cover` a grade invalida as consultas de todas as galerias (`['farms', id, 'galleries']`, que cobre as listas de fotos) e a lista de fazendas, para o selo "Capa" mudar de foto mesmo entre galerias.
+- `farm-photo-caption-dialog.tsx`: o diálogo da legenda (até 200 caracteres; vazia vai como `null`; a recusa da API fica no campo). Salvar relê a lista de fotos da galeria (a mesma do visualizador, que mostra a legenda) e o histórico da ficha.
+- `farm-cover.tsx`: a capa na primeira coluna da lista de fazendas (48 × 36 px, decorativa, ou o espaço em areia); o `FarmCard` do celular recebe `cover.thumbUrl` em `image`. `fetchFarms` devolve `FarmListItem` (`cover: { thumbUrl } | null`).

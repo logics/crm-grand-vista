@@ -51,6 +51,7 @@ const farm = (overrides = {}) => ({
   crops: [],
   owners: [owner('Maria', true)],
   createdAt: '2026-01-02T10:00:00.000Z',
+  cover: null,
   ...overrides,
 });
 
@@ -324,5 +325,43 @@ describe('lista de fazendas: filtro "Indicado por" (critério 20)', () => {
     expect(await screen.findByRole('combobox', { name: 'Indicado por (interno)' })).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Indicado por (contato)' })).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Indicado por (contato)' })).not.toBeInTheDocument();
+  });
+});
+
+describe('lista de fazendas: capa (#235)', () => {
+  const withCover = farm({ cover: { thumbUrl: 'https://cdn.exemplo/capa.webp' } });
+  const without = farm({ id: 'f2', name: 'Sítio Boa Esperança', cover: null });
+
+  it('a primeira coluna do DataTable traz a miniatura da capa, e o espaço em areia sem capa', async () => {
+    open('', { items: [withCover, without] });
+
+    const table = await screen.findByRole('table');
+    const [, first, second] = within(table).getAllByRole('row');
+    const thumb = first!.querySelector('img');
+    expect(thumb).toHaveAttribute('src', 'https://cdn.exemplo/capa.webp');
+    // decorativa: o nome da fazenda já está na linha
+    expect(thumb).toHaveAttribute('alt', '');
+    expect(second!.querySelector('img')).toBeNull();
+    expect(within(second!).getByTestId('farm-cover-placeholder')).toBeInTheDocument();
+  });
+
+  it('a coluna da capa tem 48 px e cabeçalho só para leitor de tela', async () => {
+    open('', { items: [withCover] });
+    const header = (await screen.findAllByRole('columnheader'))[0]!;
+    expect(header).toHaveStyle({ width: '48px' });
+    expect(header).toHaveTextContent('Capa');
+  });
+
+  it('no celular, o FarmCard recebe a miniatura como imagem; sem capa, fica o espaço reservado', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === belowQuery('mobile') || query === belowQuery('rail'),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    open('', { items: [withCover, without] });
+
+    const cards = within(await screen.findByRole('list', { name: 'Resultados' })).getAllByRole('listitem');
+    expect(cards[0]!.querySelector('img')).toHaveAttribute('src', 'https://cdn.exemplo/capa.webp');
+    expect(cards[1]!.querySelector('img')).toBeNull();
   });
 });

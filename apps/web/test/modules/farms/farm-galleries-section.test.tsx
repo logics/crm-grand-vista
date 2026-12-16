@@ -19,6 +19,10 @@ vi.mock('../../../src/storage/upload-file.js', () => ({ uploadFile }));
 
 /** Quando definida, o POST de anexar foto espera por ela: a gravação fica em voo o tempo que o teste quiser. */
 let attachGate: Promise<void> | null = null;
+const photoWrites: { photoId: string; caption: string | null }[] = [];
+const coverWrites: string[] = [];
+/** Quando definida, o PATCH da legenda é recusado com esta mensagem. */
+let captionRefusal: string | null = null;
 
 const TAKEN = 'Já existe uma galeria com este nome nesta fazenda.';
 const GALLERIES = '/e/grand-vista/farms/f1/galleries';
@@ -37,13 +41,15 @@ interface Photo {
   id: string;
   filename: string;
   caption: string | null;
+  isCover: boolean;
   thumbUrl: string;
   displayUrl: string;
 }
-const photo = (id: string, filename: string, caption: string | null = null): Photo => ({
+const photo = (id: string, filename: string, caption: string | null = null, isCover = false): Photo => ({
   id,
   filename,
   caption,
+  isCover,
   thumbUrl: `https://silo.exemplo/${id}/thumb`,
   displayUrl: `https://silo.exemplo/${id}/display`,
 });
@@ -79,6 +85,21 @@ function open(
       const method = request?.method ?? init?.method ?? 'GET';
       const photosPath = url.pathname.match(/\/galleries\/([^/]+)\/photos$/);
       if (method === 'GET' && photosPath) return json({ items: photosOf[photosPath[1]!] ?? [] });
+      const photoPatch = url.pathname.match(/\/farms\/f1\/photos\/([^/]+)$/);
+      if (method === 'PATCH' && photoPatch) {
+        const sent = JSON.parse(request ? await request.clone().text() : String(init?.body)) as { caption: string | null };
+        photoWrites.push({ photoId: photoPatch[1]!, caption: sent.caption });
+        if (captionRefusal) return json({ error: { code: 'validation', message: captionRefusal, field: 'caption' } }, 400);
+        const target = Object.values(photosOf).flat().find((candidate) => candidate.id === photoPatch[1])!;
+        target.caption = sent.caption;
+        return json(target);
+      }
+      if (method === 'PUT' && url.pathname === '/e/grand-vista/farms/f1/cover') {
+        const sent = JSON.parse(request ? await request.clone().text() : String(init?.body)) as { photoId: string };
+        coverWrites.push(sent.photoId);
+        for (const each of Object.values(photosOf).flat()) each.isCover = each.id === sent.photoId;
+        return new Response(null, { status: 204 });
+      }
       if (method === 'GET' || !url.pathname.startsWith(GALLERIES)) return real(input, init);
       const raw = request ? await request.clone().text() : String(init?.body ?? '');
       const body = raw ? (JSON.parse(raw) as { name?: string; ids?: string[] }) : undefined;
@@ -125,6 +146,9 @@ function open(
 }
 
 beforeEach(() => {
+  photoWrites.length = 0;
+  coverWrites.length = 0;
+  captionRefusal = null;
   let sent = 0;
   const variant = (type: string) => ({ blob: new Blob(['v'], { type }), type, width: 2, height: 2 });
   generatePhotoVariants
@@ -664,5 +688,112 @@ describe('fila de envio fora da grade (lote)', () => {
     await choose(user, jpeg('IMG_3.jpg'));
     await waitFor(() => expect(next.attached).toHaveLength(1));
     expect(next.attached[0]!.body.batchId).not.toBe(visit.attached[0]!.body.batchId);
+  });
+});
+
+describe('galerias da fazenda: legenda e capa pelo menu "⋯" (#235)', () => {
+  const sede = () => [photo('p1', 'IMG_1.jpg', null, true), photo('p2', 'IMG_2.jpg')];
+  const menuOf = async (user: ReturnType<typeof userEvent.setup>, filename: string) =>
+    user.click(await screen.findByRole('button', { name: `Ações de ${filename}` }));
+
+  it('o selo "Capa" marca só a foto escolhida', async () => {
+    open([gallery('g1', 'Sede', 2)], undefined, undefined, { g1: sede() });
+    const list = await screen.findByRole('list', { name: 'Mídia enviada' });
+    expect(within(within(list).getByRole('listitem', { name: 'IMG_1.jpg' })).getByText('Capa')).toBeInTheDocument();
+    expect(within(within(list).getByRole('listitem', { name: 'IMG_2.jpg' })).queryByText('Capa')).not.toBeInTheDocument();
+  });
+
+  it('o menu da foto tem "Editar legenda" e "Usar como capa"; a que já é a capa não oferece o segundo', async () => {
+    open([gallery('g1', 'Sede', 2)], undefined, undefined, { g1: sede() });
+    const user = userEvent.setup();
+
+    await menuOf(user, 'IMG_2.jpg');
+    expect(screen.getByRole('button', { name: 'Editar legenda' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Usar como capa' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+
+    await menuOf(user, 'IMG_1.jpg');
+    expect(screen.getByRole('button', { name: 'Editar legenda' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Usar como capa' })).not.toBeInTheDocument();
+  });
+
+  it('"Usar como capa" grava a escolha e move o selo para a outra foto', async () => {
+    open([gallery('g1', 'Sede', 2)], undefined, undefined, { g1: sede() });
+    const user = userEvent.setup();
+
+    await menuOf(user, 'IMG_2.jpg');
+    await user.click(screen.getByRole('button', { name: 'Usar como capa' }));
+
+    expect(coverWrites).toEqual(['p2']);
+    const list = screen.getByRole('list', { name: 'Mídia enviada' });
+    await waitFor(() => expect(within(within(list).getByRole('listitem', { name: 'IMG_2.jpg' })).getByText('Capa')).toBeInTheDocument());
+    expect(within(within(list).getByRole('listitem', { name: 'IMG_1.jpg' })).queryByText('Capa')).not.toBeInTheDocument();
+  });
+
+  it('a capa escolhida em outra galeria também sai do selo desta, que relê as fotos', async () => {
+    open([gallery('g1', 'Sede', 1), gallery('g2', 'Lavoura', 1)], undefined, undefined, {
+      g1: [photo('p1', 'IMG_1.jpg', null, true)],
+      g2: [photo('p9', 'LAVOURA_9.jpg')],
+    });
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Abrir Lavoura' }));
+    await menuOf(user, 'LAVOURA_9.jpg');
+    await user.click(screen.getByRole('button', { name: 'Usar como capa' }));
+    await waitFor(() => expect(coverWrites).toEqual(['p9']));
+
+    await user.click(screen.getByRole('button', { name: 'Todas as galerias' }));
+    await user.click(await screen.findByRole('button', { name: 'Abrir Sede' }));
+    const list = await screen.findByRole('list', { name: 'Mídia enviada' });
+    expect(within(list).queryByText('Capa')).not.toBeInTheDocument();
+  });
+
+  it('"Editar legenda" abre o diálogo com a atual, grava e a miniatura passa a ter a legenda como texto alternativo', async () => {
+    open([gallery('g1', 'Sede', 2)], undefined, undefined, { g1: [photo('p1', 'IMG_1.jpg'), photo('p2', 'IMG_2.jpg', 'Antes')] });
+    const user = userEvent.setup();
+
+    await menuOf(user, 'IMG_2.jpg');
+    await user.click(screen.getByRole('button', { name: 'Editar legenda' }));
+    const field = await screen.findByRole('textbox', { name: 'Legenda' });
+    expect(field).toHaveValue('Antes');
+    expect(field).toHaveAttribute('maxlength', '200');
+    await user.clear(field);
+    await user.type(field, '  Curral de manejo  {Enter}');
+
+    expect(photoWrites).toEqual([{ photoId: 'p2', caption: 'Curral de manejo' }]);
+    expect(await screen.findByRole('img', { name: 'Curral de manejo' })).toHaveAttribute('src', 'https://silo.exemplo/p2/thumb');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('legenda apagada vai como nula e a miniatura volta ao nome da galeria com a posição', async () => {
+    open([gallery('g1', 'Sede', 1)], undefined, undefined, { g1: [photo('p1', 'IMG_1.jpg', 'Antes')] });
+    const user = userEvent.setup();
+
+    await menuOf(user, 'IMG_1.jpg');
+    await user.click(screen.getByRole('button', { name: 'Editar legenda' }));
+    await user.clear(await screen.findByRole('textbox', { name: 'Legenda' }));
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    expect(photoWrites).toEqual([{ photoId: 'p1', caption: null }]);
+    expect(await screen.findByRole('img', { name: 'Sede, foto 1' })).toBeInTheDocument();
+  });
+
+  it('a recusa da API fica no campo e o diálogo continua aberto', async () => {
+    open([gallery('g1', 'Sede', 1)], undefined, undefined, { g1: [photo('p1', 'IMG_1.jpg')] });
+    captionRefusal = 'A legenda aceita até 200 caracteres.';
+    const user = userEvent.setup();
+
+    await menuOf(user, 'IMG_1.jpg');
+    await user.click(screen.getByRole('button', { name: 'Editar legenda' }));
+    await user.type(await screen.findByRole('textbox', { name: 'Legenda' }), 'x{Enter}');
+
+    expect(await screen.findByText('A legenda aceita até 200 caracteres.')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('sem fazendas.editar não há menu "⋯"', async () => {
+    open([gallery('g1', 'Sede', 1)], ['fazendas.ver'], undefined, { g1: [photo('p1', 'IMG_1.jpg')] });
+    await screen.findByRole('list', { name: 'Mídia enviada' });
+    expect(screen.queryByRole('button', { name: /^Ações de IMG_1/ })).not.toBeInTheDocument();
   });
 });
