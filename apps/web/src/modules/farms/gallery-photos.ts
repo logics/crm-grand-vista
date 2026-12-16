@@ -9,7 +9,7 @@ import { fetchGalleryPhotos } from './farms-api.js';
 // lista de novo, e a recuperação de URL vencida de uma atualiza a outra.
 
 /** Chave da lista de fotos, sem o prefixo do slug (o de `useTenantQuery`). */
-export const galleryPhotosKeyParts = (farmId: string, galleryId: string | null) =>
+const galleryPhotosKeyParts = (farmId: string, galleryId: string | null) =>
   ['farms', farmId, 'galleries', galleryId, 'photos'] as const;
 
 export const galleryPhotosKey = (slug: string, farmId: string, galleryId: string | null) =>

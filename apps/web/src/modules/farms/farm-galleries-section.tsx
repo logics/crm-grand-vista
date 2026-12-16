@@ -43,6 +43,11 @@ import {
 // aberta no lugar (`?gallery=<id>`). Com uma galeria só o índice é pulado, e sem nenhuma a seção é
 // a área de envio com o nome da galeria ("vazio num gesto").
 
+/** Marca da entrada de histórico que a abertura do visualizador empilhou (`location.state`). */
+const VIEWER_STATE = { viewer: true } as const;
+const isViewerState = (state: unknown): boolean =>
+  typeof state === 'object' && state !== null && 'viewer' in state && state.viewer === true;
+
 const useFarmGalleries = (farmId: string) =>
   useTenantQuery(['farms', farmId, 'galleries'], (slug) => fetchFarmGalleries(slug, farmId), {
     // O índice traz a `preview` assinada: relê antes de a URL vencer.
@@ -313,15 +318,17 @@ export function FarmGalleriesSection() {
   // O visualizador (`?media=`): abrir empilha uma entrada marcada com `viewer`, para o "voltar" do navegador
   // fechá-lo; folhear troca a foto na mesma entrada. Fechar desfaz a entrada que a abertura empilhou; aberto
   // direto pela URL (sem a marca), tira só o parâmetro, sem sair da ficha.
-  const viewerOpenedHere = (location.state as { viewer?: boolean } | null)?.viewer === true;
-  const openMedia = (photoId: string) => patchParams({ media: photoId }, { state: { viewer: true } });
+  const viewerOpenedHere = isViewerState(location.state);
+  const openMedia = (photoId: string) => patchParams({ media: photoId }, { state: VIEWER_STATE });
   const moveMedia = (photoId: string) => patchParams({ media: photoId }, { replace: true, state: location.state });
   const closeMedia = () => (viewerOpenedHere ? void navigate(-1) : patchParams({}, { replace: true }));
   const dismissMedia = () => patchParams({}, { replace: true });
   /** Cruza para a galeria seguinte: a grade dela passa a ser a de trás ("voltar" e Fechar param nela) e a primeira foto abre à frente. */
   const crossTo = (next: FarmGallery, firstPhotoId: string | null) => {
+    // As duas escritas partem da mesma `location` (o `setParams` funcional não enfileira): por isso a segunda
+    // diz `gallery` e `media` por inteiro, em vez de depender do que a primeira deixou na URL.
     patchParams({ gallery: next.id }, { replace: true, state: null });
-    if (firstPhotoId) patchParams({ gallery: next.id, media: firstPhotoId }, { state: { viewer: true } });
+    if (firstPhotoId) patchParams({ gallery: next.id, media: firstPhotoId }, { state: VIEWER_STATE });
   };
   /** Abre a grade da galeria no lugar (`?gallery=`); o índice explícito (`?view=index`) sai da URL. */
   const open = (id: string) => patchParams({ gallery: id, view: null });
