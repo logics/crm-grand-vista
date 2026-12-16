@@ -267,7 +267,7 @@ export async function updateFarmPhoto(
   const [current] = await tx
     .select()
     .from(farmMedia)
-    .where(and(eq(farmMedia.id, photoId), eq(farmMedia.farmId, farmId)))
+    .where(and(eq(farmMedia.id, photoId), eq(farmMedia.farmId, farmId), eq(farmMedia.kind, 'photo')))
     .for('update');
   if (!current) return 'not-found';
 
@@ -302,7 +302,11 @@ export async function setFarmCover(
   if (!photo) return 'not-found';
   if (photo.isCover) return 'ok';
   // A capa atual também é travada (spec: "atual e nova"), na ordem fazenda → fotos.
-  await tx.select({ id: farmMedia.id }).from(farmMedia).where(and(eq(farmMedia.farmId, farmId), eq(farmMedia.isCover, true))).for('update');
+  await tx
+    .select({ id: farmMedia.id })
+    .from(farmMedia)
+    .where(and(eq(farmMedia.farmId, farmId), eq(farmMedia.isCover, true)))
+    .for('update');
   await tx
     .update(farmMedia)
     .set({ isCover: false })

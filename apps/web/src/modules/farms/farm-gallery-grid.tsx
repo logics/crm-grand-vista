@@ -123,7 +123,9 @@ export function FarmGalleryGrid({ farmId, gallery, canEdit, onBack, actions, onO
         return [
           { label: 'Editar legenda', icon: 'pencil', onSelect: () => setCaptioning(photo) },
           // Não há "deixar de ser capa": a que já é a capa não oferece o item.
-          ...(photo.isCover ? [] : [{ label: 'Usar como capa', icon: 'image' as const, onSelect: () => void chooseCover(photo) }]),
+          ...(photo.isCover
+            ? []
+            : [{ label: 'Usar como capa', icon: 'image' as const, onSelect: () => void chooseCover(photo) }]),
         ];
       }
     : undefined;
