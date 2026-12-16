@@ -485,6 +485,7 @@ describe('fotos da galeria da fazenda', () => {
 
       const response = await app.request(farmUrl(id), { method: 'DELETE', headers: { cookie: managerCookie } });
       expect(response.status).toBe(204);
+      for (const photo of uploaded) expect((await uploadRow(photo.uploadId))?.status).toBe('deleting');
 
       const executor = createPeriodicExecutor({
         tasks: [createStorageCleanupTask({ storage: { client: s3, bucket: env.R2_BUCKET }, logger: console })],
@@ -498,7 +499,12 @@ describe('fotos da galeria da fazenda', () => {
     });
 
     it('rede: DELETE FROM farms direto, como crm_app na empresa, leva galerias e fotos pelo CASCADE e libera os envios', async () => {
-      const { id, galleryIds, uploaded } = await inactiveFarmWithPhotos('Fazenda da rede');
+      const { id, uploaded } = await inactiveFarmWithPhotos('Fazenda da rede');
+      const before = await db.withTenant(tenant.id, async (tx) => ({
+        galleries: (await tx.select().from(farmGalleries).where(eq(farmGalleries.farmId, id))).length,
+        media: (await tx.select().from(farmMedia).where(eq(farmMedia.farmId, id))).length,
+      }));
+      expect(before).toEqual({ galleries: 2, media: 2 });
 
       await db.withTenant(tenant.id, (tx) => tx.execute(sql`delete from farms where id = ${id}`));
 
@@ -506,7 +512,6 @@ describe('fotos da galeria da fazenda', () => {
         tx.select().from(farmGalleries).where(eq(farmGalleries.farmId, id)),
       );
       const mediaRows = await db.withTenant(tenant.id, (tx) => tx.select().from(farmMedia).where(eq(farmMedia.farmId, id)));
-      expect(galleryIds).toHaveLength(2);
       expect(galleryRows).toEqual([]);
       expect(mediaRows).toEqual([]);
       for (const photo of uploaded) expect((await uploadRow(photo.uploadId))?.status).toBe('deleting');

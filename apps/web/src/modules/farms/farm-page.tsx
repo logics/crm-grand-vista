@@ -31,26 +31,24 @@ import { deleteFarm, fetchFarm, fetchFarmHistory } from './farms-api.js';
  * pedem "serão apagados". Nulo sem fotos nem documentos.
  */
 function deletionWarning(photoCount: number, documentCount: number): string | null {
-  const photos = photoCount > 0;
-  const documents = documentCount > 0;
-  if (!photos && !documents) return null;
-  const photoPart = photoCount === 1 ? 'A foto' : `As ${photoCount} fotos`;
-  const documentPart = documentCount === 1 ? 'o documento' : `os ${documentCount} documentos`;
-  const subject = photos && documents ? `${photoPart} e ${documentPart}` : photos ? photoPart : capitalized(documentPart);
-  const verb =
-    photos && documents
-      ? 'serão apagados'
-      : photos
-        ? photoCount === 1
-          ? 'será apagada'
-          : 'serão apagadas'
-        : documentCount === 1
-          ? 'será apagado'
-          : 'serão apagados';
-  return `${subject} da fazenda também ${verb}, sem possibilidade de recuperação.`;
+  const hasPhotos = photoCount > 0;
+  const hasDocuments = documentCount > 0;
+  if (hasPhotos && hasDocuments) {
+    const photos = photoCount === 1 ? 'A foto' : `As ${photoCount} fotos`;
+    const documents = documentCount === 1 ? 'o documento' : `os ${documentCount} documentos`;
+    return `${photos} e ${documents} da fazenda também serão apagados, sem possibilidade de recuperação.`;
+  }
+  if (hasPhotos) {
+    const [subject, verb] = photoCount === 1 ? ['A foto', 'será apagada'] : [`As ${photoCount} fotos`, 'serão apagadas'];
+    return `${subject} da fazenda também ${verb}, sem possibilidade de recuperação.`;
+  }
+  if (hasDocuments) {
+    const [subject, verb] =
+      documentCount === 1 ? ['O documento', 'será apagado'] : [`Os ${documentCount} documentos`, 'serão apagados'];
+    return `${subject} da fazenda também ${verb}, sem possibilidade de recuperação.`;
+  }
+  return null;
 }
-
-const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Ficha da fazenda: cabeçalho e as seções registradas. */
 export function FarmPage() {
