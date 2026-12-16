@@ -765,6 +765,9 @@ describe('galerias da fazenda: legenda e capa pelo menu "⋯"', () => {
     await user.type(field, '  Curral de manejo  {Enter}');
 
     expect(photoWrites).toEqual([{ photoId: 'p2', caption: 'Curral de manejo' }]);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    // o foco volta ao "⋯" da foto (não fica no corpo da página)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Ações de IMG_2.jpg' })).toHaveFocus());
     expect(await screen.findByRole('img', { name: 'Curral de manejo' })).toHaveAttribute('src', 'https://silo.exemplo/p2/thumb');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });

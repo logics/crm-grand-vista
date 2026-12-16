@@ -18,10 +18,12 @@ interface FarmPhotoCaptionDialogProps {
   photo: Pick<FarmPhoto, 'filename' | 'caption'>;
   /** Grava a legenda (nula se vazia); a recusa da API volta como exceção e fica no campo. */
   onSave: (caption: string | null) => Promise<void>;
+  /** O elemento que recebe o foco ao fechar: o "⋯" da foto, que saiu e voltou à tela com o menu. */
+  focusAfterClose: () => HTMLElement | null;
 }
 
 /** A legenda da foto: um campo de até 200 caracteres; Enter salva, Esc fecha, e a recusa da API fica no campo. */
-export function FarmPhotoCaptionDialog({ photo, onSave }: FarmPhotoCaptionDialogProps) {
+export function FarmPhotoCaptionDialog({ photo, onSave, focusAfterClose }: FarmPhotoCaptionDialogProps) {
   const [caption, setCaption] = useState(photo.caption ?? '');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -38,7 +40,16 @@ export function FarmPhotoCaptionDialog({ photo, onSave }: FarmPhotoCaptionDialog
   };
 
   return (
-    <DialogContent>
+    <DialogContent
+      onCloseAutoFocus={(event) => {
+        // O menu que abriu o diálogo já fechou e desmontou o gatilho: sem isto o foco cairia no corpo da página.
+        const target = focusAfterClose();
+        if (target) {
+          event.preventDefault();
+          target.focus();
+        }
+      }}
+    >
       <form noValidate onSubmit={(event) => void submit(event)} className="contents">
         <DialogHeader>
           <DialogTitle>Editar legenda</DialogTitle>

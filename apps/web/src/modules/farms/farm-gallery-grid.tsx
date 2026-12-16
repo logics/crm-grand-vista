@@ -88,6 +88,11 @@ export function FarmGalleryGrid({ farmId, gallery, canEdit, onBack, actions, onO
 
   const [captioning, setCaptioning] = useState<FarmPhoto | null>(null);
   const [actionFailure, setActionFailure] = useState<string | null>(null);
+  /** O "⋯" da foto na grade, para devolver o foco quando o diálogo da legenda fecha. */
+  const tileMenuOf = (photo: FarmPhoto) =>
+    Array.from(document.querySelectorAll<HTMLElement>('button')).find(
+      (button) => button.getAttribute('aria-label') === `Ações de ${photo.filename}`,
+    ) ?? null;
   const photoOf = (item: MediaItem) => photos.data?.items.find((photo) => photo.id === item.id);
 
   /** A legenda grava, e a grade, o visualizador (mesma consulta) e o histórico da ficha releem. */
@@ -177,7 +182,13 @@ export function FarmGalleryGrid({ farmId, gallery, canEdit, onBack, actions, onO
         disabled={!canEdit}
       />
       <Dialog open={captioning !== null} onOpenChange={(open) => !open && setCaptioning(null)}>
-        {captioning && <FarmPhotoCaptionDialog photo={captioning} onSave={(caption) => saveCaption(captioning, caption)} />}
+        {captioning && (
+          <FarmPhotoCaptionDialog
+            photo={captioning}
+            onSave={(caption) => saveCaption(captioning, caption)}
+            focusAfterClose={() => tileMenuOf(captioning)}
+          />
+        )}
       </Dialog>
     </div>
   );
