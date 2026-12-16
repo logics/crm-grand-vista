@@ -143,7 +143,7 @@ describe('FileViewer', () => {
   });
 
   it('com slot end, ele só aparece no último item', async () => {
-    render(<Harness start={1} end={<button type="button">Próxima galeria: Lavoura →</button>} />);
+    render(<Harness start={1} end={<button type="button">Próxima galeria: Lavoura</button>} />);
     await userEvent.click(screen.getByRole('button', { name: 'Abrir visualizador' }));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).queryByRole('button', { name: /Próxima galeria/ })).not.toBeInTheDocument();

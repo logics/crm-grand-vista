@@ -128,8 +128,8 @@ export function FarmPhotoViewer({
       error={failure}
       end={
         next && (
-          <Button variant="primary" size="lg" disabled={crossing} onClick={() => void cross()}>
-            {crossing ? 'Carregando…' : `Próxima galeria: ${next.name} →`}
+          <Button variant="primary" size="lg" iconRight="arrow-right" disabled={crossing} onClick={() => void cross()}>
+            {crossing ? 'Carregando…' : `Próxima galeria: ${next.name}`}
           </Button>
         )
       }

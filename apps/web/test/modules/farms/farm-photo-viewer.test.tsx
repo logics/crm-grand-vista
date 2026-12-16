@@ -161,11 +161,11 @@ describe('visualizador da galeria (?media=)', () => {
     expect(api.requests.some(({ path }) => path.includes('/uploads/'))).toBe(false);
   });
 
-  it('no último item, "Próxima galeria: Lavoura →" carrega a seguinte e abre na primeira foto', async () => {
+  it('no último item, "Próxima galeria: Lavoura" carrega a seguinte e abre na primeira foto', async () => {
     const { api, search } = open({ path: `${FARM}?gallery=g1&media=g1-p3` });
     const user = userEvent.setup();
 
-    const next = await screen.findByRole('button', { name: 'Próxima galeria: Lavoura →' });
+    const next = await screen.findByRole('button', { name: 'Próxima galeria: Lavoura' });
     expect(screen.queryByRole('button', { name: 'Próximo' })).not.toBeInTheDocument();
     await user.click(next);
 
@@ -185,7 +185,7 @@ describe('visualizador da galeria (?media=)', () => {
     const { router, search } = open({ path: `${FARM}?gallery=g1&media=g1-p3` });
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole('button', { name: 'Próxima galeria: Lavoura →' }));
+    await user.click(await screen.findByRole('button', { name: 'Próxima galeria: Lavoura' }));
     await waitFor(() => expect(screen.getByRole('dialog')).toHaveAccessibleName('g2-IMG_1.jpg'));
     await user.click(screen.getByRole('button', { name: 'Fechar' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -204,7 +204,7 @@ describe('visualizador da galeria (?media=)', () => {
     const { router, search } = open({ path: `${FARM}?gallery=g1&media=g1-p3` });
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole('button', { name: 'Próxima galeria: Lavoura →' }));
+    await user.click(await screen.findByRole('button', { name: 'Próxima galeria: Lavoura' }));
     await waitFor(() => expect(search()).toContain('media=g2-p1'));
     await act(() => router.navigate(-1));
 
@@ -226,7 +226,7 @@ describe('visualizador da galeria (?media=)', () => {
     });
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole('button', { name: 'Próxima galeria: Represa →' }));
+    await user.click(await screen.findByRole('button', { name: 'Próxima galeria: Represa' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(search()).toBe('?gallery=g3');
