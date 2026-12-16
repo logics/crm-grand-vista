@@ -134,6 +134,19 @@ describe('FileViewer', () => {
     expect(trigger).toHaveFocus();
   });
 
+  it('focusAfterClose escolhe para onde o foco vai ao fechar, em vez de quem abriu', async () => {
+    const destination = document.createElement('button');
+    document.body.append(destination);
+    const focusAfterClose = vi.fn(() => destination);
+    render(<Harness focusAfterClose={focusAfterClose} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Abrir visualizador' }));
+    await userEvent.keyboard('{ArrowRight}');
+    await userEvent.keyboard('{Escape}');
+    expect(focusAfterClose).toHaveBeenCalledWith(photos[1]);
+    expect(destination).toHaveFocus();
+    destination.remove();
+  });
+
   it('prende o foco: Tab não sai do diálogo', async () => {
     const dialog = await open(0);
     for (let press = 0; press < 12; press += 1) {

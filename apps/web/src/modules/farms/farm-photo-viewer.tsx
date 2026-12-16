@@ -125,11 +125,21 @@ export function FarmPhotoViewer({
         const photo = photoOf(item);
         if (photo) mediaLoaded(queryClient, mediaId(photo.uploadId, 'display'));
       }}
+      // Ao fechar, o foco vai à miniatura da foto que estava na tela: depois de cruzar de galeria, a grade de
+      // onde o visualizador abriu já saiu da tela.
+      focusAfterClose={(item) => document.querySelector<HTMLElement>(`li[aria-label="${CSS.escape(item.title)}"] button`)}
       error={failure}
       end={
         next && (
-          <Button variant="primary" size="lg" iconRight="arrow-right" disabled={crossing} onClick={() => void cross()}>
-            {crossing ? 'Carregando…' : `Próxima galeria: ${next.name}`}
+          <Button
+            variant="primary"
+            size="lg"
+            iconRight="arrow-right"
+            className="max-w-full min-w-0"
+            disabled={crossing}
+            onClick={() => void cross()}
+          >
+            <span className="truncate">{crossing ? 'Carregando…' : `Próxima galeria: ${next.name}`}</span>
           </Button>
         )
       }

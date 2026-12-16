@@ -301,20 +301,17 @@ export function FarmGalleriesSection() {
     changes: { gallery?: string | null; view?: 'index' | null; media?: string },
     options?: { replace?: boolean; state?: unknown },
   ) =>
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        for (const key of ['gallery', 'view'] as const) {
-          const value = changes[key];
-          if (value === null) next.delete(key);
-          else if (value !== undefined) next.set(key, value);
-        }
-        if (changes.media === undefined) next.delete('media');
-        else next.set('media', changes.media);
-        return next;
-      },
-      options,
-    );
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      for (const key of ['gallery', 'view'] as const) {
+        const value = changes[key];
+        if (value === null) next.delete(key);
+        else if (value !== undefined) next.set(key, value);
+      }
+      if (changes.media === undefined) next.delete('media');
+      else next.set('media', changes.media);
+      return next;
+    }, options);
   // O visualizador (`?media=`): abrir empilha uma entrada marcada com `viewer`, para o "voltar" do navegador
   // fechá-lo; folhear troca a foto na mesma entrada. Fechar desfaz a entrada que a abertura empilhou; aberto
   // direto pela URL (sem a marca), tira só o parâmetro, sem sair da ficha.

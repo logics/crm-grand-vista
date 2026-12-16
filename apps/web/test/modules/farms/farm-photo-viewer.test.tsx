@@ -115,7 +115,8 @@ describe('visualizador da galeria (?media=)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(search()).toBe('?gallery=g1');
     expect(router.state.historyAction).toBe('POP');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Abrir g1-IMG_1.jpg' })).toHaveFocus());
+    // o foco vai à miniatura da foto que estava na tela (a 2), não à que abriu
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Abrir g1-IMG_2.jpg' })).toHaveFocus());
   });
 
   it('aberto direto pela URL, Fechar tira ?media= sem sair da ficha', async () => {
@@ -198,6 +199,17 @@ describe('visualizador da galeria (?media=)', () => {
     await act(() => router.navigate(-1));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(search()).toBe('?gallery=g2');
+  });
+
+  it('Fechar depois de cruzar de galeria põe o foco na miniatura da foto que estava na tela', async () => {
+    open({ path: `${FARM}?gallery=g1&media=g1-p3` });
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Próxima galeria: Lavoura' }));
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveAccessibleName('g2-IMG_1.jpg'));
+    await user.click(screen.getByRole('button', { name: 'Fechar' }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Abrir g2-IMG_1.jpg' })).toHaveFocus());
   });
 
   it('o "voltar" depois de cruzar de galeria fecha o visualizador e deixa a grade da Lavoura', async () => {

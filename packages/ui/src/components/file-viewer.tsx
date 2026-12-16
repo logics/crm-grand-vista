@@ -37,6 +37,11 @@ export type FileViewerProps = {
   onImageLoad?: (item: FileViewerItem) => void;
   /** No último item, no lugar do "Próximo". */
   end?: ReactNode;
+  /**
+   * Para onde o foco vai ao fechar, dado o item que estava na tela. Sem ele (ou sem elemento), o foco volta a
+   * quem abriu o visualizador; serve a quem abriu e saiu da tela no meio do caminho (a grade da galeria anterior).
+   */
+  focusAfterClose?: (item: FileViewerItem) => HTMLElement | null | undefined;
   /** Falha de uma ação (baixar, abrir a seguinte): o visualizador cobre a tela, então o aviso mora no rodapé dele. */
   error?: string | null;
 };
@@ -54,6 +59,7 @@ export function FileViewer({
   onImageError,
   onImageLoad,
   end,
+  focusAfterClose,
   error,
 }: FileViewerProps) {
   // Ao fechar, o índice vira nulo antes da saída terminar: o último item segue na tela até lá.
@@ -95,6 +101,12 @@ export function FileViewer({
           // sem subtítulo não há descrição: `undefined` explícito silencia o aviso do Radix
           {...(item.subtitle ? {} : { 'aria-describedby': undefined })}
           className="gap-0 bg-surface-inverse text-text-on-inverse"
+          onCloseAutoFocus={(event) => {
+            const target = focusAfterClose?.(item);
+            if (!target) return;
+            event.preventDefault();
+            target.focus();
+          }}
           onKeyDown={(event) => {
             if (event.key === 'ArrowLeft') go(current - 1);
             else if (event.key === 'ArrowRight') go(current + 1);
@@ -166,7 +178,7 @@ export function FileViewer({
                 {error}
               </p>
             )}
-            <div className="ml-auto flex items-center">
+            <div className="ml-auto flex min-w-0 items-center">
               {last ? (
                 end
               ) : (
