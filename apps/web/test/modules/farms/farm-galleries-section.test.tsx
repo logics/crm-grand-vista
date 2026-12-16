@@ -90,7 +90,9 @@ function open(
         const sent = JSON.parse(request ? await request.clone().text() : String(init?.body)) as { caption: string | null };
         photoWrites.push({ photoId: photoPatch[1]!, caption: sent.caption });
         if (captionRefusal) return json({ error: { code: 'validation', message: captionRefusal, field: 'caption' } }, 400);
-        const target = Object.values(photosOf).flat().find((candidate) => candidate.id === photoPatch[1])!;
+        const target = Object.values(photosOf)
+          .flat()
+          .find((candidate) => candidate.id === photoPatch[1])!;
         target.caption = sent.caption;
         return json(target);
       }
@@ -726,7 +728,9 @@ describe('galerias da fazenda: legenda e capa pelo menu "⋯"', () => {
 
     expect(coverWrites).toEqual(['p2']);
     const list = screen.getByRole('list', { name: 'Mídia enviada' });
-    await waitFor(() => expect(within(within(list).getByRole('listitem', { name: 'IMG_2.jpg' })).getByText('Capa')).toBeInTheDocument());
+    await waitFor(() =>
+      expect(within(within(list).getByRole('listitem', { name: 'IMG_2.jpg' })).getByText('Capa')).toBeInTheDocument(),
+    );
     expect(within(within(list).getByRole('listitem', { name: 'IMG_1.jpg' })).queryByText('Capa')).not.toBeInTheDocument();
   });
 

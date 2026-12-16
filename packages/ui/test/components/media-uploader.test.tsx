@@ -653,7 +653,14 @@ describe('MediaUploader — menu "⋯" do ladrilho e selo', () => {
   ];
 
   it('mostra o selo só no item que o tem, e a alça de arrastar segue visível ao lado do menu', () => {
-    render(<MediaUploader upload={fakeUpload().upload} items={items} onReorder={vi.fn()} tileActions={() => [{ label: 'Editar legenda', onSelect: vi.fn() }]} />);
+    render(
+      <MediaUploader
+        upload={fakeUpload().upload}
+        items={items}
+        onReorder={vi.fn()}
+        tileActions={() => [{ label: 'Editar legenda', onSelect: vi.fn() }]}
+      />,
+    );
     const sede = within(sent()).getByRole('listitem', { name: 'sede.jpg' });
     expect(within(sede).getByText('Capa')).toBeInTheDocument();
     expect(within(within(sent()).getByRole('listitem', { name: 'pivo.jpg' })).queryByText('Capa')).not.toBeInTheDocument();
@@ -688,18 +695,35 @@ describe('MediaUploader — menu "⋯" do ladrilho e selo', () => {
   it('o item desabilitado não dispara, e a grade desabilitada trava o menu', async () => {
     const select = vi.fn();
     const { rerender } = render(
-      <MediaUploader upload={fakeUpload().upload} items={items} tileActions={() => [{ label: 'Usar como capa', disabled: true, onSelect: select }]} />,
+      <MediaUploader
+        upload={fakeUpload().upload}
+        items={items}
+        tileActions={() => [{ label: 'Usar como capa', disabled: true, onSelect: select }]}
+      />,
     );
     await userEvent.click(screen.getByRole('button', { name: 'Ações de sede.jpg' }));
     expect(screen.getByRole('button', { name: 'Usar como capa' })).toBeDisabled();
-    rerender(<MediaUploader disabled upload={fakeUpload().upload} items={items} tileActions={() => [{ label: 'Usar como capa', onSelect: select }]} />);
+    rerender(
+      <MediaUploader
+        disabled
+        upload={fakeUpload().upload}
+        items={items}
+        tileActions={() => [{ label: 'Usar como capa', onSelect: select }]}
+      />,
+    );
     expect(screen.getByRole('button', { name: 'Ações de sede.jpg' })).toBeDisabled();
     expect(select).not.toHaveBeenCalled();
   });
 
   it('com o menu aberto e o selo, toda classe tem regra de CSS', async () => {
     const build = await compileStyles();
-    render(<MediaUploader upload={fakeUpload().upload} items={items} tileActions={() => [{ label: 'Editar legenda', icon: 'pencil', onSelect: vi.fn() }]} />);
+    render(
+      <MediaUploader
+        upload={fakeUpload().upload}
+        items={items}
+        tileActions={() => [{ label: 'Editar legenda', icon: 'pencil', onSelect: vi.fn() }]}
+      />,
+    );
     await userEvent.click(screen.getByRole('button', { name: 'Ações de sede.jpg' }));
     expect(classesWithoutCss(build)).toEqual([]);
   });

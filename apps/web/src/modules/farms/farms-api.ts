@@ -262,12 +262,7 @@ export async function attachFarmPhoto(
 }
 
 /** Grava a legenda da foto (vazia vira nula na API); a recusa traz a mensagem pronta. */
-export async function updateFarmPhoto(
-  slug: string,
-  id: string,
-  photoId: string,
-  json: UpdateFarmPhotoInput,
-): Promise<FarmPhoto> {
+export async function updateFarmPhoto(slug: string, id: string, photoId: string, json: UpdateFarmPhotoInput): Promise<FarmPhoto> {
   const response = await api.e[':tenant'].farms[':id'].photos[':photoId'].$patch({
     param: { tenant: slug, id, photoId },
     json,
