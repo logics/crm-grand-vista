@@ -55,7 +55,7 @@ export function FarmPhotoViewer({
   // A falha vale para a foto em que aconteceu: ao folhear, ela sai sozinha.
   const [failed, setFailed] = useState<{ photo: string | null; message: string } | null>(null);
   const failure = failed && failed.photo === wanted ? failed.message : null;
-  const setFailure = (message: string | null) => setFailed(message && { photo: wanted, message });
+  const setFailure = (message: string | null) => setFailed(message ? { photo: wanted, message } : null);
   const [crossing, setCrossing] = useState(false);
 
   const list = photos.data?.items ?? [];
