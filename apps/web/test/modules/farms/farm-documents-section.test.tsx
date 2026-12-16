@@ -50,6 +50,15 @@ function open(documents: unknown, permissions: PermissionCode[] = ['fazendas.ver
 
 afterEach(() => vi.unstubAllGlobals());
 
+/** O toque: `(pointer: coarse)` casa, e o PDF segue para a aba nova (o modal não o mostra). */
+const stubCoarsePointer = () =>
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query.includes('pointer: coarse'),
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+
 /** A aba que `window.open` devolve: só o que a seção toca (`opener`, `location.href`, `close`). */
 function fakeTab() {
   const tab: Window = Object.create(window);
@@ -203,7 +212,8 @@ describe('seção "Documentos" da ficha da fazenda', () => {
     expect(within(heic).getByRole('button', { name: 'Baixar Foto.heic' })).toBeInTheDocument();
   });
 
-  it('"Abrir" pede a URL com inline só no clique e a abre em aba nova', async () => {
+  it('no toque, "Abrir" de PDF pede a URL com inline só no clique e a abre em aba nova', async () => {
+    stubCoarsePointer();
     const { api } = open({ items: [document()], truncated: false }, undefined, {
       '/e/grand-vista/uploads/u1/url?disposition=inline': {
         url: 'https://r2.test/laudo.pdf?assinatura=1',
@@ -226,7 +236,8 @@ describe('seção "Documentos" da ficha da fazenda', () => {
     openWindow.mockRestore();
   });
 
-  it('"Abrir" que falha fecha a aba em branco e avisa', async () => {
+  it('no toque, "Abrir" de PDF que falha fecha a aba em branco e avisa', async () => {
+    stubCoarsePointer();
     open({ items: [document()], truncated: false }, undefined, {
       '/e/grand-vista/uploads/u1/url?disposition=inline': () => new Response(null, { status: 500 }),
     });
