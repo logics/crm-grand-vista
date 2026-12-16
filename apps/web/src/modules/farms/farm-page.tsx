@@ -25,13 +25,32 @@ import { tenantQueryKey, useTenantQuery, useTenantSlug } from '../../shell/tenan
 import { farmSections } from './farm-sections.js';
 import { deleteFarm, fetchFarm, fetchFarmHistory } from './farms-api.js';
 
-/** Aviso do diálogo de exclusão: os documentos saem junto e os arquivos não voltam. Nulo sem documentos. */
-function documentsWarning(count: number): string | null {
-  if (!(count > 0)) return null;
-  const subject =
-    count === 1 ? 'O documento da fazenda também será apagado' : `Os ${count} documentos da fazenda também serão apagados`;
-  return `${subject}, sem possibilidade de recuperação.`;
+/**
+ * Aviso do diálogo de exclusão: as fotos e os documentos saem junto e os arquivos não voltam. Junta numa frase só as
+ * partes com contagem maior que zero; sozinha, cada parte concorda com o próprio substantivo, e as duas juntas
+ * pedem "serão apagados". Nulo sem fotos nem documentos.
+ */
+function deletionWarning(photoCount: number, documentCount: number): string | null {
+  const photos = photoCount > 0;
+  const documents = documentCount > 0;
+  if (!photos && !documents) return null;
+  const photoPart = photoCount === 1 ? 'A foto' : `As ${photoCount} fotos`;
+  const documentPart = documentCount === 1 ? 'o documento' : `os ${documentCount} documentos`;
+  const subject = photos && documents ? `${photoPart} e ${documentPart}` : photos ? photoPart : capitalized(documentPart);
+  const verb =
+    photos && documents
+      ? 'serão apagados'
+      : photos
+        ? photoCount === 1
+          ? 'será apagada'
+          : 'serão apagadas'
+        : documentCount === 1
+          ? 'será apagado'
+          : 'serão apagados';
+  return `${subject} da fazenda também ${verb}, sem possibilidade de recuperação.`;
 }
+
+const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Ficha da fazenda: cabeçalho e as seções registradas. */
 export function FarmPage() {
@@ -57,7 +76,7 @@ export function FarmPage() {
   if (!farm.data)
     return <LoadFailedState inline title="Não foi possível carregar a fazenda" onRetry={() => void farm.refetch()} />;
   const record = farm.data;
-  const warning = documentsWarning(record.documentCount);
+  const warning = deletionWarning(record.photoCount, record.documentCount);
 
   return (
     <div className="flex flex-col gap-gap-shell">
