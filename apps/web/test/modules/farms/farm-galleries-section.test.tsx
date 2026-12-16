@@ -691,7 +691,7 @@ describe('fila de envio fora da grade (lote)', () => {
   });
 });
 
-describe('galerias da fazenda: legenda e capa pelo menu "⋯" (#235)', () => {
+describe('galerias da fazenda: legenda e capa pelo menu "⋯"', () => {
   const sede = () => [photo('p1', 'IMG_1.jpg', null, true), photo('p2', 'IMG_2.jpg')];
   const menuOf = async (user: ReturnType<typeof userEvent.setup>, filename: string) =>
     user.click(await screen.findByRole('button', { name: `Ações de ${filename}` }));

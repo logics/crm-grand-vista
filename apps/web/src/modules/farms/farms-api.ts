@@ -6,7 +6,6 @@ import {
   type AttachFarmDocumentInput,
   type UpdateFarmDocumentInput,
   type CreateFarmInput,
-  type Farm,
   type FarmDetail,
   type FarmDocument,
   type DispositionType,

@@ -328,7 +328,7 @@ describe('lista de fazendas: filtro "Indicado por" (critério 20)', () => {
   });
 });
 
-describe('lista de fazendas: capa (#235)', () => {
+describe('lista de fazendas: capa', () => {
   const withCover = farm({ cover: { thumbUrl: 'https://cdn.exemplo/capa.webp' } });
   const without = farm({ id: 'f2', name: 'Sítio Boa Esperança', cover: null });
 
@@ -348,7 +348,7 @@ describe('lista de fazendas: capa (#235)', () => {
   it('a coluna da capa tem 48 px e cabeçalho só para leitor de tela', async () => {
     open('', { items: [withCover] });
     const header = (await screen.findAllByRole('columnheader'))[0]!;
-    expect(header).toHaveStyle({ width: '48px' });
+    expect(header).toHaveStyle({ width: `${48}px` });
     expect(header).toHaveTextContent('Capa');
   });
 
