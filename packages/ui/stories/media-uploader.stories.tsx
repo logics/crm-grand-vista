@@ -89,6 +89,11 @@ type Story = StoryObj<typeof meta>;
 
 export const Vazio: Story = {};
 
+export const AbrindoUmaFoto: Story = {
+  name: 'Abrindo uma foto',
+  args: { items: gallery, onOpen: fn() },
+};
+
 export const Enviando: Story = {
   args: { upload: stalled([35, 80, 10]) },
   render: (args) => (

@@ -13,7 +13,7 @@ import {
 } from '@crm/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { forwardRef, useEffect, useRef, useState, type FormEvent } from 'react';
-import { useParams, useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { messageOf } from '../../lib/error-message.js';
 import { useUnsavedChangesGuard } from '../../lib/use-unsaved-changes-guard.js';
 import { MEDIA_URL_STALE_TIME_MS, mediaId, mediaLoaded, recoverMediaUrl } from '../../lib/media-url-recovery.js';
@@ -29,6 +29,7 @@ import {
   reorderFarmGalleries,
 } from './farms-api.js';
 import { FarmGalleryGrid, GalleryTitle } from './farm-gallery-grid.js';
+import { FarmPhotoViewer } from './farm-photo-viewer.js';
 import {
   NEW_GALLERY,
   disposeGalleryUploads,
@@ -41,6 +42,11 @@ import {
 // de galerias, reordenável, com criar, renomear e apagar para quem edita, e a grade da galeria
 // aberta no lugar (`?gallery=<id>`). Com uma galeria só o índice é pulado, e sem nenhuma a seção é
 // a área de envio com o nome da galeria ("vazio num gesto").
+
+/** Marca da entrada de histórico que a abertura do visualizador empilhou (`location.state`). */
+const VIEWER_STATE = { viewer: true } as const;
+const isViewerState = (state: unknown): boolean =>
+  typeof state === 'object' && state !== null && 'viewer' in state && state.viewer === true;
 
 const useFarmGalleries = (farmId: string) =>
   useTenantQuery(['farms', farmId, 'galleries'], (slug) => fetchFarmGalleries(slug, farmId), {
@@ -258,6 +264,8 @@ export function FarmGalleriesSection() {
   const queryClient = useQueryClient();
   const galleries = useFarmGalleries(farmId);
   const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<FarmGallery | null>(null);
@@ -284,16 +292,41 @@ export function FarmGalleriesSection() {
     ]);
   };
 
-  /** Grava `gallery` e `view` na URL, mantendo o resto dela; nulo tira o parâmetro. */
-  const patchParams = (changes: { gallery: string | null; view: 'index' | null }) =>
+  /**
+   * Grava `gallery`, `view` e `media` na URL, mantendo o resto dela. Nulo tira o parâmetro e `undefined`
+   * o deixa como está; `media` sai sempre que não é pedida (trocar de galeria ou voltar ao índice fecha
+   * o visualizador). Empilha uma entrada no histórico, salvo `replace`.
+   */
+  const patchParams = (
+    changes: { gallery?: string | null; view?: 'index' | null; media?: string },
+    options?: { replace?: boolean; state?: unknown },
+  ) =>
     setParams((current) => {
       const next = new URLSearchParams(current);
-      for (const [key, value] of Object.entries(changes)) {
+      for (const key of ['gallery', 'view'] as const) {
+        const value = changes[key];
         if (value === null) next.delete(key);
-        else next.set(key, value);
+        else if (value !== undefined) next.set(key, value);
       }
+      if (changes.media === undefined) next.delete('media');
+      else next.set('media', changes.media);
       return next;
-    });
+    }, options);
+  // O visualizador (`?media=`): abrir empilha uma entrada marcada com `viewer`, para o "voltar" do navegador
+  // fechá-lo; folhear troca a foto na mesma entrada. Fechar desfaz a entrada que a abertura empilhou; aberto
+  // direto pela URL (sem a marca), tira só o parâmetro, sem sair da ficha.
+  const viewerOpenedHere = isViewerState(location.state);
+  const openMedia = (photoId: string) => patchParams({ media: photoId }, { state: VIEWER_STATE });
+  const moveMedia = (photoId: string) => patchParams({ media: photoId }, { replace: true, state: location.state });
+  const closeMedia = () => (viewerOpenedHere ? void navigate(-1) : patchParams({}, { replace: true }));
+  const dismissMedia = () => patchParams({}, { replace: true });
+  /** Cruza para a galeria seguinte: a grade dela passa a ser a de trás ("voltar" e Fechar param nela) e a primeira foto abre à frente. */
+  const crossTo = (next: FarmGallery, firstPhotoId: string | null) => {
+    // As duas escritas partem da mesma `location` (o `setParams` funcional não enfileira): por isso a segunda
+    // diz `gallery` e `media` por inteiro, em vez de depender do que a primeira deixou na URL.
+    patchParams({ gallery: next.id }, { replace: true, state: null });
+    if (firstPhotoId) patchParams({ gallery: next.id, media: firstPhotoId }, { state: VIEWER_STATE });
+  };
   /** Abre a grade da galeria no lugar (`?gallery=`); o índice explícito (`?view=index`) sai da URL. */
   const open = (id: string) => patchParams({ gallery: id, view: null });
   /** Volta ao índice, mesmo com uma galeria só (senão o índice, e o "⋯" dele, seriam inalcançáveis). */
@@ -374,8 +407,21 @@ export function FarmGalleriesSection() {
           gallery={active ?? null}
           canEdit={canEdit}
           onBack={active && !empty ? backToIndex : undefined}
+          onOpenPhoto={openMedia}
           actions={active && renamingId !== active.id ? menuFor(active) : undefined}
           onCreated={open}
+        />
+      )}
+      {active && (
+        <FarmPhotoViewer
+          farmId={farmId}
+          gallery={active}
+          next={items[items.findIndex((gallery) => gallery.id === active.id) + 1] ?? null}
+          mediaId={params.get('media')}
+          onMove={moveMedia}
+          onClose={closeMedia}
+          onDismiss={dismissMedia}
+          onCross={crossTo}
         />
       )}
       {active && renamingId === active.id && (

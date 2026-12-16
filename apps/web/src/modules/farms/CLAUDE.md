@@ -57,3 +57,10 @@ Lista, ficha e formulário de fazendas (cadastro mínimo, #145; técnico e comer
 - URLs assinadas (`preview` do índice e `thumb` da grade) têm `staleTime` de `MEDIA_URL_STALE_TIME_MS`; a miniatura que falha pede a lista de novo uma vez só (`recoverMediaUrl`/`mediaLoaded` de `src/lib/media-url-recovery.ts`).
 - Apagar galeria avisa quantas fotos saem junto (`deletionNotice`) e remove do cache as fotos da galeria apagada, para não relê-las (404).
 - Falhas de ação vão ao `ErrorMessage` da casca com `messageOf` (`src/lib/error-message.ts`); falha de carga, ao `LoadFailedState inline`.
+
+## Visualizador da galeria (issue #233)
+
+- `farm-photo-viewer.tsx` liga o `FileViewer` do DS às fotos da galeria aberta, em `display`. Mora na seção, não na grade: a grade é remontada ao trocar de galeria, e o visualizador atravessa a troca ("Próxima galeria") sem fechar. `gallery-photos.ts` guarda a consulta de fotos que os dois compartilham.
+- `?media=<id>` é escrito só por `patchParams`, que sempre remove `media` quando a chamada não a pede. A entrada que a abertura empilha leva `state.viewer`: Fechar a desfaz com `navigate(-1)`; aberto direto pela URL, só tira o parâmetro. Folhear usa `replace`.
+- Ao cruzar para a galeria seguinte, a entrada atual é trocada por `?gallery=<seguinte>` e a primeira foto é empilhada à frente, para Fechar e o "voltar" pararem na grade da seguinte, não na da anterior. Seguinte sem fotos: abre só a grade. Falhas de "Baixar" e da troca vão ao rodapé do visualizador (`error`).
+- "Baixar" pede o original com `disposition=attachment` no clique; "Abrir em nova aba" abre a própria `display`, sem pedido.
