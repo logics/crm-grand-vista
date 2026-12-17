@@ -269,7 +269,6 @@ export function FarmGalleryGrid({
               ref={selectButton}
               variant="ghost"
               size="sm"
-              icon="check"
               className="max-mobile:h-control-height-lg"
               onClick={() => setSelecting(true)}
             >

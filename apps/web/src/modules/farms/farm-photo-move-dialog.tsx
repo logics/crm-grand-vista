@@ -70,8 +70,10 @@ export function FarmPhotoMoveDialog({ subject, targets, onMove, focusAfterClose 
                   disabled={moving}
                   onClick={() => void choose(gallery.id)}
                 >
-                  <span className="truncate font-semibold">{gallery.name}</span>
-                  <span className="text-text-muted">{gallery.photoCount}</span>
+                  <span className="min-w-0 truncate">
+                    <span className="font-semibold">{gallery.name}</span>
+                    <span className="text-text-muted"> · {gallery.photoCount}</span>
+                  </span>
                 </Button>
               </li>
             ))}
