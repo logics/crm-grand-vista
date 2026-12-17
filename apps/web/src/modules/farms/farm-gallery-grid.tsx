@@ -182,7 +182,8 @@ export function FarmGalleryGrid({
   }, [selecting]);
 
   const uploadButton = () =>
-    Array.from(document.querySelectorAll<HTMLElement>('button')).find((button) => button.textContent === 'Adicionar fotos') ?? null;
+    Array.from(document.querySelectorAll<HTMLElement>('button')).find((button) => button.textContent === 'Adicionar fotos') ??
+    null;
 
   /** Mover, remover e reordenar mudam as listas de fotos, os cartões das galerias, a capa da lista de fazendas e o histórico. */
   const refreshAfterChange = () =>
@@ -319,7 +320,12 @@ export function FarmGalleryGrid({
               : `${selectedIds.length} ${selectedIds.length === 1 ? 'selecionada' : 'selecionadas'}`
           }
         >
-          <Button variant="secondary" icon="arrow-right" disabled={selectedIds.length === 0} onClick={() => setMovingIds(selectedIds)}>
+          <Button
+            variant="secondary"
+            icon="arrow-right"
+            disabled={selectedIds.length === 0}
+            onClick={() => setMovingIds(selectedIds)}
+          >
             Mover para…
           </Button>
           <Button
@@ -345,7 +351,8 @@ export function FarmGalleryGrid({
               // a barra só tem o botão se o modo seguiu (cancelou ou foi recusado); mover com sucesso a tirou da tela
               (Array.from(document.querySelectorAll<HTMLElement>('[data-slot="selection-bar"] button')).find(
                 (button) => button.textContent === 'Mover para…',
-              ) ?? selectButton.current) ||
+              ) ??
+                selectButton.current) ||
               uploadButton()
             }
           />

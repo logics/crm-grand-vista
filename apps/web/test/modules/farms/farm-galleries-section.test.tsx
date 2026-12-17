@@ -981,7 +981,12 @@ describe('galerias da fazenda: reordenar, mover e remover fotos', () => {
       expect(within(bar).getByRole('status')).toHaveTextContent('8 selecionadas');
       await select(user, 'IMG_8.jpg');
       expect(within(bar).getByRole('status')).toHaveTextContent('7 selecionadas');
-      await select(user, ...eight().slice(0, 6).map((each) => each.filename));
+      await select(
+        user,
+        ...eight()
+          .slice(0, 6)
+          .map((each) => each.filename),
+      );
       expect(within(bar).getByRole('status')).toHaveTextContent('1 selecionada');
     });
 
@@ -992,7 +997,9 @@ describe('galerias da fazenda: reordenar, mover e remover fotos', () => {
       await user.click(screen.getByRole('button', { name: 'Selecionar' }));
       await select(user, ...eight().map((each) => each.filename));
 
-      await user.click(within(screen.getByRole('region', { name: 'Ações da seleção' })).getByRole('button', { name: 'Mover para…' }));
+      await user.click(
+        within(screen.getByRole('region', { name: 'Ações da seleção' })).getByRole('button', { name: 'Mover para…' }),
+      );
       const dialog = await screen.findByRole('dialog', { name: 'Mover 8 fotos para…' });
       await user.click(within(dialog).getByRole('button', { name: /^Represa/ }));
 
@@ -1011,14 +1018,18 @@ describe('galerias da fazenda: reordenar, mover e remover fotos', () => {
       await openSede(user);
       await user.click(screen.getByRole('button', { name: 'Selecionar' }));
       await select(user, 'IMG_1.jpg', 'IMG_2.jpg');
-      await user.click(within(screen.getByRole('region', { name: 'Ações da seleção' })).getByRole('button', { name: 'Mover para…' }));
+      await user.click(
+        within(screen.getByRole('region', { name: 'Ações da seleção' })).getByRole('button', { name: 'Mover para…' }),
+      );
       await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /^Represa/ }));
 
       expect(await screen.findByText('A galeria Represa comporta mais 5 fotos.')).toBeInTheDocument();
       await user.keyboard('{Escape}');
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
       // o diálogo fechou, e o modo e a seleção seguem
-      expect(within(screen.getByRole('region', { name: 'Ações da seleção' })).getByRole('status')).toHaveTextContent('2 selecionadas');
+      expect(within(screen.getByRole('region', { name: 'Ações da seleção' })).getByRole('status')).toHaveTextContent(
+        '2 selecionadas',
+      );
     });
 
     it('remover em grupo pede confirmação com a contagem e grava um pedido com os ids', async () => {
@@ -1051,8 +1062,12 @@ describe('galerias da fazenda: reordenar, mover e remover fotos', () => {
       expect(screen.getByRole('button', { name: 'Selecionar' })).toHaveFocus();
 
       await user.click(screen.getByRole('button', { name: 'Selecionar' }));
-      expect(within(screen.getByRole('region', { name: 'Ações da seleção' })).getByRole('status')).toHaveTextContent('Nenhuma selecionada');
-      await user.click(within(screen.getByRole('region', { name: 'Ações da seleção' })).getByRole('button', { name: 'Cancelar' }));
+      expect(within(screen.getByRole('region', { name: 'Ações da seleção' })).getByRole('status')).toHaveTextContent(
+        'Nenhuma selecionada',
+      );
+      await user.click(
+        within(screen.getByRole('region', { name: 'Ações da seleção' })).getByRole('button', { name: 'Cancelar' }),
+      );
       expect(screen.queryByRole('region', { name: 'Ações da seleção' })).not.toBeInTheDocument();
       expect(batchWrites).toEqual([]);
     });
@@ -1068,7 +1083,9 @@ describe('galerias da fazenda: reordenar, mover e remover fotos', () => {
 
       await user.keyboard('{Escape}');
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-      expect(within(screen.getByRole('region', { name: 'Ações da seleção' })).getByRole('status')).toHaveTextContent('1 selecionada');
+      expect(within(screen.getByRole('region', { name: 'Ações da seleção' })).getByRole('status')).toHaveTextContent(
+        '1 selecionada',
+      );
     });
 
     it('Esc com o "⋯" de um ladrilho aberto fecha só o menu', async () => {

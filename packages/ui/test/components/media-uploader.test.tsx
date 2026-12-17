@@ -764,7 +764,13 @@ describe('MediaUploader — modo de seleção', () => {
     // controlado: a marca é de `selectedIds`, não do clique
     expect(screen.getByRole('checkbox', { name: 'Selecionar curral.jpg' })).not.toBeChecked();
     rerender(
-      <MediaUploader upload={upload} items={items} selectable selectedIds={['sede', 'curral']} onSelectionChange={onSelectionChange} />,
+      <MediaUploader
+        upload={upload}
+        items={items}
+        selectable
+        selectedIds={['sede', 'curral']}
+        onSelectionChange={onSelectionChange}
+      />,
     );
     expect(screen.getByRole('checkbox', { name: 'Selecionar curral.jpg' })).toBeChecked();
   });
@@ -773,7 +779,14 @@ describe('MediaUploader — modo de seleção', () => {
     const onOpen = vi.fn();
     const onSelectionChange = vi.fn();
     render(
-      <MediaUploader upload={upload} items={items} selectable selectedIds={[]} onOpen={onOpen} onSelectionChange={onSelectionChange} />,
+      <MediaUploader
+        upload={upload}
+        items={items}
+        selectable
+        selectedIds={[]}
+        onOpen={onOpen}
+        onSelectionChange={onSelectionChange}
+      />,
     );
     const tile = within(sent()).getByRole('listitem', { name: 'pivo.jpg' });
     // a área da miniatura é só para o mouse e o toque: o teclado usa a caixa
@@ -800,7 +813,9 @@ describe('MediaUploader — modo de seleção', () => {
 
   it('desabilitado, as caixas não alternam', async () => {
     const onSelectionChange = vi.fn();
-    render(<MediaUploader disabled upload={upload} items={items} selectable selectedIds={[]} onSelectionChange={onSelectionChange} />);
+    render(
+      <MediaUploader disabled upload={upload} items={items} selectable selectedIds={[]} onSelectionChange={onSelectionChange} />,
+    );
     expect(screen.getByRole('checkbox', { name: 'Selecionar sede.jpg' })).toBeDisabled();
   });
 

@@ -288,7 +288,10 @@ export async function reorderFarmPhotos(slug: string, id: string, galleryId: str
 
 /** Move as fotos para o fim da galeria de destino. A recusa (margem do teto de 300) traz a mensagem pronta. */
 export async function moveFarmPhotos(slug: string, id: string, ids: string[], galleryId: string): Promise<{ moved: number }> {
-  const response = await api.e[':tenant'].farms[':id'].photos.move.$post({ param: { tenant: slug, id }, json: { ids, galleryId } });
+  const response = await api.e[':tenant'].farms[':id'].photos.move.$post({
+    param: { tenant: slug, id },
+    json: { ids, galleryId },
+  });
   if (response.status !== 200) throw await failure(response);
   return (await response.json()) as { moved: number };
 }

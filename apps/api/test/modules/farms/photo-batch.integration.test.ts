@@ -140,7 +140,6 @@ describe('reordenar, mover e remover fotos', () => {
     return body.uploadId;
   };
 
-
   beforeAll(async () => {
     tenant = await createTenant(db, 'fazendas-fotos-lote');
     const manager = await createUserWithPassword(db, 'Gestora');
@@ -255,7 +254,13 @@ describe('reordenar, mover e remover fotos', () => {
       const b = await seed(second, ['b1.jpg', 'b2.jpg']);
       // a posição na galeria é contrária à ordem de criação (e dos ids)
       await db.withTenant(tenant.id, async (tx) => {
-        for (const [photo, order] of [[a[0], 2], [a[1], 0], [a[2], 1], [b[0], 1], [b[1], 0]] as const) {
+        for (const [photo, order] of [
+          [a[0], 2],
+          [a[1], 0],
+          [a[2], 1],
+          [b[0], 1],
+          [b[1], 0],
+        ] as const) {
           await tx.update(farmMedia).set({ displayOrder: order }).where(eq(farmMedia.id, photo!.id));
         }
       });
@@ -415,7 +420,9 @@ describe('reordenar, mover e remover fotos', () => {
         return body.items.find((item) => item.id === own)?.cover?.thumbUrl ?? null;
       };
 
-      expect((await app.request(farmUrl(own, '/cover'), jsonRequest('PUT', { photoId: second.id }, managerCookie))).status).toBe(204);
+      expect((await app.request(farmUrl(own, '/cover'), jsonRequest('PUT', { photoId: second.id }, managerCookie))).status).toBe(
+        204,
+      );
       expect(await coverOf()).toContain(second.uploadId);
 
       expect((await post('/photos/remove', { ids: [second.id] }, own)).status).toBe(204);
