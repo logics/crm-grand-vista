@@ -112,3 +112,28 @@ export type UpdateFarmPhotoInput = z.output<typeof updateFarmPhotoSchema>;
 /** `PUT /farms/:id/cover`: a foto escolhida como capa da fazenda. */
 export const setFarmCoverSchema = z.object({ photoId: z.uuid() });
 export type SetFarmCoverInput = z.output<typeof setFarmCoverSchema>;
+
+export const FARM_PHOTO_ORDER_MISMATCH_MESSAGE = 'A lista de fotos mudou. Recarregue a galeria e tente de novo.';
+export const FARM_PHOTO_IDS_MESSAGE = `Escolha de 1 a ${FARM_PHOTOS_PER_GALLERY_LIMIT} fotos.`;
+
+/** "A galeria Represa comporta mais 12 fotos.": a margem do destino do mover, com o número que cabe. */
+export const farmGalleryRoomMessage = (galleryName: string, room: number) =>
+  `A galeria ${galleryName} comporta mais ${room} ${room === 1 ? 'foto' : 'fotos'}.`;
+
+/** `PUT …/galleries/:galleryId/photos/order`: a lista completa dos ids da galeria na nova ordem. */
+export const reorderFarmPhotosSchema = z.object({ ids: z.array(z.uuid()).max(FARM_PHOTOS_PER_GALLERY_LIMIT) });
+export type ReorderFarmPhotosInput = z.output<typeof reorderFarmPhotosSchema>;
+
+/** Ids de um pedido em lote: deduplicados, de 1 a 300 depois disso (a deduplicação vem antes do limite). */
+const photoIds = z
+  .array(z.uuid({ error: FARM_PHOTO_IDS_MESSAGE }), { error: FARM_PHOTO_IDS_MESSAGE })
+  .transform((ids) => [...new Set(ids)])
+  .pipe(z.array(z.uuid()).min(1, FARM_PHOTO_IDS_MESSAGE).max(FARM_PHOTOS_PER_GALLERY_LIMIT, FARM_PHOTO_IDS_MESSAGE));
+
+/** `POST /farms/:id/photos/move`: as fotos e a galeria de destino. */
+export const moveFarmPhotosSchema = z.object({ ids: photoIds, galleryId: z.uuid() });
+export type MoveFarmPhotosInput = z.output<typeof moveFarmPhotosSchema>;
+
+/** `POST /farms/:id/photos/remove`: as fotos a remover. */
+export const removeFarmPhotosSchema = z.object({ ids: photoIds });
+export type RemoveFarmPhotosInput = z.output<typeof removeFarmPhotosSchema>;
