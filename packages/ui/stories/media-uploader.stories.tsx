@@ -148,7 +148,7 @@ export const ComMenuESelo: Story = {
   render: (args) => <StatefulGallery {...args} />,
 };
 
-/** O modo "Selecionar": a caixa no lugar da alça, o ladrilho marcado com o anel dourado e o "⋯" no lugar. */
+/** O modo "Selecionar": a caixa no lugar da alça, o ladrilho marcado com o anel verde e o "⋯" no lugar. */
 export const ModoDeSelecao: Story = {
   name: 'Modo de seleção',
   args: {

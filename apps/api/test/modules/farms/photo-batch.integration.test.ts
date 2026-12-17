@@ -37,6 +37,7 @@ describe('reordenar, mover e remover fotos', () => {
   let viewerCookie: string;
   let farmId: string;
   let otherFarmId: string;
+  let inactiveId: string;
 
   const farmUrl = (id: string, path = '') => `/e/${tenant.slug}/farms/${id}${path}`;
   const json = async <T = Body>(response: Response) => (await response.json()) as T;
@@ -153,6 +154,11 @@ describe('reordenar, mover e remover fotos', () => {
       const ids = await seedAccessProfiles(tx, auditedWrites(tx, { tenantId: tenant.id, userId: null }), tenant.id);
       await tx.insert(userProfiles).values([{ tenantId: tenant.id, userId: manager.id, profileId: ids.get('Gestor')! }]);
       await tx.insert(commercialStatuses).values({ tenantId: tenant.id, name: 'Disponível', systemMeaning: 'available' });
+      const [inactive] = await tx
+        .insert(commercialStatuses)
+        .values({ tenantId: tenant.id, name: 'Desativada', systemMeaning: 'inactive' })
+        .returning();
+      inactiveId = inactive!.id;
     });
     managerCookie = await loginAs(app, manager);
     viewerCookie = await loginAs(app, viewer);
@@ -446,6 +452,26 @@ describe('reordenar, mover e remover fotos', () => {
       expect(await countOf(foreignGallery)).toBe(1);
       expect((await post('/photos/remove', { ids: [] })).status).toBe(400);
       expect((await post('/photos/remove', { ids: [mine[0]!.id] }, farmId, viewerCookie)).status).toBe(403);
+    });
+  });
+
+  describe('fazenda desativada', () => {
+    it('continua editável nesta seção: reordenar, mover e remover funcionam', async () => {
+      const own = await createFarm('Fazenda desativada');
+      const [from, to] = [await createGallery('Origem desativada', own), await createGallery('Destino desativado', own)];
+      const photos = await seed(from, names('ds', 3), own);
+      const patched = await app.request(farmUrl(own), jsonRequest('PATCH', { commercialStatusId: inactiveId }, managerCookie));
+      expect(patched.status).toBe(200);
+
+      const order = await app.request(
+        farmUrl(own, `/galleries/${from}/photos/order`),
+        jsonRequest('PUT', { ids: photos.map((photo) => photo.id).reverse() }, managerCookie),
+      );
+      expect(order.status).toBe(204);
+      expect((await post('/photos/move', { ids: [photos[0]!.id], galleryId: to }, own)).status).toBe(200);
+      expect((await post('/photos/remove', { ids: [photos[1]!.id] }, own)).status).toBe(204);
+      expect(await countOf(from)).toBe(1);
+      expect(await countOf(to)).toBe(1);
     });
   });
 

@@ -612,7 +612,9 @@ function MediaTile({
         className={cn(
           mediaFrame,
           'aspect-4/3 transition-shadow',
-          (moving || selection?.checked) && 'shadow-ring-focus',
+          moving && 'shadow-ring-focus',
+          // selecionado é verde (o dourado é o foco e o selo "Capa": uma peça dourada por vista)
+          selection?.checked && 'ring-2 ring-brand-primary',
         )}
       >
         {thumbnail}
