@@ -426,8 +426,7 @@ export function MediaUploader<T>({
               badge={item.kind === 'video' && item.thumbnail && <Icon name="video" title={kindLabel.video} />}
               label={item.badge && <Badge size="sm" tone="gold">{item.badge}</Badge>}
               start={
-                onReorder &&
-                !selectable && (
+                onReorder && (
                   <TileAction icon="grip-vertical" label={`Mover ${item.name}`} {...reorder.handleProps(item)} />
                 )
               }
