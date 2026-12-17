@@ -72,6 +72,21 @@ function StatefulGallery(props: MediaUploaderProps<string>) {
   );
 }
 
+/** Galeria no modo de seleção, com a seleção na mão de quem usa, como na tela. */
+function SelectableGallery(props: MediaUploaderProps<string>) {
+  const [selected, setSelected] = useState<string[]>([...(props.selectedIds ?? [])]);
+  return (
+    <MediaUploader
+      {...props}
+      selectedIds={selected}
+      onSelectionChange={(ids) => {
+        props.onSelectionChange?.(ids);
+        setSelected(ids);
+      }}
+    />
+  );
+}
+
 const meta = {
   title: 'Formulário/MediaUploader',
   component: MediaUploader<string>,
@@ -131,6 +146,24 @@ export const ComMenuESelo: Story = {
     ],
   },
   render: (args) => <StatefulGallery {...args} />,
+};
+
+/** O modo "Selecionar": a caixa no lugar da alça, o ladrilho marcado com o anel dourado e o "⋯" no lugar. */
+export const ModoDeSelecao: Story = {
+  name: 'Modo de seleção',
+  args: {
+    items: gallery,
+    onReorder: fn(),
+    selectable: true,
+    selectedIds: ['sede', 'armazem'],
+    tileActions: () => [{ label: 'Mover para…', icon: 'arrow-right', onSelect: fn() }],
+  },
+  render: (args) => <SelectableGallery {...args} />,
+};
+
+export const SelecaoDesabilitada: Story = {
+  name: 'Seleção desabilitada',
+  args: { items: gallery, selectable: true, selectedIds: ['pivo'], disabled: true },
 };
 
 export const Desabilitado: Story = {
