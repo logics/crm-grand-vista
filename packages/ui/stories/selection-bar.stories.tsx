@@ -6,7 +6,7 @@ import { constrained } from './support/layout.js';
 const meta = {
   title: 'Dados/SelectionBar',
   component: SelectionBar,
-  args: { summary: '8 selecionadas' },
+  args: { summary: '8 selecionadas', children: null },
   decorators: [constrained('xl')],
 } satisfies Meta<typeof SelectionBar>;
 
@@ -34,7 +34,7 @@ export const Padrao: Story = {
 /** Sem nada marcado, as ações da seleção ficam desabilitadas e só o "Cancelar" age. */
 export const SemSelecao: Story = {
   name: 'Sem seleção',
-  args: { summary: 'Nenhuma selecionada' },
+  args: { summary: 'Nenhuma selecionada', children: null },
   render: (args) => (
     <SelectionBar {...args}>
       <Button variant="secondary" icon="arrow-right" disabled>

@@ -276,3 +276,25 @@ export async function setFarmCover(slug: string, id: string, photoId: string): P
   const response = await api.e[':tenant'].farms[':id'].cover.$put({ param: { tenant: slug, id }, json: { photoId } });
   if (response.status !== 204) throw await failure(response);
 }
+
+/** Grava a nova ordem das fotos da galeria: a lista completa de ids. */
+export async function reorderFarmPhotos(slug: string, id: string, galleryId: string, ids: string[]): Promise<void> {
+  const response = await api.e[':tenant'].farms[':id'].galleries[':galleryId'].photos.order.$put({
+    param: { tenant: slug, id, galleryId },
+    json: { ids },
+  });
+  if (response.status !== 204) throw await failure(response);
+}
+
+/** Move as fotos para o fim da galeria de destino. A recusa (margem do teto de 300) traz a mensagem pronta. */
+export async function moveFarmPhotos(slug: string, id: string, ids: string[], galleryId: string): Promise<{ moved: number }> {
+  const response = await api.e[':tenant'].farms[':id'].photos.move.$post({ param: { tenant: slug, id }, json: { ids, galleryId } });
+  if (response.status !== 200) throw await failure(response);
+  return (await response.json()) as { moved: number };
+}
+
+/** Remove as fotos, apagando os arquivos. */
+export async function removeFarmPhotos(slug: string, id: string, ids: string[]): Promise<void> {
+  const response = await api.e[':tenant'].farms[':id'].photos.remove.$post({ param: { tenant: slug, id }, json: { ids } });
+  if (response.status !== 204) throw await failure(response);
+}
