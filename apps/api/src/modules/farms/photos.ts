@@ -17,14 +17,17 @@ import {
   FARM_PHOTO_CONTENT_TYPES,
   FARM_PHOTO_DISPLAY_MAX_BYTES,
   FARM_PHOTO_LIMIT_MESSAGE,
+  FARM_PHOTO_ORDER_MISMATCH_MESSAGE,
   FARM_PHOTO_ORIGINAL_MAX_BYTES,
   FARM_PHOTO_THUMB_MAX_BYTES,
   FARM_PHOTO_TYPE_MISMATCH_MESSAGE,
   FARM_PHOTO_VARIANT_CONTENT_TYPES,
+  farmGalleryRoomMessage,
   farmPhotoMatchesType,
   type AttachFarmPhotoInput,
   type FarmPhoto,
   type FarmPhotoList,
+  type MoveFarmPhotosInput,
   type UpdateFarmPhotoInput,
 } from '@crm/shared';
 import { and, asc, count, eq, inArray, sql, type SQL } from 'drizzle-orm';
@@ -247,6 +250,131 @@ export async function attachFarmPhoto(
 export async function deletePhotos(tx: Transaction, writes: AuditedWrites, where: SQL): Promise<void> {
   await tx.select({ id: farmMedia.id }).from(farmMedia).where(where).for('update');
   await writes.delete(farmMedia, where);
+}
+
+/**
+ * Grava a nova ordem das fotos da galeria: a lista completa, igual ao conjunto atual (senão 400).
+ * Regrava `display_order` só do que mudou, sem `auditedWrites` (a ordem é oculta no histórico, como a
+ * das galerias). Travas na ordem fixa: fazenda `FOR NO KEY UPDATE` → fotos da galeria `FOR UPDATE`.
+ */
+export async function reorderFarmPhotos(
+  tx: Transaction,
+  access: EffectiveAccess,
+  { farmId, galleryId }: GalleryRef,
+  ids: readonly string[],
+): Promise<'ok' | 'not-found' | FarmRejection> {
+  if (!(await lockFarm(tx, access, farmId))) return 'not-found';
+  const [gallery] = await tx
+    .select({ id: farmGalleries.id })
+    .from(farmGalleries)
+    .where(and(eq(farmGalleries.id, galleryId), eq(farmGalleries.farmId, farmId)));
+  if (!gallery) return 'not-found';
+  const current = await tx
+    .select({ id: farmMedia.id, displayOrder: farmMedia.displayOrder })
+    .from(farmMedia)
+    .where(and(eq(farmMedia.galleryId, galleryId), eq(farmMedia.farmId, farmId)))
+    .orderBy(asc(farmMedia.displayOrder), asc(farmMedia.id))
+    .for('update');
+  const known = new Set(current.map(({ id }) => id));
+  const sameSet = ids.length === current.length && new Set(ids).size === ids.length && ids.every((id) => known.has(id));
+  if (!sameSet) return { rejected: FARM_PHOTO_ORDER_MISMATCH_MESSAGE, field: 'ids' };
+
+  const previous = new Map(current.map(({ id, displayOrder }) => [id, displayOrder]));
+  for (const [position, id] of ids.entries()) {
+    if (previous.get(id) !== position) await tx.update(farmMedia).set({ displayOrder: position }).where(eq(farmMedia.id, id));
+  }
+  return 'ok';
+}
+
+/**
+ * As fotos do pedido, travadas `FOR UPDATE` em ordem de id (a mesma de qualquer outro pedido, sem
+ * deadlock), com a posição da galeria de origem para ordenar o que se move. Nulo se algum id não é foto
+ * desta fazenda: o pedido inteiro é 404.
+ */
+async function lockRequestedPhotos(tx: Transaction, farmId: string, ids: readonly string[]) {
+  const rows = await tx
+    .select({
+      id: farmMedia.id,
+      galleryId: farmMedia.galleryId,
+      displayOrder: farmMedia.displayOrder,
+      sourceOrder: farmGalleries.displayOrder,
+      sourceId: farmGalleries.id,
+    })
+    .from(farmMedia)
+    .innerJoin(farmGalleries, eq(farmGalleries.id, farmMedia.galleryId))
+    .where(and(inArray(farmMedia.id, [...ids]), eq(farmMedia.farmId, farmId), eq(farmMedia.kind, 'photo')))
+    .orderBy(asc(farmMedia.id))
+    .for('update', { of: farmMedia });
+  return rows.length === ids.length ? rows : null;
+}
+
+/**
+ * Move as fotos para o fim da galeria de destino, na ordem em que estavam (galeria de origem por
+ * `display_order`, depois a posição da foto, depois o id). Tudo ou nada: com as que já estão no destino
+ * ignoradas, se o destino passaria de 300 nada muda (400 com o número que cabe). Um `auditedWrites` é um
+ * `change_id`. Travas: fazenda `FOR NO KEY UPDATE` → galeria de destino `FOR UPDATE` (a mesma do anexar,
+ * que serializa a contagem do teto) → fotos do pedido.
+ */
+export async function movePhotos(
+  tx: Transaction,
+  actor: Actor,
+  access: EffectiveAccess,
+  farmId: string,
+  { ids, galleryId }: MoveFarmPhotosInput,
+): Promise<{ moved: number } | 'not-found' | FarmRejection> {
+  if (!(await lockFarm(tx, access, farmId))) return 'not-found';
+  const [target] = await tx
+    .select({ id: farmGalleries.id, name: farmGalleries.name })
+    .from(farmGalleries)
+    .where(and(eq(farmGalleries.id, galleryId), eq(farmGalleries.farmId, farmId)))
+    .for('update');
+  if (!target) return 'not-found';
+  const requested = await lockRequestedPhotos(tx, farmId, ids);
+  if (!requested) return 'not-found';
+
+  const moving = requested
+    .filter((photo) => photo.galleryId !== galleryId)
+    .sort(
+      (a, b) =>
+        a.sourceOrder - b.sourceOrder ||
+        a.sourceId.localeCompare(b.sourceId) ||
+        a.displayOrder - b.displayOrder ||
+        a.id.localeCompare(b.id),
+    );
+  if (moving.length === 0) return { moved: 0 };
+
+  const [totals] = await tx
+    .select({ total: count(), last: sql<number | null>`max(${farmMedia.displayOrder})` })
+    .from(farmMedia)
+    .where(eq(farmMedia.galleryId, galleryId));
+  const present = totals?.total ?? 0;
+  if (present + moving.length > FARM_PHOTOS_PER_GALLERY_LIMIT) {
+    return { rejected: farmGalleryRoomMessage(target.name, FARM_PHOTOS_PER_GALLERY_LIMIT - present), field: 'galleryId' };
+  }
+
+  const writes = auditedWrites(tx, actor);
+  const first = (totals?.last ?? -1) + 1;
+  for (const [position, photo] of moving.entries()) {
+    await writes.update(farmMedia, { galleryId, displayOrder: first + position }, eq(farmMedia.id, photo.id));
+  }
+  return { moved: moving.length };
+}
+
+/**
+ * Remove as fotos do pedido por escrita auditada, num só `change_id`: o gatilho libera cada envio.
+ * Quem era a capa deixa de ser (a linha some) e vale a capa derivada. Travas: fazenda → fotos.
+ */
+export async function removePhotos(
+  tx: Transaction,
+  actor: Actor,
+  access: EffectiveAccess,
+  farmId: string,
+  ids: readonly string[],
+): Promise<'ok' | 'not-found'> {
+  if (!(await lockFarm(tx, access, farmId))) return 'not-found';
+  if (!(await lockRequestedPhotos(tx, farmId, ids))) return 'not-found';
+  await deletePhotos(tx, auditedWrites(tx, actor), and(inArray(farmMedia.id, [...ids]), eq(farmMedia.farmId, farmId))!);
+  return 'ok';
 }
 
 /**
