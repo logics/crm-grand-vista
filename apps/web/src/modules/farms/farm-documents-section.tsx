@@ -14,14 +14,16 @@ import {
   type DocumentUploadOptions,
 } from '@crm/ui';
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { useParams } from 'react-router';
+import { useRef, useState } from 'react';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
+import { useCoarsePointer } from '../../lib/use-coarse-pointer.js';
 import { messageOf } from '../../lib/error-message.js';
 import { ErrorMessage } from '../../shell/error-message.js';
 import { LoadFailedState, LoadingState } from '../../shell/page-state.js';
 import { useCan } from '../../shell/tenant-access.js';
 import { tenantQueryKey, useTenantQuery, useTenantSlug } from '../../shell/tenant-query.js';
 import { uploadFile } from '../../storage/upload-file.js';
+import { FarmDocumentViewer, fetchDocumentViewUrl, viewerKindOf } from './farm-document-viewer.js';
 import {
   attachFarmDocument,
   deleteFarmDocument,
@@ -57,6 +59,11 @@ function categoriesOf(active: { id: string; name: string }[], documents: readonl
   return [...active.map((category) => ({ ...category, active: true })), ...extra.values()];
 }
 
+/** Marca da entrada de histórico que a abertura do visualizador empilhou (`location.state`). */
+const VIEWER_STATE = { documentViewer: true } as const;
+const isViewerState = (state: unknown): boolean =>
+  typeof state === 'object' && state !== null && 'documentViewer' in state && state.documentViewer === true;
+
 const toItem = (document: FarmDocument): DocumentItem => ({
   id: document.id,
   categoryId: document.category.id,
@@ -73,6 +80,20 @@ export function FarmDocumentsSection() {
   const canEdit = useCan('fazendas.editar');
   const queryClient = useQueryClient();
   const [failure, setFailure] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const coarse = useCoarsePointer();
+  const listRef = useRef<HTMLDivElement>(null);
+  // Os documentos que a busca deixava na tela quando o visualizador abriu; nulo (aberto pela URL), todos.
+  const [shown, setShown] = useState<ReadonlySet<string> | null>(null);
+  const documentParam = params.get('document');
+  // Fechado o visualizador, o retrato da busca vale nada: a próxima abertura (clique ou URL) tira o seu.
+  const [lastParam, setLastParam] = useState(documentParam);
+  if (lastParam !== documentParam) {
+    setLastParam(documentParam);
+    if (documentParam === null) setShown(null);
+  }
   const documents = useFarmDocuments(farmId);
   const categories = useTenantQuery(['document-categories', 'active'], fetchDocumentCategories);
 
@@ -110,8 +131,8 @@ export function FarmDocumentsSection() {
     }
   };
 
-  const download = async (item: DocumentItem) => {
-    const document = items.find(({ id }) => id === item.id);
+  const download = async (id: string) => {
+    const document = items.find((candidate) => candidate.id === id);
     if (!document) return;
     try {
       const url = await fetchDocumentUrl(slug, document.uploadId, 'attachment');
@@ -150,9 +171,7 @@ export function FarmDocumentsSection() {
    * navegador a trataria como pop-up e a barraria. Pedida a URL, a aba segue para
    * ela; se o pedido falha, a aba em branco fecha.
    */
-  const open = async (item: DocumentItem) => {
-    const document = items.find(({ id }) => id === item.id);
-    if (!document) return;
+  const openInTab = async (document: FarmDocument) => {
     const tab = window.open('', '_blank');
     if (tab) tab.opener = null;
     try {
@@ -164,6 +183,60 @@ export function FarmDocumentsSection() {
       tab?.close();
       setFailure(messageOf(error, 'Não foi possível abrir o arquivo.'));
     }
+  };
+
+  // O visualizador (`?document=`): abrir empilha uma entrada marcada com `documentViewer`, para o "voltar" do
+  // navegador fechá-lo; folhear troca o documento na mesma entrada. Fechar desfaz a entrada que a abertura
+  // empilhou; aberto direto pela URL (sem a marca), tira só o parâmetro, sem sair da ficha.
+  const setDocumentParam = (id: string | null, options?: { replace?: boolean; state?: unknown }) =>
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (id === null) next.delete('document');
+      else next.set('document', id);
+      return next;
+    }, options);
+  const openedHere = isViewerState(location.state);
+  const closeViewer = () => {
+    // A falha de uma ação do modal (baixar, folhear) morre com ele: não fica um alerta velho na ficha.
+    setFailure(null);
+    if (openedHere) void navigate(-1);
+    else setDocumentParam(null, { replace: true });
+  };
+  const dismissViewer = () => setDocumentParam(null, { replace: true });
+
+  /** Os documentos que o visualizador folheia: na ordem em que a seção os mostra, só os que ele abre e que a busca deixava ver. */
+  const ordered = categoriesOf(categories.data, items).flatMap((category) =>
+    items.filter((document) => document.category.id === category.id),
+  );
+  const navigable = ordered.filter((document) => {
+    const kind = viewerKindOf(document.contentType);
+    // sem toque o PDF vai à aba nova: o `<iframe>` do celular não o mostra
+    return (
+      kind !== null &&
+      !(coarse && kind === 'pdf') &&
+      (shown === null || shown.has(document.filename) || document.id === documentParam)
+    );
+  });
+
+  /** Aberto o documento: no celular o PDF vai direto à aba nova; o resto, ao modal, com a URL já em mãos. */
+  const open = async (item: DocumentItem) => {
+    const document = items.find(({ id }) => id === item.id);
+    if (!document) return;
+    const kind = viewerKindOf(document.contentType);
+    if (kind === null || (coarse && kind === 'pdf')) {
+      await openInTab(document);
+      return;
+    }
+    try {
+      await fetchDocumentViewUrl(queryClient, slug, farmId, document.uploadId);
+    } catch (error) {
+      setFailure(messageOf(error, 'Não foi possível abrir o arquivo.'));
+      return;
+    }
+    setFailure(null);
+    const names = listRef.current?.querySelectorAll('li[aria-label]') ?? [];
+    setShown(new Set(Array.from(names, (name) => name.getAttribute('aria-label') ?? '')));
+    setDocumentParam(document.id, { state: VIEWER_STATE });
   };
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: tenantQueryKey(slug, 'farms', farmId, 'documents') });
@@ -181,7 +254,7 @@ export function FarmDocumentsSection() {
   };
 
   return (
-    <div className="flex flex-col gap-5">
+    <div ref={listRef} className="flex flex-col gap-5">
       {failure && <ErrorMessage>{failure}</ErrorMessage>}
       <DocumentManager
         categories={categoriesOf(categories.data, items)}
@@ -191,11 +264,22 @@ export function FarmDocumentsSection() {
         maxSize={FARM_DOCUMENT_MAX_BYTES}
         upload={canEdit ? upload : undefined}
         onUploaded={() => void refresh()}
-        onDownload={(item) => void download(item)}
+        onDownload={(item) => void download(item.id)}
         onOpen={(item) => void open(item)}
         canOpen={({ contentType }) => !!contentType && isBrowserViewable(contentType)}
         onEdit={canEdit ? (item, changes) => void edit(item, changes) : undefined}
         onRemove={canEdit ? (item) => void remove(item) : undefined}
+      />
+      <FarmDocumentViewer
+        farmId={farmId}
+        documents={navigable}
+        documentId={documentParam}
+        onMove={(id) => setDocumentParam(id, { replace: true, state: location.state })}
+        onClose={closeViewer}
+        onDismiss={dismissViewer}
+        onDownload={(document) => void download(document.id)}
+        onFailure={setFailure}
+        error={failure}
       />
     </div>
   );
