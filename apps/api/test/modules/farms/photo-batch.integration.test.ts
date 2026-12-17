@@ -224,6 +224,23 @@ describe('reordenar, mover e remover fotos', () => {
       expect(titles.filter((title) => title.includes('movida'))).toHaveLength(1);
     });
 
+    it('de várias origens: a galeria de origem pela ordem dela, depois a posição da foto, não a ordem do pedido nem a dos ids', async () => {
+      const first = await createGallery('Origem 1');
+      const second = await createGallery('Origem 2');
+      const target = await createGallery('Destino misto');
+      const a = await seed(first, ['a1.jpg', 'a2.jpg', 'a3.jpg']);
+      const b = await seed(second, ['b1.jpg', 'b2.jpg']);
+      // a posição na galeria é contrária à ordem de criação (e dos ids)
+      await db.withTenant(tenant.id, async (tx) => {
+        for (const [photo, order] of [[a[0], 2], [a[1], 0], [a[2], 1], [b[0], 1], [b[1], 0]] as const) {
+          await tx.update(farmMedia).set({ displayOrder: order }).where(eq(farmMedia.id, photo!.id));
+        }
+      });
+      const asked = [b[0], a[0], b[1], a[2], a[1]].map((photo) => photo!.id);
+      expect((await post('/photos/move', { ids: asked, galleryId: target })).status).toBe(200);
+      expect(await filenames(target)).toEqual(['a2.jpg', 'a3.jpg', 'a1.jpg', 'b2.jpg', 'b1.jpg']);
+    });
+
     it('um pedido é um change_id; mover uma foto só dá o título singular', async () => {
       const source = await createGallery('Casa');
       const target = await createGallery('Curral');
