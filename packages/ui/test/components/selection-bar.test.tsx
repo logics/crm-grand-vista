@@ -17,4 +17,11 @@ describe('SelectionBar', () => {
     expect(within(region).getByRole('button', { name: 'Mover para…' })).toBeInTheDocument();
     expect(within(region).getByRole('button', { name: 'Cancelar' })).toBeInTheDocument();
   });
+
+  it('é fixa na janela (`fixed`), não `sticky`: o cartão da seção tem `overflow-hidden` e a prenderia ao próprio fim', () => {
+    render(<SelectionBar summary="1 selecionada">{null}</SelectionBar>);
+    const region = screen.getByRole('region', { name: 'Ações da seleção' });
+    expect(region).toHaveClass('fixed');
+    expect(region).not.toHaveClass('sticky');
+  });
 });

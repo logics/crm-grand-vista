@@ -66,7 +66,7 @@ export function FarmPhotoMoveDialog({ subject, targets, onMove, focusAfterClose 
               <li key={gallery.id}>
                 <Button
                   variant="secondary"
-                  className="w-full justify-between"
+                  className="w-full justify-between max-mobile:h-control-height-lg"
                   disabled={moving}
                   onClick={() => void choose(gallery.id)}
                 >

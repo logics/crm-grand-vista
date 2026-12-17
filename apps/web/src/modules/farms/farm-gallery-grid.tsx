@@ -250,7 +250,8 @@ export function FarmGalleryGrid({
     : undefined;
 
   return (
-    <div className="flex flex-col gap-5">
+    // com a barra de seleção fixa no rodapé, o fim da grade ganha folga para não ficar sob ela
+    <div className={selecting ? 'flex flex-col gap-5 pb-[calc(3*var(--space-10))]' : 'flex flex-col gap-5'}>
       {(onBack || gallery) && (
         <div className="flex items-center gap-3">
           {onBack && (
@@ -264,7 +265,14 @@ export function FarmGalleryGrid({
             </h3>
           )}
           {canEdit && items.length > 0 && !selecting && (
-            <Button ref={selectButton} variant="ghost" size="sm" icon="check" onClick={() => setSelecting(true)}>
+            <Button
+              ref={selectButton}
+              variant="ghost"
+              size="sm"
+              icon="check"
+              className="max-mobile:h-control-height-lg"
+              onClick={() => setSelecting(true)}
+            >
               Selecionar
             </Button>
           )}
