@@ -17,11 +17,13 @@ export type SelectionBarProps = Omit<ComponentProps<'div'>, 'children'> & {
 
 export function SelectionBar({ summary, children, className, ...props }: SelectionBarProps) {
   return (
-    <div role="region" aria-label="Ações da seleção" data-slot="selection-bar" className={cn(
-        actionDock,
-        'fixed inset-x-5 bottom-5 mx-auto w-auto max-w-[calc(18*var(--space-10))]',
-        className,
-      )} {...props}>
+    <div
+      role="region"
+      aria-label="Ações da seleção"
+      data-slot="selection-bar"
+      className={cn(actionDock, 'fixed inset-x-5 bottom-5 mx-auto w-auto max-w-[calc(18*var(--space-10))]', className)}
+      {...props}
+    >
       <p role="status" className="m-0 mr-auto text-sm text-text-body max-mobile:w-full">
         {summary}
       </p>
