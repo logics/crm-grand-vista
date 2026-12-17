@@ -118,6 +118,29 @@ describe('reordenar, mover e remover fotos', () => {
       (upload) => upload.status,
     );
 
+  const sendPhoto = async (filename: string) => {
+    const variants = [
+      { name: 'original', contentType: farmPhotoTypeOf(filename)!, size: 12 },
+      { name: 'display', contentType: 'image/webp', size: 8 },
+      { name: 'thumb', contentType: 'image/webp', size: 4 },
+    ];
+    const response = await app.request(
+      `/e/${tenant.slug}/uploads`,
+      jsonRequest('POST', { purpose: 'farm_photo', variants }, managerCookie),
+    );
+    expect(response.status).toBe(201);
+    const body = await json<{ uploadId: string; variants: { name: string; url: string; headers: Record<string, string> }[] }>(
+      response,
+    );
+    for (const signed of body.variants) {
+      const size = variants.find((variant) => variant.name === signed.name)!.size;
+      const put = await fetch(signed.url, { method: 'PUT', headers: signed.headers, body: Buffer.alloc(size, 'a') });
+      expect(put.status).toBe(200);
+    }
+    return body.uploadId;
+  };
+
+
   beforeAll(async () => {
     tenant = await createTenant(db, 'fazendas-fotos-lote');
     const manager = await createUserWithPassword(db, 'Gestora');
@@ -360,18 +383,38 @@ describe('reordenar, mover e remover fotos', () => {
       expect(titles).toContain('8 fotos removidas de Sede rm');
     });
 
-    it('remover a capa a zera: a lista de fazendas devolve a capa derivada', async () => {
-      const gallery = await createGallery('Capa rm');
-      const [first, second] = await seed(gallery, ['primeira.jpg', 'segunda.jpg']);
-      expect(
-        (await app.request(farmUrl(farmId, '/cover'), jsonRequest('PUT', { photoId: second!.id }, managerCookie))).status,
-      ).toBe(204);
-      expect((await post('/photos/remove', { ids: [second!.id] })).status).toBe(204);
-      const covered = await db.withTenant(tenant.id, (tx) =>
+    it('remover a capa a zera: a lista de fazendas passa a devolver a capa derivada (a primeira foto)', async () => {
+      // fotos de verdade (as semeadas não têm variantes, e a lista só assina `thumb` de quem as tem)
+      const own = await createFarm('Fazenda da capa');
+      const gallery = await createGallery('Capa rm', own);
+      const attach = async (filename: string) => {
+        const uploadId = await sendPhoto(filename);
+        const response = await app.request(
+          farmUrl(own, `/galleries/${gallery}/photos`),
+          jsonRequest('POST', { uploadId, filename }, managerCookie),
+        );
+        expect(response.status).toBe(201);
+        return { id: (await json<{ id: string }>(response)).id, uploadId };
+      };
+      const first = await attach('primeira.jpg');
+      const second = await attach('segunda.jpg');
+      const coverOf = async () => {
+        const response = await app.request(`/e/${tenant.slug}/farms`, { headers: { cookie: managerCookie } });
+        const body = await json<{ items: { id: string; cover: { thumbUrl: string } | null }[] }>(response);
+        return body.items.find((item) => item.id === own)?.cover?.thumbUrl ?? null;
+      };
+
+      expect((await app.request(farmUrl(own, '/cover'), jsonRequest('PUT', { photoId: second.id }, managerCookie))).status).toBe(204);
+      expect(await coverOf()).toContain(second.uploadId);
+
+      expect((await post('/photos/remove', { ids: [second.id] }, own)).status).toBe(204);
+      const derived = await coverOf();
+      expect(derived).toContain(first.uploadId);
+      expect(derived).not.toContain(second.uploadId);
+      const covers = await db.withTenant(tenant.id, (tx) =>
         tx.select({ id: farmMedia.id }).from(farmMedia).where(eq(farmMedia.isCover, true)),
       );
-      expect(covered.filter((row) => row.id === second!.id)).toEqual([]);
-      expect(first).toBeDefined();
+      expect(covers.filter((row) => row.id === second.id)).toEqual([]);
     });
 
     it('foto de outra fazenda no meio: 404 e nada muda; ids vazios é 400; sem fazendas.editar é 403', async () => {
@@ -389,28 +432,6 @@ describe('reordenar, mover e remover fotos', () => {
   });
 
   describe('concorrência', () => {
-    const sendPhoto = async (filename: string) => {
-      const variants = [
-        { name: 'original', contentType: farmPhotoTypeOf(filename)!, size: 12 },
-        { name: 'display', contentType: 'image/webp', size: 8 },
-        { name: 'thumb', contentType: 'image/webp', size: 4 },
-      ];
-      const response = await app.request(
-        `/e/${tenant.slug}/uploads`,
-        jsonRequest('POST', { purpose: 'farm_photo', variants }, managerCookie),
-      );
-      expect(response.status).toBe(201);
-      const body = await json<{ uploadId: string; variants: { name: string; url: string; headers: Record<string, string> }[] }>(
-        response,
-      );
-      for (const signed of body.variants) {
-        const size = variants.find((variant) => variant.name === signed.name)!.size;
-        const put = await fetch(signed.url, { method: 'PUT', headers: signed.headers, body: Buffer.alloc(size, 'a') });
-        expect(put.status).toBe(200);
-      }
-      return body.uploadId;
-    };
-
     it('anexar e mover para a mesma galeria perto do teto: exatamente uma recusa e nunca passa de 300', async () => {
       const source = await createGallery('Origem corrida');
       const target = await createGallery('Destino corrida');

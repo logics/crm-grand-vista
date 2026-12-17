@@ -460,7 +460,8 @@ describe('varredura das respostas da API', () => {
           batchUploads.map((upload, index) => ({
             tenantId: tenant.id,
             farmId: farm!.id,
-            galleryId: orderGallery!.id,
+            // as duas primeiras ficam na galeria da reordenação; a terceira, na outra, para sair pela remoção
+            galleryId: index < 2 ? orderGallery!.id : renamable!.id,
             kind: 'photo',
             uploadId: upload.id,
             filename: `lote-${index}.jpg`,
@@ -471,8 +472,7 @@ describe('varredura das respostas da API', () => {
         )
         .returning({ id: farmMedia.id });
       sweepBatch.orderGalleryId = orderGallery!.id;
-      // A varredura anda pelas rotas em ordem alfabética: o `POST …/remove` vem antes do `PUT …/order`.
-      // A terceira foto sai pela remoção, e a reordenação inverte as duas que ficam.
+      // A remoção apaga a terceira; a reordenação inverte as duas da galeria própria. Uma não depende da outra.
       sweepBatch.removableId = batchPhotos[2]!.id;
       sweepBatch.orderIds = [batchPhotos[1]!.id, batchPhotos[0]!.id];
       sweepGalleries.orderFarmId = orderFarm!.id;

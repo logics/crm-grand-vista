@@ -343,11 +343,11 @@ export function FarmGalleryGrid({
             targets={galleries.filter((other) => other.id !== galleryId)}
             onMove={(targetId) => moveTo(movingIds, targetId)}
             focusAfterClose={() =>
-              selecting
-                ? (Array.from(document.querySelectorAll<HTMLElement>('[data-slot="selection-bar"] button')).find(
-                    (button) => button.textContent === 'Mover para…',
-                  ) ?? null)
-                : (selectButton.current ?? uploadButton())
+              // a barra só tem o botão se o modo seguiu (cancelou ou foi recusado); mover com sucesso a tirou da tela
+              (Array.from(document.querySelectorAll<HTMLElement>('[data-slot="selection-bar"] button')).find(
+                (button) => button.textContent === 'Mover para…',
+              ) ?? selectButton.current) ||
+              uploadButton()
             }
           />
         )}

@@ -1000,6 +1000,8 @@ describe('galerias da fazenda: reordenar, mover e remover fotos', () => {
       expect(batchWrites[0]).toEqual({ kind: 'move', body: { ids: eight().map((each) => each.id), galleryId: 'g2' } });
       await waitFor(() => expect(screen.queryByRole('region', { name: 'Ações da seleção' })).not.toBeInTheDocument());
       expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+      // a barra e o diálogo saíram da tela: o foco vai ao que sobrou (as fotos movidas deixam só o envio)
+      await waitFor(() => expect(document.body).not.toHaveFocus());
     });
 
     it('a margem recusada mantém a seleção e o modo', async () => {
