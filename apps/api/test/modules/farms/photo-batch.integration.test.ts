@@ -383,6 +383,17 @@ describe('reordenar, mover e remover fotos', () => {
       expect(titles).toContain('8 fotos removidas de Sede rm');
     });
 
+    it('deduplica antes do limite: 300 ids repetidos de 3 fotos removem as 3; 301 ids distintos são 400', async () => {
+      const gallery = await createGallery('Rm dedup');
+      const photos = await seed(gallery, names('dd', 3));
+      const repeated = Array.from({ length: 301 }, (_, n) => photos[n % 3]!.id);
+      expect((await post('/photos/remove', { ids: repeated })).status).toBe(204);
+      expect(await countOf(gallery)).toBe(0);
+      const distinct = Array.from({ length: 301 }, (_, n) => `00000000-0000-4000-8000-${String(n + 1).padStart(12, '0')}`);
+      const response = await post('/photos/remove', { ids: distinct });
+      expect(response.status).toBe(400);
+    });
+
     it('remover a capa a zera: a lista de fazendas passa a devolver a capa derivada (a primeira foto)', async () => {
       // fotos de verdade (as semeadas não têm variantes, e a lista só assina `thumb` de quem as tem)
       const own = await createFarm('Fazenda da capa');
