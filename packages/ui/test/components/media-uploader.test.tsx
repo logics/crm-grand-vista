@@ -669,6 +669,24 @@ describe('MediaUploader — menu "⋯" do ladrilho e selo', () => {
     expect(within(sede).getByRole('button', { name: 'Ações de sede.jpg' })).toBeInTheDocument();
   });
 
+  it('o item de perigo do menu ("Remover") sai em vermelho, como o "Apagar galeria"; toda classe tem regra', async () => {
+    const build = await compileStyles();
+    render(
+      <MediaUploader
+        upload={fakeUpload().upload}
+        items={items}
+        tileActions={() => [
+          { label: 'Editar legenda', onSelect: vi.fn() },
+          { label: 'Remover', icon: 'trash-2', tone: 'danger', onSelect: vi.fn() },
+        ]}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Ações de pivo.jpg' }));
+    expect(screen.getByRole('button', { name: 'Remover' })).toHaveAttribute('data-tone', 'danger');
+    expect(screen.getByRole('button', { name: 'Editar legenda' })).not.toHaveAttribute('data-tone');
+    expect(classesWithoutCss(build)).toEqual([]);
+  });
+
   it('abre o menu com os itens injetados, chama o do item escolhido e fecha o menu', async () => {
     const select = vi.fn();
     const tileActions = vi.fn((item: MediaItem) => [

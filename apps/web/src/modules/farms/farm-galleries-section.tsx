@@ -11,6 +11,7 @@ import {
   PopoverTrigger,
   ReorderableList,
   cn,
+  dangerText,
   focusRing,
   liftOnHover,
   mediaFill,
@@ -159,7 +160,7 @@ const GalleryMenu = forwardRef<HTMLButtonElement, GalleryMenuProps>(function Gal
           </Button>
         </PopoverClose>
         <PopoverClose asChild>
-          <Button variant="ghost" size="sm" icon="trash-2" className={cn(item, 'text-status-danger-fg')} onClick={onDelete}>
+          <Button variant="ghost" size="sm" icon="trash-2" className={cn(item, dangerText)} onClick={onDelete}>
             Apagar galeria
           </Button>
         </PopoverClose>

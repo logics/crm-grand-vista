@@ -279,7 +279,7 @@ export function FarmGalleryGrid({
           ...(photo.isCover
             ? []
             : [{ label: 'Usar como capa', icon: 'image' as const, onSelect: () => void chooseCover(photo) }]),
-          { label: 'Remover', icon: 'trash-2', onSelect: () => setRemoving({ ids: [photo.id], open: true }) },
+          { label: 'Remover', icon: 'trash-2', tone: 'danger', onSelect: () => setRemoving({ ids: [photo.id], open: true }) },
         ];
       }
     : undefined;

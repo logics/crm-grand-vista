@@ -117,6 +117,9 @@ export const accentRing = 'inset-ring inset-ring-brand-accent/55';
  */
 export const liftOnHover = 'cursor-pointer transition-[box-shadow,translate] duration-normal ease-standard hover:-translate-y-px';
 
+/** Texto de ação que destrói (Remover, Apagar galeria) num menu de ações. */
+export const dangerText = 'text-status-danger-fg';
+
 /** Moldura de foto: areia de fundo, cantos de mídia; sem foto, o rótulo fica no centro. */
 export const mediaFrame = 'relative grid place-items-center overflow-hidden rounded-media bg-surface-muted';
 

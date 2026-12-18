@@ -9,7 +9,7 @@ import {
   useState,
 } from 'react';
 import { cn } from '../lib/cn.js';
-import { focusRing, mediaFill, mediaFrame, mobileTouchTarget } from '../lib/styles.js';
+import { dangerText, focusRing, mediaFill, mediaFrame, mobileTouchTarget } from '../lib/styles.js';
 import { type FieldControlProps, useFieldControl } from '../lib/field-control.js';
 import { formatBytes, type RejectedFile, screenFiles } from '../lib/media-files.js';
 import { useReorder } from '../lib/reorder.js';
@@ -75,6 +75,8 @@ export type MediaTileAction = {
   icon?: IconName;
   onSelect: () => void;
   disabled?: boolean;
+  /** `danger`: a ação destrói (Remover), em vermelho. */
+  tone?: 'danger';
 };
 
 type Dimensions = Pick<UploadedMedia, 'width' | 'height' | 'durationSeconds'>;
@@ -619,7 +621,8 @@ function TileMenu({ item, actions, disabled }: { item: MediaItem; actions: Media
               size="sm"
               icon={action.icon}
               disabled={action.disabled}
-              className={cn('justify-start', mobileTouchTarget.bar)}
+              data-tone={action.tone}
+              className={cn('justify-start', mobileTouchTarget.bar, action.tone === 'danger' && dangerText)}
               onClick={action.onSelect}
             >
               {action.label}
