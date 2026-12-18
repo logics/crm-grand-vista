@@ -37,7 +37,7 @@ interface Gallery {
   id: string;
   name: string;
   photoCount: number;
-  preview: null;
+  preview: { thumbUrl: string } | null;
 }
 const gallery = (id: string, name: string, photoCount = 0): Gallery => ({ id, name, photoCount, preview: null });
 
@@ -222,30 +222,71 @@ async function choose(_user: ReturnType<typeof userEvent.setup>, ...files: File[
   }
 }
 
-const names = () =>
-  within(screen.getByRole('list', { name: 'Galerias da fazenda' }))
+const names = (list = 'Galerias da fazenda') =>
+  within(screen.getByRole('list', { name: list }))
     .getAllByRole('listitem')
     .map((item) => item.textContent ?? '');
 
 describe('seção "Galerias" da ficha da fazenda', () => {
-  it('índice em cartões: nome e contagem, título com a contagem de fotos e a seção antes de "Documentos"', async () => {
-    open([gallery('g1', 'Sede'), gallery('g2', 'Lavoura')]);
+  it('índice em cartões: nome e contagem, título com galerias e fotos e a seção antes de "Documentos"', async () => {
+    open([gallery('g1', 'Sede', 3), gallery('g2', 'Lavoura', 1)]);
 
-    expect(await screen.findByRole('heading', { name: 'Galerias · 0' })).toBeInTheDocument();
+    const title = 'Galerias · 2 · 4 fotos';
+    expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument();
     const list = await screen.findByRole('list', { name: 'Galerias da fazenda' });
     const cards = within(list).getAllByRole('listitem');
     expect(cards).toHaveLength(2);
     expect(within(cards[0]!).getByText('Sede', { selector: 'span.font-semibold' })).toBeInTheDocument();
-    expect(cards[0]).toHaveTextContent('· 0');
+    expect(cards[0]).toHaveTextContent('· 3');
     const headings = screen.getAllByRole('heading').map((heading) => heading.textContent);
-    expect(headings.indexOf('Galerias · 0')).toBeGreaterThanOrEqual(0);
-    expect(headings.indexOf('Galerias · 0')).toBeLessThan(headings.findIndex((text) => text?.startsWith('Documentos')));
+    expect(headings.indexOf(title)).toBeGreaterThanOrEqual(0);
+    expect(headings.indexOf(title)).toBeLessThan(headings.findIndex((text) => text?.startsWith('Documentos')));
+  });
+
+  it('título no singular e sem fotos', async () => {
+    open([gallery('g1', 'Sede', 1), gallery('g2', 'Lavoura')]);
+    expect(await screen.findByRole('heading', { name: 'Galerias · 2 · 1 foto' })).toBeInTheDocument();
+  });
+
+  it('o cartão mostra a prévia da galeria; sem prévia, o espaço em areia com o nome, nunca imagem inventada', async () => {
+    open([{ ...gallery('g1', 'Sede', 1), preview: { thumbUrl: 'https://silo.exemplo/g1/preview' } }, gallery('g2', 'Lavoura')]);
+    const list = await screen.findByRole('list', { name: 'Galerias da fazenda' });
+    const [sede, lavoura] = within(list).getAllByRole('listitem');
+    expect(sede!.querySelector('img')).toHaveAttribute('src', 'https://silo.exemplo/g1/preview');
+    expect(lavoura!.querySelector('img')).toBeNull();
+  });
+
+  it('fora do modo "Organizar", os cartões não têm alça nem setas de mover', async () => {
+    open([gallery('g1', 'Sede'), gallery('g2', 'Lavoura')]);
+    await screen.findByRole('list', { name: 'Galerias da fazenda' });
+    expect(screen.queryByRole('button', { name: /^Mover / })).not.toBeInTheDocument();
+  });
+
+  it('"Organizar" troca os cartões pela lista de ordem; "Concluir" volta aos cartões', async () => {
+    open([gallery('g1', 'Sede'), gallery('g2', 'Lavoura')]);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Organizar' }));
+    expect(screen.getByRole('list', { name: 'Ordem das galerias' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Mover Sede' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Nova galeria' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Concluir' }));
+    expect(screen.getByRole('list', { name: 'Galerias da fazenda' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Organizar' })).toHaveFocus();
+  });
+
+  it('com uma galeria no índice, não há "Organizar"', async () => {
+    open([gallery('g1', 'Sede', 1)], undefined, '/e/grand-vista/farms/f1?view=index');
+    await screen.findByRole('list', { name: 'Galerias da fazenda' });
+    expect(screen.queryByRole('button', { name: 'Organizar' })).not.toBeInTheDocument();
   });
 
   it('reordena pelo teclado e grava a lista completa de ids no PUT', async () => {
     const { writes } = open([gallery('g1', 'Sede'), gallery('g2', 'Lavoura'), gallery('g3', 'Represa')]);
     const user = userEvent.setup();
 
+    await user.click(await screen.findByRole('button', { name: 'Organizar' }));
     (await screen.findByRole('button', { name: 'Mover Represa' })).focus();
     await user.keyboard(' ');
     await user.keyboard('{ArrowUp}{ArrowUp}');
@@ -253,11 +294,11 @@ describe('seção "Galerias" da ficha da fazenda', () => {
 
     await waitFor(() => expect(writes.map(({ method }) => method)).toEqual(['PUT']));
     expect(writes[0]).toMatchObject({ path: `${GALLERIES}/order`, body: { ids: ['g3', 'g1', 'g2'] } });
-    await waitFor(() => expect(names()[0]).toContain('Represa'));
+    await waitFor(() => expect(names('Ordem das galerias')[0]).toContain('Represa'));
   });
 
-  it('cria: "Nova galeria" abre o campo, o 409 aparece no campo e o nome corrigido entra na lista', async () => {
-    const { writes } = open([gallery('g1', 'Sede'), gallery('g2', 'Lavoura')]);
+  it('cria: "Nova galeria" abre o campo, o 409 aparece no campo e o nome corrigido abre a galeria nova', async () => {
+    const { writes, router } = open([gallery('g1', 'Sede'), gallery('g2', 'Lavoura')]);
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole('button', { name: 'Nova galeria' }));
@@ -274,8 +315,10 @@ describe('seção "Galerias" da ficha da fazenda', () => {
     await user.type(screen.getByRole('textbox', { name: 'Nome da galeria' }), 'Curral');
     await user.click(screen.getByRole('button', { name: 'Criar galeria' }));
 
-    await waitFor(() => expect(names().join('|')).toContain('Curral'));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Nova galeria' })).toHaveFocus());
+    // a galeria criada abre no lugar, pronta para receber as fotos
+    expect(await screen.findByRole('heading', { name: /^Curral/ })).toBeInTheDocument();
+    expect(router.state.location.search).toBe('?gallery=g12');
+    expect(screen.getByRole('button', { name: 'Adicionar fotos' })).toBeInTheDocument();
     expect(writes.map(({ method, body }) => [method, body])).toEqual([
       ['POST', { name: 'sede' }],
       ['POST', { name: 'Curral' }],
@@ -323,11 +366,12 @@ describe('seção "Galerias" da ficha da fazenda', () => {
     expect(writes).toEqual([{ method: 'DELETE', path: `${GALLERIES}/g1`, body: undefined }]);
   });
 
-  it('sem fazendas.editar: lista, mas sem "Nova galeria", menu "⋯" nem reordenação', async () => {
+  it('sem fazendas.editar: lista, mas sem "Nova galeria", "Organizar", menu "⋯" nem reordenação', async () => {
     open([gallery('g1', 'Sede'), gallery('g2', 'Lavoura')], ['fazendas.ver']);
 
     await screen.findByRole('list', { name: 'Galerias da fazenda' });
     expect(screen.queryByRole('button', { name: 'Nova galeria' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Organizar' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Ações de/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Mover / })).not.toBeInTheDocument();
   });

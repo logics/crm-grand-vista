@@ -10,6 +10,12 @@ import {
   PopoverContent,
   PopoverTrigger,
   ReorderableList,
+  cn,
+  focusRing,
+  liftOnHover,
+  mediaFill,
+  mediaFrame,
+  mobileTouchTarget,
 } from '@crm/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { forwardRef, useEffect, useRef, useState, type FormEvent } from 'react';
@@ -48,12 +54,15 @@ const useFarmGalleries = (farmId: string) =>
     staleTime: MEDIA_URL_STALE_TIME_MS,
   });
 
-/** Título da seção, com a contagem de fotos: "Galerias · 230". */
+/** Título da seção, com as galerias e as fotos: "Galerias · 4 · 230 fotos" (sem galeria, "Galerias · 0"). */
 export function FarmGalleriesTitle() {
   const farmId = useParams().id ?? '';
   const { data } = useFarmGalleries(farmId);
   if (!data) return 'Galerias';
-  return `Galerias · ${data.items.reduce((total, gallery) => total + gallery.photoCount, 0)}`;
+  const galleries = data.items.length;
+  if (galleries === 0) return 'Galerias · 0';
+  const photos = data.items.reduce((total, gallery) => total + gallery.photoCount, 0);
+  return `Galerias · ${galleries} · ${photos === 1 ? '1 foto' : `${photos.toLocaleString('pt-BR')} fotos`}`;
 }
 
 interface NameFormProps {
@@ -120,23 +129,37 @@ interface GalleryMenuProps {
   gallery: FarmGallery;
   onRename: () => void;
   onDelete: () => void;
+  /** Sobre a foto do cartão: branco com filete, como os botões dos ladrilhos. */
+  overPhoto?: boolean;
 }
 
-/** O menu "⋯" da galeria, no cartão do índice e no cabeçalho da grade. */
-const GalleryMenu = forwardRef<HTMLButtonElement, GalleryMenuProps>(function GalleryMenu({ gallery, onRename, onDelete }, ref) {
+/** O menu "⋯" da galeria, no cartão do índice e no cabeçalho da grade; mesmo desenho do menu do ladrilho da foto. */
+const GalleryMenu = forwardRef<HTMLButtonElement, GalleryMenuProps>(function GalleryMenu(
+  { gallery, onRename, onDelete, overPhoto = false },
+  ref,
+) {
+  const item = cn('justify-start', mobileTouchTarget.bar);
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <IconButton ref={ref} icon="more-horizontal" label={`Ações de ${gallery.name}`} size="sm" />
+        <IconButton
+          ref={ref}
+          icon="more-horizontal"
+          label={`Ações de ${gallery.name}`}
+          size="sm"
+          variant={overPhoto ? 'outline' : undefined}
+          className={mobileTouchTarget.square}
+        />
       </PopoverTrigger>
+      {/* largura mínima de 160 px (4 × espaço 10), para o rótulo mais longo não quebrar */}
       <PopoverContent align="end" className="flex w-auto min-w-[calc(4*var(--space-10))] flex-col gap-1 p-2">
         <PopoverClose asChild>
-          <Button variant="ghost" size="sm" onClick={onRename}>
+          <Button variant="ghost" size="sm" icon="pencil" className={item} onClick={onRename}>
             Renomear
           </Button>
         </PopoverClose>
         <PopoverClose asChild>
-          <Button variant="ghost" size="sm" onClick={onDelete}>
+          <Button variant="ghost" size="sm" icon="trash-2" className={cn(item, 'text-status-danger-fg')} onClick={onDelete}>
             Apagar galeria
           </Button>
         </PopoverClose>
@@ -158,7 +181,10 @@ interface GalleryCardProps {
   onPreviewLoad: () => void;
 }
 
-/** O cartão da galeria: a `preview` (ou o espaço em areia com o nome), "Nome · contagem" e, para quem edita, o menu "⋯". */
+/**
+ * O cartão da galeria: a `preview` em 4:3 (ou o espaço em areia com o nome, nunca imagem inventada), "Nome ·
+ * contagem", o andamento do envio e, para quem edita, o menu "⋯" no canto da foto. O cartão inteiro abre a grade.
+ */
 function GalleryCard({
   gallery,
   canEdit,
@@ -183,40 +209,56 @@ function GalleryCard({
     return <NameForm initial={gallery.name} submitLabel="Salvar" onSubmit={onRenameSubmit} onCancel={onRenameCancel} />;
   }
   return (
-    <div className="flex items-center gap-4">
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
+    <div className="flex min-w-0 flex-col gap-3">
+      <div className={cn(mediaFrame, 'aspect-4/3 shadow-xs hover:shadow-md', liftOnHover)}>
+        {gallery.preview ? (
+          <img
+            src={gallery.preview.thumbUrl}
+            alt=""
+            loading="lazy"
+            className={mediaFill}
+            onError={onPreviewError}
+            onLoad={onPreviewLoad}
+          />
+        ) : (
+          <span className="gv-eyebrow px-5 text-center break-words">{gallery.name}</span>
+        )}
+        {/* o botão cobre a foto; o "⋯" fica por cima dele, no canto */}
         <button
           type="button"
           onClick={onOpen}
           aria-label={`Abrir ${gallery.name}`}
-          className="flex min-w-0 items-center gap-4 rounded-media text-left"
-        >
-          <span
-            aria-hidden="true"
-            className="grid h-[calc(3*var(--space-6))] w-[calc(4*var(--space-6))] shrink-0 place-items-center overflow-hidden rounded-media bg-surface-muted px-2 text-xs text-text-muted"
-          >
-            {gallery.preview ? (
-              <img
-                src={gallery.preview.thumbUrl}
-                alt=""
-                loading="lazy"
-                className="size-full object-cover"
-                onError={onPreviewError}
-                onLoad={onPreviewLoad}
-              />
-            ) : (
-              <span className="line-clamp-2 text-center break-words">{gallery.name}</span>
-            )}
-          </span>
-          <span className="min-w-0 flex-1 truncate text-sm text-text-body">
-            <GalleryTitle gallery={gallery} />
-          </span>
-        </button>
-        {/* fora do botão: o conteúdo do botão é apresentacional, e o andamento precisa ser anunciado */}
+          className={cn('absolute inset-0 cursor-pointer rounded-media', focusRing)}
+        />
+        {canEdit && (
+          <div className="absolute top-3 right-3">
+            <GalleryMenu ref={trigger} gallery={gallery} onRename={onRename} onDelete={onDelete} overPhoto />
+          </div>
+        )}
+      </div>
+      <div className="flex min-w-0 flex-col gap-1">
+        <span className="truncate text-sm text-text-body">
+          <GalleryTitle gallery={gallery} />
+        </span>
+        {/* fora do botão: o andamento precisa ser anunciado */}
         <GalleryUploadProgress uploadsKey={gallery.id} />
       </div>
-      {canEdit && <GalleryMenu ref={trigger} gallery={gallery} onRename={onRename} onDelete={onDelete} />}
     </div>
+  );
+}
+
+/** Uma linha do modo "Organizar": a miniatura pequena e "Nome · contagem", entre a alça e as setas do `ReorderableList`. */
+function GalleryOrderRow({ gallery }: { gallery: FarmGallery }) {
+  return (
+    <span className="flex min-w-0 items-center gap-4">
+      {/* 64 × 48: 4:3 com 16 de unidade */}
+      <span aria-hidden="true" className={cn(mediaFrame, 'h-[calc(3*var(--space-6))] w-[calc(4*var(--space-6))] shrink-0')}>
+        {gallery.preview && <img src={gallery.preview.thumbUrl} alt="" loading="lazy" className={mediaFill} />}
+      </span>
+      <span className="min-w-0 flex-1 truncate text-sm text-text-body">
+        <GalleryTitle gallery={gallery} />
+      </span>
+    </span>
   );
 }
 
@@ -238,6 +280,14 @@ export function FarmGalleriesSection() {
   const location = useLocation();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
+  // "Organizar": os cartões dão lugar à lista de ordem (alça e setas), só enquanto a pessoa reordena.
+  const [organizing, setOrganizing] = useState(false);
+  const organizeButton = useRef<HTMLButtonElement>(null);
+  const wasOrganizing = useRef(false);
+  useEffect(() => {
+    if (wasOrganizing.current && !organizing) organizeButton.current?.focus();
+    wasOrganizing.current = organizing;
+  }, [organizing]);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<FarmGallery | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -309,11 +359,13 @@ export function FarmGalleriesSection() {
   }
   const { items } = galleries.data;
 
+  /** A galeria criada abre no lugar, pronta para receber as fotos. */
   const create = async (name: string) => {
-    await createFarmGallery(slug, farmId, { name });
+    const created = await createFarmGallery(slug, farmId, { name });
     setCreating(false);
     setFailure(null);
     await refresh();
+    open(created.id);
   };
 
   const rename = async (gallery: FarmGallery, name: string) => {
@@ -406,50 +458,87 @@ export function FarmGalleriesSection() {
       )}
       {!empty && !active && (
         <>
-          <ReorderableList
-            aria-label="Galerias da fazenda"
-            items={items}
-            getId={(gallery) => gallery.id}
-            getLabel={(gallery) => gallery.name}
-            onReorder={canEdit ? (ids) => void reorder(ids) : undefined}
-            renderItem={(gallery) => (
-              <GalleryCard
-                gallery={gallery}
-                canEdit={canEdit}
-                renaming={renamingId === gallery.id}
-                onOpen={() => open(gallery.id)}
-                onRename={() => {
-                  setCreating(false);
-                  setRenamingId(gallery.id);
-                }}
-                onRenameSubmit={(name) => rename(gallery, name)}
-                onRenameCancel={() => setRenamingId(null)}
-                onDelete={() => setDeleting(gallery)}
-                onPreviewError={() =>
-                  recoverMediaUrl(queryClient, { queryKey: galleriesKey, media: mediaId(gallery.id, 'preview') })
-                }
-                onPreviewLoad={() => mediaLoaded(queryClient, mediaId(gallery.id, 'preview'))}
-              />
-            )}
-          />
+          {canEdit && (
+            <div className="flex flex-wrap items-center justify-end gap-3">
+              {organizing ? (
+                <Button size="sm" onClick={() => setOrganizing(false)}>
+                  Concluir
+                </Button>
+              ) : (
+                <>
+                  {items.length > 1 && (
+                    <Button
+                      ref={organizeButton}
+                      variant="ghost"
+                      size="sm"
+                      icon="arrow-up-down"
+                      onClick={() => {
+                        setCreating(false);
+                        setRenamingId(null);
+                        setOrganizing(true);
+                      }}
+                    >
+                      Organizar
+                    </Button>
+                  )}
+                  {!creating && (
+                    <Button
+                      ref={newButton}
+                      variant="secondary"
+                      size="sm"
+                      icon="plus"
+                      onClick={() => {
+                        setRenamingId(null);
+                        setCreating(true);
+                      }}
+                    >
+                      Nova galeria
+                    </Button>
+                  )}
+                </>
+              )}
+            </div>
+          )}
           {canEdit && creating && (
             <NameForm initial="" submitLabel="Criar galeria" onSubmit={create} onCancel={() => setCreating(false)} />
           )}
-          {canEdit && !creating && (
-            <div>
-              <Button
-                ref={newButton}
-                variant="secondary"
-                size="sm"
-                icon="plus"
-                onClick={() => {
-                  setRenamingId(null);
-                  setCreating(true);
-                }}
-              >
-                Nova galeria
-              </Button>
-            </div>
+          {organizing ? (
+            <ReorderableList
+              aria-label="Ordem das galerias"
+              items={items}
+              getId={(gallery) => gallery.id}
+              getLabel={(gallery) => gallery.name}
+              onReorder={(ids) => void reorder(ids)}
+              renderItem={(gallery) => <GalleryOrderRow gallery={gallery} />}
+            />
+          ) : (
+            // cartões de 240 px (6 × --space-10) no mínimo, quantos couberem na linha
+            <ul
+              aria-label="Galerias da fazenda"
+              className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(calc(6*var(--space-10)),1fr))] gap-6 p-0"
+            >
+              {items.map((gallery) => (
+                <li key={gallery.id} className={renamingId === gallery.id ? 'col-span-full' : 'min-w-0'}>
+                  <GalleryCard
+                    gallery={gallery}
+                    canEdit={canEdit}
+                    renaming={renamingId === gallery.id}
+                    onOpen={() => open(gallery.id)}
+                    onRename={() => {
+                      setCreating(false);
+                      setRenamingId(gallery.id);
+                    }}
+                    onRenameSubmit={(name) => rename(gallery, name)}
+                    onRenameCancel={() => setRenamingId(null)}
+                    onDelete={() => setDeleting(gallery)}
+                    onPreviewError={() =>
+                      recoverMediaUrl(queryClient, { queryKey: galleriesKey, media: mediaId(gallery.id, 'preview') })
+                    }
+                    onPreviewLoad={() => mediaLoaded(queryClient, mediaId(gallery.id, 'preview'))}
+                  />
+                </li>
+              ))}
+            </ul>
           )}
         </>
       )}
