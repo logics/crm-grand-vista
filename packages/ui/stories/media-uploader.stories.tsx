@@ -196,7 +196,7 @@ export const SomenteLeituraVazio: Story = {
 
 /** A lista ainda não chegou: molduras em areia (a contagem já conhecida) no lugar do vazio, que seria falso. */
 export const Carregando: Story = {
-  args: { loading: 5, uploadLabel: 'Adicionar fotos' },
+  args: { loadingCount: 5, uploadLabel: 'Adicionar fotos' },
 };
 
 /** Perto do teto, o cabeçalho diz quantos arquivos ainda cabem. */

@@ -9,9 +9,9 @@ import {
   useState,
 } from 'react';
 import { cn } from '../lib/cn.js';
-import { dangerText, focusRing, mediaFill, mediaFrame, mobileTouchTarget } from '../lib/styles.js';
+import { actionMenu, dangerText, dropSurface, focusRing, mediaFill, mediaFrame, mobileTouchTarget } from '../lib/styles.js';
 import { type FieldControlProps, useFieldControl } from '../lib/field-control.js';
-import { formatBytes, type RejectedFile, screenFiles } from '../lib/media-files.js';
+import { formatBytes, hiddenFileInput, type RejectedFile, screenFiles } from '../lib/media-files.js';
 import { useReorder } from '../lib/reorder.js';
 import { ReorderStatus } from '../lib/reorder-status.js';
 import {
@@ -61,7 +61,7 @@ export type MediaItem = {
    * como antes. Quem usa decide se o nome do arquivo aparece: na galeria da fazenda, nunca.
    */
   caption?: string | null;
-  /** Texto alternativo da miniatura; sem ele, o nome do arquivo. */
+  /** Texto alternativo da miniatura; sem ele, o `name`. */
   alt?: string;
   /** Endereço da miniatura; sem ele, fica o espaço em areia. */
   thumbnail?: string;
@@ -262,7 +262,7 @@ export type MediaUploaderProps<T> = Omit<ComponentProps<'div'>, 'children'> & {
    * A lista ainda não chegou: quantos itens são esperados (a contagem já conhecida). Mostra até 8
    * molduras em areia no lugar do vazio, que seria falso; 0 ou ausente, sem carregamento.
    */
-  loading?: number;
+  loadingCount?: number;
   disabled?: boolean;
 };
 
@@ -291,7 +291,7 @@ export function MediaUploader<T>({
   placeholder = 'Fotos da propriedade',
   header,
   readOnly = false,
-  loading = 0,
+  loadingCount = 0,
   disabled = false,
   id,
   'aria-describedby': ariaDescribedBy,
@@ -330,12 +330,15 @@ export function MediaUploader<T>({
     disabled: disabled || selectable,
   });
 
-  // o último item clicado é a âncora do intervalo: Shift + clique leva o intervalo inteiro ao estado novo do clicado
+  // O último item clicado é a âncora do intervalo: Shift + clique leva o intervalo inteiro ao estado novo do
+  // clicado. Com a seleção vazia (Limpar, saída do modo, tudo desmarcado) a âncora não vale: o Shift não parte de um
+  // clique antigo que já não tem efeito na tela.
   const selectionAnchor = useRef<string | null>(null);
   const toggleSelection = (id: string, range: boolean) => {
     const select = !selectedIds.includes(id);
     const ids = reorder.ordered.map((item) => item.id);
-    const from = range && selectionAnchor.current !== null ? ids.indexOf(selectionAnchor.current) : -1;
+    const anchor = selectedIds.length > 0 ? selectionAnchor.current : null;
+    const from = range && anchor !== null ? ids.indexOf(anchor) : -1;
     const to = ids.indexOf(id);
     const span = from === -1 ? [id] : ids.slice(Math.min(from, to), Math.max(from, to) + 1);
     selectionAnchor.current = id;
@@ -389,7 +392,7 @@ export function MediaUploader<T>({
   ].filter(Boolean);
 
   // carregando conta como mídia: o envio já fica no cabeçalho, onde estará quando a lista chegar
-  const placeholders = items.length === 0 ? Math.min(loading, 8) : 0;
+  const placeholders = items.length === 0 ? Math.min(loadingCount, 8) : 0;
   const hasMedia = items.length > 0 || queueEntries.length > 0 || placeholders > 0;
   // o teto anunciado antes de escolher: perto dele, quantos ainda cabem; nele, o envio desliga
   const remaining = maxFiles === undefined ? null : maxFiles - items.length - queueEntries.length;
@@ -416,20 +419,7 @@ export function MediaUploader<T>({
       >
         {uploadLabel}
       </Button>
-      <input
-        ref={input}
-        type="file"
-        multiple
-        hidden
-        accept={accept}
-        disabled={disabled}
-        aria-label="Selecionar arquivos"
-        onChange={(event) => {
-          add(Array.from(event.target.files ?? []));
-          // limpa a seleção: escolher o mesmo arquivo de novo dispara outra vez
-          event.target.value = '';
-        }}
-      />
+      <input ref={input} {...hiddenFileInput(add)} accept={accept} disabled={disabled} aria-label="Selecionar arquivos" />
     </>
   );
   // o espaço em areia da foto, com o rótulo do que vai ali
@@ -469,13 +459,7 @@ export function MediaUploader<T>({
             aria-label="Área de envio"
             data-dragging={dragging || undefined}
             data-disabled={disabled || undefined}
-            // a superfície dos campos: branca com filete em repouso, contorno dourado e
-            // anel de foco ao receber arquivos, afundada quando desabilitada
-            className={cn(
-              'flex flex-col items-center gap-4 rounded-media border border-dashed border-border-default bg-surface-card px-7 py-9 text-center',
-              'transition-control data-dragging:border-brand-accent data-dragging:shadow-ring-focus',
-              'data-disabled:cursor-not-allowed data-disabled:bg-surface-sunken',
-            )}
+            className={cn(dropSurface.field, 'flex flex-col items-center gap-4 px-7 py-9 text-center')}
             {...dropZone}
           >
             {emptyFrame}
@@ -490,7 +474,10 @@ export function MediaUploader<T>({
         // o convite só durante o arrasto: contorno dourado sobre a grade, sem tirar nada do lugar
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -inset-3 z-10 flex flex-col items-center justify-center gap-2 rounded-media border border-dashed border-brand-accent bg-surface-card/85 shadow-ring-focus"
+          className={cn(
+            dropSurface.overlay,
+            'pointer-events-none absolute -inset-3 z-10 flex flex-col items-center justify-center gap-2',
+          )}
         >
           <p className="m-0 text-sm font-medium text-text-body">{dropLabel}</p>
           {limitsText}
@@ -517,7 +504,7 @@ export function MediaUploader<T>({
               key={item.id}
               data-media-id={item.id}
               name={item.name}
-              caption={item.caption === undefined ? item.name : item.caption}
+              caption={item.caption}
               onOpen={onOpen && (() => onOpen(item))}
               selection={
                 selectable
@@ -676,8 +663,7 @@ function TileMenu({ item, actions, disabled }: { item: MediaItem; actions: Media
           className={mobileTouchTarget.overlay}
         />
       </PopoverTrigger>
-      {/* largura mínima de 160 px (4 × espaço 10), para o rótulo mais longo não quebrar */}
-      <PopoverContent align="end" className="flex w-auto min-w-[calc(4*var(--space-10))] flex-col gap-1 p-2">
+      <PopoverContent align="end" className={actionMenu.panel}>
         {actions.map((action) => (
           <PopoverClose asChild key={action.label}>
             <Button
@@ -685,8 +671,7 @@ function TileMenu({ item, actions, disabled }: { item: MediaItem; actions: Media
               size="sm"
               icon={action.icon}
               disabled={action.disabled}
-              data-tone={action.tone}
-              className={cn('justify-start', mobileTouchTarget.bar, action.tone === 'danger' && dangerText)}
+              className={cn(actionMenu.item, action.tone === 'danger' && dangerText)}
               onClick={action.onSelect}
             >
               {action.label}

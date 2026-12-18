@@ -65,6 +65,20 @@ describe('useUploadQueue', () => {
     expect(queue.result.current.entries).toEqual([]);
   });
 
+  it('enquanto `complete` corre, o arquivo fica `finishing` e a vaga já é do próximo', async () => {
+    let finish!: () => void;
+    const queue = renderQueue({ concurrency: 1, complete: vi.fn(() => new Promise<void>((resolve) => (finish = resolve))) });
+    queue.add('a', 'b');
+    expect(queue.started()).toEqual(['a']);
+
+    await act(async () => queue.calls[0]!.resolve('fazendas/a'));
+    expect(queue.entry('a')).toMatchObject({ status: 'finishing', progress: 100 });
+    expect(queue.started()).toEqual(['a', 'b']);
+
+    await act(async () => finish());
+    expect(queue.result.current.entries.map((item) => item.file.name)).toEqual(['b']);
+  });
+
   it('passa a `complete` o resultado e o arquivo, e libera o dado associado', async () => {
     const queue = renderQueue();
     queue.add('a');

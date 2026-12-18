@@ -6,8 +6,7 @@ import { messageOf } from '../../lib/error-message.js';
 import { mediaId, mediaLoaded, recoverMediaUrl } from '../../lib/media-url-recovery.js';
 import { useTenantSlug } from '../../shell/tenant-query.js';
 import { fetchDocumentUrl } from './farms-api.js';
-import { photoLabel } from './farm-gallery-grid.js';
-import { fetchGalleryPhotosCached, galleryPhotosKey, useGalleryPhotos } from './gallery-photos.js';
+import { fetchGalleryPhotosCached, galleryPhotosKey, photoLabel, useGalleryPhotos } from './gallery-photos.js';
 
 // O visualizador da galeria aberta (`docs/specs/fase-1-fazendas-galerias.md`): o `FileViewer` do DS
 // com as fotos da galeria em `display`. Mora na seção, não na grade: a grade é remontada ao trocar
@@ -134,9 +133,10 @@ export function FarmPhotoViewer({
       error={failure}
       end={
         next && (
-          // ocupa o lugar do "Próximo": o mesmo peso dele, não o verde que some no palco escuro
+          // No lugar do "Próximo", um degrau acima de "Anterior" (branco): o dourado é o destaque do palco
+          // escuro, onde o verde some. É a única peça dourada da vista.
           <Button
-            variant="secondary"
+            variant="accent"
             size="lg"
             iconRight="arrow-right"
             className="max-w-full min-w-0"

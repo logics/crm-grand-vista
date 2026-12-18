@@ -11,6 +11,7 @@ import {
   PopoverContent,
   PopoverTrigger,
   ReorderableList,
+  actionMenu,
   cn,
   dangerText,
   focusRing,
@@ -140,7 +141,6 @@ const GalleryMenu = forwardRef<HTMLButtonElement, GalleryMenuProps>(function Gal
   { gallery, onRename, onDelete, overPhoto = false },
   ref,
 ) {
-  const item = cn('justify-start', mobileTouchTarget.bar);
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -150,18 +150,18 @@ const GalleryMenu = forwardRef<HTMLButtonElement, GalleryMenuProps>(function Gal
           label={`Ações de ${gallery.name}`}
           size="sm"
           variant={overPhoto ? 'outline' : undefined}
-          className={mobileTouchTarget.square}
+          // sobre a foto, só a área de toque cresce no celular: o botão de 48 cobriria a prévia
+          className={overPhoto ? mobileTouchTarget.overlay : mobileTouchTarget.square}
         />
       </PopoverTrigger>
-      {/* largura mínima de 160 px (4 × espaço 10), para o rótulo mais longo não quebrar */}
-      <PopoverContent align="end" className="flex w-auto min-w-[calc(4*var(--space-10))] flex-col gap-1 p-2">
+      <PopoverContent align="end" className={actionMenu.panel}>
         <PopoverClose asChild>
-          <Button variant="ghost" size="sm" icon="pencil" className={item} onClick={onRename}>
+          <Button variant="ghost" size="sm" icon="pencil" className={actionMenu.item} onClick={onRename}>
             Renomear
           </Button>
         </PopoverClose>
         <PopoverClose asChild>
-          <Button variant="ghost" size="sm" icon="trash-2" className={cn(item, dangerText)} onClick={onDelete}>
+          <Button variant="ghost" size="sm" icon="trash-2" className={cn(actionMenu.item, dangerText)} onClick={onDelete}>
             Apagar galeria
           </Button>
         </PopoverClose>

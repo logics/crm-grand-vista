@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Field, type MediaItem, MediaUploader, createMediaUploadQueue } from '../../src/index.js';
+import { Field, type MediaItem, MediaUploader, createMediaUploadQueue, dangerText } from '../../src/index.js';
 import { classesWithoutCss } from '../support/classes.js';
 import { compileStyles } from '../support/tailwind.js';
 import { fakeUpload } from '../support/upload.js';
@@ -683,8 +683,8 @@ describe('MediaUploader — menu "⋯" do ladrilho e selo', () => {
       />,
     );
     await userEvent.click(screen.getByRole('button', { name: 'Ações de pivo.jpg' }));
-    expect(screen.getByRole('button', { name: 'Remover' })).toHaveAttribute('data-tone', 'danger');
-    expect(screen.getByRole('button', { name: 'Editar legenda' })).not.toHaveAttribute('data-tone');
+    expect(screen.getByRole('button', { name: 'Remover' })).toHaveClass(dangerText);
+    expect(screen.getByRole('button', { name: 'Editar legenda' })).not.toHaveClass(dangerText);
     expect(classesWithoutCss(build)).toEqual([]);
   });
 
@@ -856,6 +856,22 @@ describe('MediaUploader — modo de seleção', () => {
     expect(onSelectionChange).toHaveBeenCalledExactlyOnceWith(['curral']);
   });
 
+  it('seleção esvaziada de fora (Limpar, saída do modo) zera a âncora do Shift', async () => {
+    const user = userEvent.setup();
+    const onSelectionChange = vi.fn();
+    const props = { upload, items, selectable: true, onSelectionChange };
+    const { rerender } = render(<MediaUploader {...props} selectedIds={[]} />);
+    await user.click(screen.getByRole('checkbox', { name: 'Selecionar sede.jpg' }));
+    expect(onSelectionChange).toHaveBeenLastCalledWith(['sede']);
+
+    // "Limpar": quem usa devolve a lista vazia
+    rerender(<MediaUploader {...props} selectedIds={[]} />);
+    await user.keyboard('{Shift>}');
+    await user.click(screen.getByRole('checkbox', { name: 'Selecionar curral.jpg' }));
+    await user.keyboard('{/Shift}');
+    expect(onSelectionChange).toHaveBeenLastCalledWith(['curral']);
+  });
+
   it('o "⋯" continua no modo de seleção', () => {
     render(
       <MediaUploader
@@ -925,7 +941,7 @@ describe('MediaUploader — envio recolhido quando já há mídia', () => {
   });
 
   it('carregando, molduras em areia no lugar do vazio: nada de "Área de envio" enquanto a lista não chega', () => {
-    const { rerender } = render(<MediaUploader upload={fakeUpload().upload} loading={3} header={<h3>Sede</h3>} />);
+    const { rerender } = render(<MediaUploader upload={fakeUpload().upload} loadingCount={3} header={<h3>Sede</h3>} />);
     const status = screen.getByRole('status', { name: 'Carregando mídia' });
     expect(status.querySelectorAll('[data-slot="media-placeholder"]')).toHaveLength(3);
     expect(screen.queryByRole('region', { name: 'Área de envio' })).not.toBeInTheDocument();
@@ -935,10 +951,10 @@ describe('MediaUploader — envio recolhido quando já há mídia', () => {
     );
 
     // a contagem é teto de 8 molduras
-    rerender(<MediaUploader upload={fakeUpload().upload} loading={40} />);
+    rerender(<MediaUploader upload={fakeUpload().upload} loadingCount={40} />);
     expect(document.querySelectorAll('[data-slot="media-placeholder"]')).toHaveLength(8);
 
-    rerender(<MediaUploader upload={fakeUpload().upload} loading={0} />);
+    rerender(<MediaUploader upload={fakeUpload().upload} loadingCount={0} />);
     expect(screen.queryByRole('status', { name: 'Carregando mídia' })).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Área de envio' })).toBeInTheDocument();
   });

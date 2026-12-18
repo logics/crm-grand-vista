@@ -31,7 +31,7 @@ import {
   useBelowBreakpoint,
 } from '@crm/ui';
 import { useId, useMemo, useRef, useState } from 'react';
-import { filterWidth as width } from '../../listing/filter-width.js';
+import { filterWidth } from '../../listing/filter-width.js';
 import type { ListQueryState } from '../../listing/list-query.js';
 import { useTenantSlug } from '../../shell/tenant-query.js';
 import { resolveMunicipalities, searchMunicipalities } from '../municipalities/municipality-source.js';
@@ -151,7 +151,7 @@ export function ContactFilters({ query, update, filtered, clearFilters }: ListQu
   return (
     <>
       <div ref={contactGroupRef} role="group" aria-label="Filtros do contato" className={group}>
-        <Field label={CONTACT_ROLES_LABEL} className={width.wide}>
+        <Field label={CONTACT_ROLES_LABEL} className={filterWidth.wide}>
           <AsyncCombobox
             multiple
             size="sm"
@@ -165,7 +165,7 @@ export function ContactFilters({ query, update, filtered, clearFilters }: ListQu
             onChange={(selected) => update({ role: selected.length > 0 ? selected.map((option) => option.id) : undefined })}
           />
         </Field>
-        <Field label={fields.person_type.label} className={width.medium}>
+        <Field label={fields.person_type.label} className={filterWidth.medium}>
           <Select
             value={query.personType ?? ANY}
             onValueChange={(value) => update({ personType: value === ANY ? undefined : (value as PersonType) })}
@@ -183,7 +183,7 @@ export function ContactFilters({ query, update, filtered, clearFilters }: ListQu
             </SelectContent>
           </Select>
         </Field>
-        <Field label={fields.classification_id.label} className={width.regular}>
+        <Field label={fields.classification_id.label} className={filterWidth.regular}>
           <VocabularyField
             vocabulary="contact-classifications"
             mode="filter"
@@ -192,7 +192,7 @@ export function ContactFilters({ query, update, filtered, clearFilters }: ListQu
             onChange={(entry) => update({ classificationId: entry?.id })}
           />
         </Field>
-        <Field label={fields.lead_source_id.label} className={width.regular}>
+        <Field label={fields.lead_source_id.label} className={filterWidth.regular}>
           <VocabularyField
             vocabulary="lead-sources"
             mode="filter"
@@ -201,7 +201,7 @@ export function ContactFilters({ query, update, filtered, clearFilters }: ListQu
             onChange={(entry) => update({ leadSourceId: entry?.id })}
           />
         </Field>
-        <Field label={REFERRED_BY_CONTACT_LABEL} className={width.wide}>
+        <Field label={REFERRED_BY_CONTACT_LABEL} className={filterWidth.wide}>
           <ContactField
             multiple
             size="sm"
@@ -211,7 +211,7 @@ export function ContactFilters({ query, update, filtered, clearFilters }: ListQu
             onChange={(contacts) => update({ referrerContactId: idList(contacts) })}
           />
         </Field>
-        <Field label={REFERRED_BY_USER_LABEL} className={width.wide}>
+        <Field label={REFERRED_BY_USER_LABEL} className={filterWidth.wide}>
           <UserField
             multiple
             size="sm"
@@ -220,7 +220,7 @@ export function ContactFilters({ query, update, filtered, clearFilters }: ListQu
             onChange={(users) => update({ referrerUserId: idList(users) })}
           />
         </Field>
-        <Field label="Cadastrado em" className={width.wide}>
+        <Field label="Cadastrado em" className={filterWidth.wide}>
           <DateRangePicker
             size="sm"
             placeholder={['Cadastro de', 'até']}
@@ -271,7 +271,7 @@ export function ContactFilters({ query, update, filtered, clearFilters }: ListQu
           hidden={!showProfile}
           className={cn(showProfile && 'flex basis-full flex-wrap items-end gap-4 max-mobile:flex-col max-mobile:items-stretch')}
         >
-          <Field label={FIELD_REGISTRY.buyer_profiles.label} className={width.regular}>
+          <Field label={FIELD_REGISTRY.buyer_profiles.label} className={filterWidth.regular}>
             <VocabularyField
               multiple
               vocabulary="purchase-profiles"
@@ -281,7 +281,7 @@ export function ContactFilters({ query, update, filtered, clearFilters }: ListQu
               onChange={(entries) => update({ purchaseProfileId: idList(entries) })}
             />
           </Field>
-          <Field label={profileFields.qualification_level.label} className={width.regular}>
+          <Field label={profileFields.qualification_level.label} className={filterWidth.regular}>
             <FixedMultiSelect
               ids={QUALIFICATION_LEVELS}
               labels={QUALIFICATION_LEVEL_LABELS}
@@ -289,7 +289,7 @@ export function ContactFilters({ query, update, filtered, clearFilters }: ListQu
               onChange={(ids) => update({ qualificationLevel: ids })}
             />
           </Field>
-          <Field label={profileFields.urgency.label} className={width.regular}>
+          <Field label={profileFields.urgency.label} className={filterWidth.regular}>
             <FixedMultiSelect
               ids={LEVELS}
               labels={LEVEL_LABELS}
@@ -297,7 +297,7 @@ export function ContactFilters({ query, update, filtered, clearFilters }: ListQu
               onChange={(ids) => update({ urgency: ids })}
             />
           </Field>
-          <Field label={FIELD_REGISTRY.buyer_crops.label} className={width.wide}>
+          <Field label={FIELD_REGISTRY.buyer_crops.label} className={filterWidth.wide}>
             <VocabularyField
               multiple
               vocabulary="crops"
@@ -307,7 +307,7 @@ export function ContactFilters({ query, update, filtered, clearFilters }: ListQu
               onChange={(entries) => update({ cropId: idList(entries) })}
             />
           </Field>
-          <Field label={FIELD_REGISTRY.buyer_regions.label} className={width.region}>
+          <Field label={FIELD_REGISTRY.buyer_regions.label} className={filterWidth.region}>
             <MunicipalityPicker
               multiple
               allowUf

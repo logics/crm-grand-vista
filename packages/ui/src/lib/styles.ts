@@ -146,6 +146,31 @@ export const mobileTouchTarget = {
 } as const;
 
 /**
+ * Menu de ações num popover (o "⋯" do ladrilho da foto e o da galeria): coluna de botões fantasma
+ * alinhados à esquerda, com o alvo de toque do celular. A largura mínima de 160 (4 × espaço 10) é para
+ * o rótulo mais longo não quebrar. A ação que destrói soma `dangerText` ao item.
+ */
+export const actionMenu = {
+  panel: 'flex w-auto min-w-[calc(4*var(--space-10))] flex-col gap-1 p-2',
+  item: `justify-start ${mobileTouchTarget.bar}`,
+} as const;
+
+/**
+ * Área que recebe arquivos soltos (o `MediaUploader`). `field` é a área tracejada da galeria vazia, com os
+ * estados de campo: branca com filete em repouso, contorno dourado e anel de foco durante o arrasto
+ * (`data-dragging`), afundada quando desabilitada. `overlay` é o mesmo convite por cima da grade com
+ * mídia, que só existe durante o arrasto: já nasce dourado, sobre o branco translúcido.
+ */
+export const dropSurface = {
+  field: [
+    'rounded-media border border-dashed border-border-default bg-surface-card transition-control',
+    'data-dragging:border-brand-accent data-dragging:shadow-ring-focus',
+    'data-disabled:cursor-not-allowed data-disabled:bg-surface-sunken',
+  ].join(' '),
+  overlay: 'rounded-media border border-dashed border-brand-accent bg-surface-card/85 shadow-ring-focus',
+} as const;
+
+/**
  * Linha de lista reordenável: filete embaixo (sem ele na última) e fundo de
  * pedra na que está sendo movida (`data-moving`). Layout interno é de cada lista.
  */

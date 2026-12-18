@@ -16,6 +16,7 @@ import {
   Input,
   MediaUploader,
   SelectionBar,
+  mobileTouchTarget,
   removalNotice,
   type MediaItem,
   type MediaTileAction,
@@ -31,7 +32,7 @@ import { tenantQueryKey, useTenantSlug } from '../../shell/tenant-query.js';
 import { moveFarmPhotos, removeFarmPhotos, reorderFarmPhotos, setFarmCover, updateFarmPhoto } from './farms-api.js';
 import { FarmPhotoCaptionDialog } from './farm-photo-caption-dialog.js';
 import { FarmPhotoMoveDialog } from './farm-photo-move-dialog.js';
-import { galleryPhotosKey, useGalleryPhotos } from './gallery-photos.js';
+import { galleryPhotosKey, photoLabel, useGalleryPhotos } from './gallery-photos.js';
 import { NEW_GALLERY, galleryUploads, useGalleryUploadStatus, useGalleryUploadsState } from './gallery-uploads.js';
 
 // A grade de uma galeria (`docs/specs/fase-1-fazendas-galerias.md`): as fotos da galeria no
@@ -76,16 +77,6 @@ export function GalleryUploadProgress({ uploadsKey }: { uploadsKey: string }) {
     </span>
   );
 }
-
-/** Sem legenda, a foto é chamada pela galeria e pela posição ("Sede, foto 3"). */
-export const photoAlt = (galleryName: string, index: number) => `${galleryName}, foto ${index + 1}`;
-
-/**
- * Como a foto é chamada na tela (texto alternativo, título do visualizador, rótulos e confirmações): a legenda,
- * ou "Sede, foto 3". O nome do arquivo não é rótulo: é metadado, no subtítulo do visualizador.
- */
-export const photoLabel = (photo: Pick<FarmPhoto, 'caption'>, galleryName: string, index: number) =>
-  photo.caption ?? photoAlt(galleryName, index);
 
 /** O selo da capa sobre a miniatura. */
 const COVER_BADGE = 'Capa';
@@ -298,20 +289,15 @@ export function FarmGalleryGrid({
         </div>
       )}
       {gallery && (
+        // Um degrau acima das categorias de documento (h4 em `text-sm`): o título da galeria aberta é h3.
         // 160 de mínimo no celular: antes de truncar o nome, o "Adicionar fotos" desce para a linha seguinte
-        <h3 className="m-0 min-w-0 flex-1 truncate text-sm font-regular text-text-body max-mobile:min-w-[calc(4*var(--space-10))]">
+        <h3 className="m-0 min-w-0 flex-1 truncate text-body font-regular text-text-heading max-mobile:min-w-[calc(4*var(--space-10))]">
           <GalleryTitle gallery={gallery} />
         </h3>
       )}
       <GalleryUploadProgress uploadsKey={gallery?.id ?? NEW_GALLERY} />
       {canEdit && items.length > 0 && !selecting && (
-        <Button
-          ref={selectButton}
-          variant="ghost"
-          size="sm"
-          className="max-mobile:h-control-height-lg"
-          onClick={() => setSelecting(true)}
-        >
+        <Button ref={selectButton} variant="ghost" size="sm" className={mobileTouchTarget.bar} onClick={() => setSelecting(true)}>
           Selecionar
         </Button>
       )}
@@ -357,7 +343,7 @@ export function FarmGalleryGrid({
         placeholder="Fotos da galeria"
         readOnly={!canEdit}
         // a contagem do índice já é conhecida: molduras no lugar do falso vazio até a lista chegar
-        loading={gallery && photos.isPending ? gallery.photoCount : 0}
+        loadingCount={gallery && photos.isPending ? gallery.photoCount : 0}
       />
       {selecting && (
         <SelectionBar

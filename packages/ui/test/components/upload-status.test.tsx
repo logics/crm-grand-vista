@@ -3,7 +3,7 @@ import '../support/dom.js';
 import { render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { RejectedFiles, UploadStatus, uploadDismissLabel } from '../../src/index.js';
+import { RejectedFiles, UploadStatus, removalNotice, uploadDismissLabel } from '../../src/index.js';
 import type { UploadEntry } from '../../src/lib/upload-queue.js';
 
 const file = new File([new Uint8Array(1)], 'laudo.pdf');
@@ -68,5 +68,12 @@ describe('RejectedFiles', () => {
   it('sem recusa, não renderiza nada', () => {
     const { container } = render(<RejectedFiles files={[]} />);
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe('removalNotice', () => {
+  it('diz que a remoção não tem volta, no singular e no plural', () => {
+    expect(removalNotice(1)).toBe('O arquivo será apagado, sem possibilidade de recuperação.');
+    expect(removalNotice(8)).toBe('Os 8 arquivos serão apagados, sem possibilidade de recuperação.');
   });
 });

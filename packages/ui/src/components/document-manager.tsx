@@ -1,7 +1,7 @@
 import { type ComponentProps, type FormEvent, type ReactNode, useId, useRef, useState } from 'react';
 import { cn } from '../lib/cn.js';
 import { documentKind } from '../lib/document-kind.js';
-import { formatBytes, type RejectedFile, screenFiles } from '../lib/media-files.js';
+import { formatBytes, hiddenFileInput, type RejectedFile, screenFiles } from '../lib/media-files.js';
 import { matchesSearch } from '../lib/search-text.js';
 import { disabledControl, mobileTouchTarget, quietLink } from '../lib/styles.js';
 import { type UploadEntry, type UploadOptions, useUploadQueue } from '../lib/upload-queue.js';
@@ -170,6 +170,10 @@ export function DocumentManager<T>({
     .filter((group) => group.documents.length > 0 || group.entries.length > 0);
   const empty = documents.length === 0 && queue.entries.length === 0;
 
+  // A barra (busca e "Adicionar documentos") só com algo na lista: sem documento, o vazio traz o botão.
+  const searchable = documents.length > 0;
+  const toolbar = visibleCategories.length > 0 && !empty && (searchable || canAdd);
+
   const addDocumentsButton = canAdd && (
     <Button
       ref={addButton}
@@ -185,10 +189,9 @@ export function DocumentManager<T>({
 
   return (
     <div data-slot="document-manager" className={cn('flex flex-col gap-7', className)} {...props}>
-      {/* sem documento, nada a buscar: o vazio traz o "Adicionar documentos" */}
-      {visibleCategories.length > 0 && !empty && (documents.length > 0 || addDocumentsButton) && (
+      {toolbar && (
         <div className="flex flex-wrap items-center gap-4">
-          {documents.length > 0 && (
+          {searchable && (
             <Input
               pill
               icon="search"
@@ -206,17 +209,10 @@ export function DocumentManager<T>({
       {canAdd && (
         <input
           ref={addInput}
-          type="file"
-          multiple
-          hidden
+          {...hiddenFileInput(addUncategorized)}
           accept={accept || undefined}
           disabled={disabled}
           aria-label="Selecionar documentos"
-          onChange={(event) => {
-            addUncategorized(Array.from(event.target.files ?? []));
-            // limpa a seleção: escolher o mesmo arquivo de novo dispara outra vez
-            event.target.value = '';
-          }}
         />
       )}
 
@@ -453,17 +449,10 @@ function DocumentGroup({ category, headingId, count, accept, disabled, onAdd, ch
             </Button>
             <input
               ref={input}
-              type="file"
-              multiple
-              hidden
+              {...hiddenFileInput(onAdd)}
               accept={accept || undefined}
               disabled={disabled}
               aria-label={`Selecionar arquivos para ${category.name}`}
-              onChange={(event) => {
-                onAdd(Array.from(event.target.files ?? []));
-                // limpa a seleção: escolher o mesmo arquivo de novo dispara outra vez
-                event.target.value = '';
-              }}
             />
           </>
         )}
