@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '../support/dom.js';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -467,6 +467,33 @@ describe('DocumentManager — envio', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(calls.map((call) => call.options.categoryId)).toEqual(['fiscal', 'fiscal']);
     expect(rowsOf('Fiscal')).toEqual(['itr-2025.pdf', 'itr-2024.pdf']);
+  });
+
+  it('o foco acompanha "Adicionar documentos" quando ele sai do vazio para a barra', async () => {
+    const pick = (...files: File[]) => {
+      const input = screen.getByLabelText('Selecionar documentos', { selector: 'input' });
+      Object.defineProperty(input, 'files', { value: files, configurable: true });
+      fireEvent.change(input);
+    };
+    const button = () => screen.getByRole('button', { name: 'Adicionar documentos' });
+
+    // uma categoria só: envia direto, e o botão troca de lugar na hora
+    const single = render(<DocumentManager categories={[{ id: 'geral', name: 'Geral' }]} upload={fakeUpload().upload} />);
+    button().focus();
+    pick(pdf('a.pdf'));
+    expect(screen.queryByText('Nenhum documento')).not.toBeInTheDocument();
+    expect(button()).toHaveFocus();
+    single.unmount();
+
+    // várias: o diálogo fecha depois que o botão do vazio já saiu da tela
+    render(<DocumentManager categories={categories} upload={fakeUpload<DocumentUploadOptions>().upload} />);
+    button().focus();
+    pick(pdf('b.pdf'));
+    await userEvent.click(
+      within(screen.getByRole('dialog', { name: 'Em qual categoria?' })).getByRole('button', { name: 'Fiscal' }),
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(button()).toHaveFocus();
   });
 
   it('cancelar a escolha da categoria não envia nada', async () => {

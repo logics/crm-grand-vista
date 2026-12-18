@@ -37,6 +37,18 @@ const chooseFiles = (...files: File[]) =>
   userEvent.upload(screen.getByLabelText('Selecionar arquivos', { selector: 'input' }), files);
 
 describe('MediaUploader', () => {
+  it('o foco acompanha o botão de envio quando ele sai da área vazia para o cabeçalho', () => {
+    render(<MediaUploader upload={fakeUpload().upload} />);
+    screen.getByRole('button', { name: 'Enviar fotos' }).focus();
+    // o seletor do sistema não tira o foco do botão: os arquivos chegam pelo `change`
+    const input = screen.getByLabelText('Selecionar arquivos', { selector: 'input' });
+    Object.defineProperty(input, 'files', { value: [photo('sede.jpg')], configurable: true });
+    fireEvent.change(input);
+
+    expect(screen.getByRole('list', { name: 'Envios em andamento' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enviar fotos' })).toHaveFocus();
+  });
+
   it('envia o arquivo escolhido e mostra o progresso', async () => {
     const { upload, calls } = fakeUpload();
     render(<MediaUploader upload={upload} />);
@@ -74,6 +86,23 @@ describe('MediaUploader', () => {
       height: 1200,
     });
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  });
+
+  it('subido e sendo gravado (`onUploaded` em curso), o arquivo não oferece cancelar: não desfaria nada', async () => {
+    const { upload, calls } = fakeUpload();
+    let finish!: () => void;
+    const onUploaded = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    render(<MediaUploader upload={upload} onUploaded={onUploaded} />);
+    await chooseFiles(photo('sede.jpg'));
+    expect(screen.getByRole('button', { name: 'Cancelar envio de sede.jpg' })).toBeEnabled();
+
+    loadPreview('sede.jpg', { naturalWidth: 1600, naturalHeight: 1200 });
+    await act(async () => calls[0]!.resolve('fazendas/sede.jpg'));
+    expect(onUploaded).toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Cancelar envio de sede.jpg' })).toBeDisabled();
+
+    await act(async () => finish());
+    expect(screen.queryByRole('list', { name: 'Envios em andamento' })).not.toBeInTheDocument();
   });
 
   it('entrega a duração do vídeo, em segundos inteiros', async () => {

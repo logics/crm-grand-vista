@@ -1,7 +1,8 @@
-import { type ComponentProps, type FormEvent, type ReactNode, useId, useRef, useState } from 'react';
+import { type ComponentProps, type FormEvent, type ReactNode, type RefObject, useId, useRef, useState } from 'react';
 import { cn } from '../lib/cn.js';
 import { documentKind } from '../lib/document-kind.js';
 import { formatBytes, hiddenFileInput, type RejectedFile, screenFiles } from '../lib/media-files.js';
+import { useFocusFollows } from '../lib/focus-follows.js';
 import { matchesSearch } from '../lib/search-text.js';
 import { disabledControl, mobileTouchTarget, quietLink } from '../lib/styles.js';
 import { type UploadEntry, type UploadOptions, useUploadQueue } from '../lib/upload-queue.js';
@@ -169,6 +170,8 @@ export function DocumentManager<T>({
     // só os grupos com documento ou envio: categoria vazia não repete o vazio (na busca, só os com resultado)
     .filter((group) => group.documents.length > 0 || group.entries.length > 0);
   const empty = documents.length === 0 && queue.entries.length === 0;
+  // "Adicionar documentos" sai do vazio para a barra com o primeiro envio: o foco vai junto
+  useFocusFollows(addButton, empty);
 
   // A barra (busca e "Adicionar documentos") só com algo na lista: sem documento, o vazio traz o botão.
   const searchable = documents.length > 0;
@@ -336,6 +339,7 @@ export function DocumentManager<T>({
           <ChooseCategoryDialog
             files={choosing.files}
             categories={activeCategories}
+            returnFocus={addButton}
             onChoose={(category) => {
               queue.add(choosing.files, () => category.id);
               setChoosing({ ...choosing, open: false });
@@ -367,6 +371,11 @@ type ChooseCategoryDialogProps = {
   /** As categorias ativas, na ordem da empresa. */
   categories: DocumentCategory[];
   onChoose: (category: DocumentCategory) => void;
+  /**
+   * Para onde o foco volta ao fechar: o "Adicionar documentos". Com o primeiro envio ele sai do vazio para a
+   * barra, e o gatilho que o Radix guardou já não está na tela.
+   */
+  returnFocus: RefObject<HTMLButtonElement | null>;
 };
 
 /** "Até três nomes" do que vai ser enviado: "laudo.pdf" ou "5 documentos: a.pdf, b.pdf, c.pdf e mais 2". */
@@ -380,9 +389,14 @@ function filesSummary(files: File[]) {
 }
 
 /** Depois de escolher os arquivos, a categoria em que entram: um clique, sem confirmar. */
-function ChooseCategoryDialog({ files, categories, onChoose }: ChooseCategoryDialogProps) {
+function ChooseCategoryDialog({ files, categories, onChoose, returnFocus }: ChooseCategoryDialogProps) {
   return (
-    <DialogContent>
+    <DialogContent
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        returnFocus.current?.focus();
+      }}
+    >
       <DialogHeader>
         <DialogTitle>Em qual categoria?</DialogTitle>
         <DialogDescription className="wrap-anywhere">{filesSummary(files)}</DialogDescription>
@@ -524,7 +538,15 @@ function QueueRow({ entry, disabled, onRemove, onRetry }: QueueRowProps) {
       name={entry.file.name}
       contentType={entry.file.type}
       meta={<UploadStatus entry={entry} disabled={disabled} onRetry={onRetry} className="pt-1" />}
-      actions={<RowAction icon="x" label={uploadDismissLabel(entry)} disabled={disabled} onClick={onRemove} />}
+      actions={
+        // `finishing`: o arquivo já subiu e está sendo gravado; cancelar agora não desfaria nada
+        <RowAction
+          icon="x"
+          label={uploadDismissLabel(entry)}
+          disabled={disabled || entry.status === 'finishing'}
+          onClick={onRemove}
+        />
+      }
     />
   );
 }

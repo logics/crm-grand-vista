@@ -12,6 +12,7 @@ import { cn } from '../lib/cn.js';
 import { actionMenu, dangerText, dropSurface, focusRing, mediaFill, mediaFrame, mobileTouchTarget } from '../lib/styles.js';
 import { type FieldControlProps, useFieldControl } from '../lib/field-control.js';
 import { formatBytes, hiddenFileInput, type RejectedFile, screenFiles } from '../lib/media-files.js';
+import { useFocusFollows } from '../lib/focus-follows.js';
 import { useReorder } from '../lib/reorder.js';
 import { ReorderStatus } from '../lib/reorder-status.js';
 import {
@@ -146,7 +147,7 @@ const kindLabel = { photo: 'Foto', video: 'Vídeo' } as const satisfies Record<M
 /** Ladrilhos de 160px (4 × --space-10) no mínimo, quantos couberem na linha. */
 const tileGrid = 'grid grid-cols-[repeat(auto-fill,minmax(calc(4*var(--space-10)),1fr))] gap-5';
 
-/** Sem resposta da prévia nesse prazo, o resultado sai sem dimensões e a vaga se libera. */
+/** Sem resposta da prévia nesse prazo, o resultado sai sem dimensões e o arquivo sai da fila. */
 const dimensionsTimeout = 5000;
 
 /** A fila interna de quem usa uma fila de fora nunca recebe arquivo; o envio dela não existe. */
@@ -394,6 +395,8 @@ export function MediaUploader<T>({
   // carregando conta como mídia: o envio já fica no cabeçalho, onde estará quando a lista chegar
   const placeholders = items.length === 0 ? Math.min(loadingCount, 8) : 0;
   const hasMedia = items.length > 0 || queueEntries.length > 0 || placeholders > 0;
+  // o botão de envio sai da área tracejada para o cabeçalho com a primeira mídia: o foco vai junto
+  useFocusFollows(uploadButton, hasMedia);
   // o teto anunciado antes de escolher: perto dele, quantos ainda cabem; nele, o envio desliga
   const remaining = maxFiles === undefined ? null : maxFiles - items.length - queueEntries.length;
   const full = remaining !== null && remaining <= 0;
@@ -636,7 +639,15 @@ function QueueTile({ entry, disabled, onRemove, onRetry }: QueueTileProps) {
           <img {...media} src={preview.url} alt="" onLoad={(event) => preview.settle(readDimensions(event.currentTarget))} />
         )
       }
-      end={<TileAction icon="x" label={uploadDismissLabel(entry)} disabled={disabled} onClick={() => onRemove(entry)} />}
+      end={
+        // `finishing`: o arquivo já subiu e está sendo gravado; cancelar agora não desfaria nada
+        <TileAction
+          icon="x"
+          label={uploadDismissLabel(entry)}
+          disabled={disabled || entry.status === 'finishing'}
+          onClick={() => onRemove(entry)}
+        />
+      }
     >
       <UploadStatus entry={entry} disabled={disabled} onRetry={() => onRetry(entry)} />
     </MediaTile>
