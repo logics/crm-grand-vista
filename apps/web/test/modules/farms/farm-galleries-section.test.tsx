@@ -518,11 +518,22 @@ describe('seção "Galerias" da ficha da fazenda', () => {
     expect(screen.queryByRole('textbox', { name: 'Nome da galeria' })).not.toBeInTheDocument();
   });
 
-  it('sem fazendas.editar, a grade lista as fotos e desabilita o envio', async () => {
+  it('sem fazendas.editar, a grade lista as fotos sem nenhum controle de envio', async () => {
     open([gallery('g1', 'Sede', 1)], ['fazendas.ver'], undefined, { g1: [photo('p1', 'IMG_1.jpg')] });
     expect(await screen.findByRole('img', { name: 'Sede, foto 1' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Adicionar fotos' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Adicionar fotos' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Área de envio' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Ações de/ })).not.toBeInTheDocument();
+  });
+
+  it('com fotos, "Adicionar fotos" fica no cabeçalho da grade, com o título e o "Selecionar", e a área tracejada sai', async () => {
+    open([gallery('g1', 'Sede', 1)], undefined, undefined, { g1: [photo('p1', 'IMG_1.jpg')] });
+    await screen.findByRole('img', { name: 'Sede, foto 1' });
+    const header = screen.getByRole('heading', { name: /^Sede/ }).closest<HTMLElement>('[data-slot="media-uploader-header"]');
+    expect(header).not.toBeNull();
+    expect(within(header!).getByRole('button', { name: 'Adicionar fotos' })).toBeInTheDocument();
+    expect(within(header!).getByRole('button', { name: 'Selecionar' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Área de envio' })).not.toBeInTheDocument();
   });
 
   it('não aparece em "nova fazenda"', async () => {
@@ -598,6 +609,20 @@ describe('fila de envio fora da grade (lote)', () => {
     expect(attached[0]!.body).toMatchObject({ width: 4032, height: 3024 });
     await user.click(screen.getByRole('button', { name: 'Todas as galerias' }));
     await waitFor(() => expect(status()).toBeNull());
+  });
+
+  it('com a grade aberta, o cabeçalho dela mostra "Enviando 1 de 3" ao lado do título', async () => {
+    open([gallery('g1', 'Sede', 1)], undefined, undefined, { g1: [photo('p1', 'IMG_0.jpg')] });
+    const user = userEvent.setup();
+    const uploads = holdUploads();
+
+    await screen.findByRole('img', { name: 'Sede, foto 1' });
+    await choose(user, jpeg('IMG_1.jpg'), jpeg('IMG_2.jpg'), jpeg('IMG_3.jpg'));
+    await waitFor(() => expect(uploads.started()).toBe(3));
+    await uploads.finish(0);
+
+    const header = screen.getByRole('heading', { name: /^Sede/ }).closest<HTMLElement>('[data-slot="media-uploader-header"]');
+    await waitFor(() => expect(within(header!).getByRole('status')).toHaveTextContent('Enviando 1 de 3'));
   });
 
   it('galerias diferentes têm lotes diferentes', async () => {

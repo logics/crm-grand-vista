@@ -20,6 +20,7 @@ import {
 } from '@crm/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useParams } from 'react-router';
 import { messageOf } from '../../lib/error-message.js';
 import { mediaId, mediaLoaded, recoverMediaUrl } from '../../lib/media-url-recovery.js';
 import { ErrorMessage } from '../../shell/error-message.js';
@@ -29,7 +30,7 @@ import { moveFarmPhotos, removeFarmPhotos, reorderFarmPhotos, setFarmCover, upda
 import { FarmPhotoCaptionDialog } from './farm-photo-caption-dialog.js';
 import { FarmPhotoMoveDialog } from './farm-photo-move-dialog.js';
 import { galleryPhotosKey, useGalleryPhotos } from './gallery-photos.js';
-import { NEW_GALLERY, galleryUploads, useGalleryUploadsState } from './gallery-uploads.js';
+import { NEW_GALLERY, galleryUploads, useGalleryUploadStatus, useGalleryUploadsState } from './gallery-uploads.js';
 
 // A grade de uma galeria (`docs/specs/fase-1-fazendas-galerias.md`): as fotos da galeria no
 // `MediaUploader`, ligado à fila de envio da galeria (`gallery-uploads.ts`), que gera as variantes,
@@ -44,6 +45,33 @@ export function GalleryTitle({ gallery }: { gallery: Pick<FarmGallery, 'name' | 
       <span className="font-semibold">{gallery.name}</span>
       <span className="text-text-muted"> · {gallery.photoCount}</span>
     </>
+  );
+}
+
+/**
+ * "Enviando 12 de 40", enquanto a fila da galeria tem fotos subindo, e "2 fotos com falha no envio" ao lado,
+ * se houver: no cartão do índice e no cabeçalho da grade. `uploadsKey` é a chave da fila (o id da galeria,
+ * ou `NEW_GALLERY` no vazio).
+ */
+export function GalleryUploadProgress({ uploadsKey }: { uploadsKey: string }) {
+  const slug = useTenantSlug();
+  const farmId = useParams().id ?? '';
+  const { done, total, failed } = useGalleryUploadStatus(slug, farmId, uploadsKey);
+  const sending = total - done - failed;
+  if (sending <= 0 && failed === 0) return null;
+  return (
+    <span className="flex flex-wrap gap-x-3 text-xs" role="status">
+      {sending > 0 && (
+        <span className="text-text-muted">
+          Enviando {done} de {total}
+        </span>
+      )}
+      {failed > 0 && (
+        <span className="text-status-danger-fg">
+          {failed === 1 ? '1 foto com falha no envio' : `${failed} fotos com falha no envio`}
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -250,35 +278,39 @@ export function FarmGalleryGrid({
       }
     : undefined;
 
+  // O cabeçalho da grade é a linha do botão de envio do `MediaUploader`: com fotos, "Adicionar fotos" fica no
+  // fim dela, depois do "Selecionar" e do "⋯"; sem fotos, ela fica acima da área de envio.
+  const header = (onBack || gallery) && (
+    <>
+      {onBack && (
+        <Button variant="ghost" size="sm" icon="arrow-left" onClick={onBack}>
+          Todas as galerias
+        </Button>
+      )}
+      {gallery && (
+        <h3 className="m-0 min-w-0 flex-1 truncate text-sm font-regular text-text-body">
+          <GalleryTitle gallery={gallery} />
+        </h3>
+      )}
+      <GalleryUploadProgress uploadsKey={gallery?.id ?? NEW_GALLERY} />
+      {canEdit && items.length > 0 && !selecting && (
+        <Button
+          ref={selectButton}
+          variant="ghost"
+          size="sm"
+          className="max-mobile:h-control-height-lg"
+          onClick={() => setSelecting(true)}
+        >
+          Selecionar
+        </Button>
+      )}
+      {gallery && canEdit && actions}
+    </>
+  );
+
   return (
     // com a barra de seleção fixa no rodapé, o fim da grade ganha folga para não ficar sob ela
     <div className={selecting ? 'flex flex-col gap-5 pb-[calc(3*var(--space-10))]' : 'flex flex-col gap-5'}>
-      {(onBack || gallery) && (
-        <div className="flex items-center gap-3">
-          {onBack && (
-            <Button variant="ghost" size="sm" icon="arrow-left" onClick={onBack}>
-              Todas as galerias
-            </Button>
-          )}
-          {gallery && (
-            <h3 className="m-0 min-w-0 flex-1 truncate text-sm font-regular text-text-body">
-              <GalleryTitle gallery={gallery} />
-            </h3>
-          )}
-          {canEdit && items.length > 0 && !selecting && (
-            <Button
-              ref={selectButton}
-              variant="ghost"
-              size="sm"
-              className="max-mobile:h-control-height-lg"
-              onClick={() => setSelecting(true)}
-            >
-              Selecionar
-            </Button>
-          )}
-          {gallery && canEdit && actions}
-        </div>
-      )}
       {photos.isError && (
         <LoadFailedState inline title="Não foi possível carregar as fotos" onRetry={() => void photos.refetch()} />
       )}
@@ -307,10 +339,11 @@ export function FarmGalleryGrid({
         tileActions={tileActions}
         onThumbnailError={(item) => recoverMediaUrl(queryClient, { queryKey: photosKey, media: mediaId(item.id, 'thumb') })}
         onThumbnailLoad={(item) => mediaLoaded(queryClient, mediaId(item.id, 'thumb'))}
+        header={header}
         uploadLabel="Adicionar fotos"
-        dropLabel="Arraste fotos para cá"
+        dropLabel={items.length > 0 ? 'Solte as fotos para enviar' : 'Arraste fotos para cá'}
         placeholder="Fotos da galeria"
-        disabled={!canEdit}
+        readOnly={!canEdit}
       />
       {selecting && (
         <SelectionBar

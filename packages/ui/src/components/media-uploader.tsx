@@ -1,4 +1,13 @@
-import { type ComponentProps, type DragEvent, type ReactNode, type SyntheticEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type ComponentProps,
+  type DragEvent,
+  type ReactNode,
+  type SyntheticEvent,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { cn } from '../lib/cn.js';
 import { focusRing, mediaFill, mediaFrame, mobileTouchTarget } from '../lib/styles.js';
 import { type FieldControlProps, useFieldControl } from '../lib/field-control.js';
@@ -235,6 +244,13 @@ export type MediaUploaderProps<T> = Omit<ComponentProps<'div'>, 'children'> & {
   dropLabel?: string;
   /** Rótulo do espaço em areia quando não há mídia. */
   placeholder?: string;
+  /**
+   * O que fica na linha do botão de envio (título, contagem, ações da galeria). Com mídia, a área
+   * tracejada recolhe e o botão vai para o fim desta linha; sem mídia, a linha fica acima da área.
+   */
+  header?: ReactNode;
+  /** Somente leitura (quem não pode enviar): sem botão, sem área de envio e sem aceitar o que é solto. */
+  readOnly?: boolean;
   disabled?: boolean;
 };
 
@@ -261,6 +277,8 @@ export function MediaUploader<T>({
   uploadLabel = 'Enviar fotos',
   dropLabel = 'Arraste fotos e vídeos para cá',
   placeholder = 'Fotos da propriedade',
+  header,
+  readOnly = false,
   disabled = false,
   id,
   'aria-describedby': ariaDescribedBy,
@@ -291,7 +309,13 @@ export function MediaUploader<T>({
   const queue = externalQueue ?? ownQueue;
   const queueEntries = useUploadEntries(queue);
 
-  const reorder = useReorder({ items, getId: (item) => item.id, getLabel: (item) => item.name, onReorder, disabled: disabled || selectable });
+  const reorder = useReorder({
+    items,
+    getId: (item) => item.id,
+    getLabel: (item) => item.name,
+    onReorder,
+    disabled: disabled || selectable,
+  });
 
   const toggleSelection = (id: string) =>
     onSelectionChange?.(selectedIds.includes(id) ? selectedIds.filter((other) => other !== id) : [...selectedIds, id]);
@@ -315,7 +339,7 @@ export function MediaUploader<T>({
   };
 
   // só arquivos do sistema: o arrastar da grade é reordenação, não envio
-  const acceptsDrag = (event: DragEvent) => !disabled && event.dataTransfer.types.includes('Files');
+  const acceptsDrag = (event: DragEvent) => !disabled && !readOnly && event.dataTransfer.types.includes('Files');
   const dropZone = {
     onDragOver(event: DragEvent) {
       if (!acceptsDrag(event)) return;
@@ -338,62 +362,106 @@ export function MediaUploader<T>({
     maxFiles !== undefined && `até ${maxFiles} arquivos`,
   ].filter(Boolean);
 
+  const hasMedia = items.length > 0 || queueEntries.length > 0;
+  const limitsText = limits.length > 0 && <span className="text-xs text-text-faint">{limits.join(' · ')}</span>;
+  const uploadControls = !readOnly && (
+    <>
+      <Button
+        ref={uploadButton}
+        variant="secondary"
+        size={hasMedia ? 'sm' : 'md'}
+        icon="upload"
+        disabled={disabled}
+        onClick={() => input.current?.click()}
+        {...control}
+      >
+        {uploadLabel}
+      </Button>
+      <input
+        ref={input}
+        type="file"
+        multiple
+        hidden
+        accept={accept}
+        disabled={disabled}
+        aria-label="Selecionar arquivos"
+        onChange={(event) => {
+          add(Array.from(event.target.files ?? []));
+          // limpa a seleção: escolher o mesmo arquivo de novo dispara outra vez
+          event.target.value = '';
+        }}
+      />
+    </>
+  );
+  // o espaço em areia da foto, com o rótulo do que vai ali
+  const emptyFrame = (
+    <span className={cn(mediaFrame, 'aspect-4/3 w-[calc(4*var(--space-10))]')}>
+      <span className="gv-eyebrow">{placeholder}</span>
+    </span>
+  );
+
   return (
     <div
       data-slot="media-uploader"
       data-disabled={disabled || undefined}
-      className={cn('flex flex-col gap-6', className)}
+      className={cn('relative flex flex-col gap-6', className)}
+      // com mídia, a grade inteira recebe o que é solto (sem mídia, só a área tracejada)
+      {...(hasMedia ? dropZone : {})}
       {...props}
     >
-      <div
-        role="region"
-        aria-label="Área de envio"
-        data-dragging={dragging || undefined}
-        data-disabled={disabled || undefined}
-        // a superfície dos campos: branca com filete em repouso, contorno dourado e
-        // anel de foco ao receber arquivos, afundada quando desabilitada
-        className={cn(
-          'flex flex-col items-center gap-4 rounded-media border border-dashed border-border-default bg-surface-card px-7 py-9 text-center',
-          'transition-control data-dragging:border-brand-accent data-dragging:shadow-ring-focus',
-          'data-disabled:cursor-not-allowed data-disabled:bg-surface-sunken',
-        )}
-        {...dropZone}
-      >
-        {items.length === 0 && queueEntries.length === 0 && (
-          // sem mídia: o espaço em areia da foto, com o rótulo do que vai ali
-          <span className={cn(mediaFrame, 'aspect-4/3 w-[calc(4*var(--space-10))]')}>
-            <span className="gv-eyebrow">{placeholder}</span>
-          </span>
-        )}
-        <p className="m-0 text-sm text-text-muted">{dropLabel}</p>
-        <Button
-          ref={uploadButton}
-          variant="secondary"
-          icon="upload"
-          disabled={disabled}
-          onClick={() => input.current?.click()}
-          {...control}
+      {(header || (hasMedia && uploadControls)) && (
+        <div data-slot="media-uploader-header" className="flex flex-wrap items-center gap-3">
+          {header}
+          {hasMedia && uploadControls && <div className="ml-auto flex items-center gap-3">{uploadControls}</div>}
+        </div>
+      )}
+
+      {!hasMedia &&
+        (readOnly ? (
+          <div className="flex justify-center py-6">{emptyFrame}</div>
+        ) : (
+          <div
+            role="region"
+            aria-label="Área de envio"
+            data-dragging={dragging || undefined}
+            data-disabled={disabled || undefined}
+            // a superfície dos campos: branca com filete em repouso, contorno dourado e
+            // anel de foco ao receber arquivos, afundada quando desabilitada
+            className={cn(
+              'flex flex-col items-center gap-4 rounded-media border border-dashed border-border-default bg-surface-card px-7 py-9 text-center',
+              'transition-control data-dragging:border-brand-accent data-dragging:shadow-ring-focus',
+              'data-disabled:cursor-not-allowed data-disabled:bg-surface-sunken',
+            )}
+            {...dropZone}
+          >
+            {emptyFrame}
+            {/* no toque não há o que arrastar: fica só o botão */}
+            <p className="m-0 text-sm text-text-muted pointer-coarse:hidden">{dropLabel}</p>
+            {uploadControls}
+            {limitsText}
+          </div>
+        ))}
+
+      {hasMedia && dragging && (
+        // o convite só durante o arrasto: contorno dourado sobre a grade, sem tirar nada do lugar
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -inset-3 z-10 flex flex-col items-center justify-center gap-2 rounded-media border border-dashed border-brand-accent bg-surface-card/85 shadow-ring-focus"
         >
-          {uploadLabel}
-        </Button>
-        {limits.length > 0 && <span className="text-xs text-text-faint">{limits.join(' · ')}</span>}
-        <input
-          ref={input}
-          type="file"
-          multiple
-          hidden
-          accept={accept}
-          disabled={disabled}
-          aria-label="Selecionar arquivos"
-          onChange={(event) => {
-            add(Array.from(event.target.files ?? []));
-            // limpa a seleção: escolher o mesmo arquivo de novo dispara outra vez
-            event.target.value = '';
-          }}
-        />
-      </div>
+          <p className="m-0 text-sm font-medium text-text-body">{dropLabel}</p>
+          {limitsText}
+        </div>
+      )}
 
       <RejectedFiles files={rejected} />
+
+      {queueEntries.length > 0 && (
+        <ul aria-label="Envios em andamento" className={tileGrid}>
+          {queueEntries.map((entry) => (
+            <QueueTile key={entry.key} entry={entry} disabled={disabled} onRemove={queue.remove} onRetry={queue.retry} />
+          ))}
+        </ul>
+      )}
 
       {items.length > 0 && (
         <ul aria-label="Mídia enviada" className={tileGrid} {...reorder.listProps}>
@@ -424,12 +492,14 @@ export function MediaUploader<T>({
                 )
               }
               badge={item.kind === 'video' && item.thumbnail && <Icon name="video" title={kindLabel.video} />}
-              label={item.badge && <Badge size="sm" tone="gold">{item.badge}</Badge>}
-              start={
-                onReorder && (
-                  <TileAction icon="grip-vertical" label={`Mover ${item.name}`} {...reorder.handleProps(item)} />
+              label={
+                item.badge && (
+                  <Badge size="sm" tone="gold">
+                    {item.badge}
+                  </Badge>
                 )
               }
+              start={onReorder && <TileAction icon="grip-vertical" label={`Mover ${item.name}`} {...reorder.handleProps(item)} />}
               end={
                 (onRemove || tileActions) && (
                   <div className="flex items-center gap-2">
@@ -446,14 +516,6 @@ export function MediaUploader<T>({
                 )
               }
             />
-          ))}
-        </ul>
-      )}
-
-      {queueEntries.length > 0 && (
-        <ul aria-label="Envios em andamento" className={tileGrid}>
-          {queueEntries.map((entry) => (
-            <QueueTile key={entry.key} entry={entry} disabled={disabled} onRemove={queue.remove} onRetry={queue.retry} />
           ))}
         </ul>
       )}
@@ -514,9 +576,7 @@ function QueueTile({ entry, disabled, onRemove, onRetry }: QueueTileProps) {
           <img {...media} src={preview.url} alt="" onLoad={(event) => preview.settle(readDimensions(event.currentTarget))} />
         )
       }
-      end={
-        <TileAction icon="x" label={uploadDismissLabel(entry)} disabled={disabled} onClick={() => onRemove(entry)} />
-      }
+      end={<TileAction icon="x" label={uploadDismissLabel(entry)} disabled={disabled} onClick={() => onRemove(entry)} />}
     >
       <UploadStatus entry={entry} disabled={disabled} onRetry={() => onRetry(entry)} />
     </MediaTile>

@@ -28,15 +28,9 @@ import {
   renameFarmGallery,
   reorderFarmGalleries,
 } from './farms-api.js';
-import { FarmGalleryGrid, GalleryTitle } from './farm-gallery-grid.js';
+import { FarmGalleryGrid, GalleryTitle, GalleryUploadProgress } from './farm-gallery-grid.js';
 import { FarmPhotoViewer } from './farm-photo-viewer.js';
-import {
-  NEW_GALLERY,
-  disposeGalleryUploads,
-  retainFarmUploads,
-  useFarmPendingUploads,
-  useGalleryUploadStatus,
-} from './gallery-uploads.js';
+import { NEW_GALLERY, disposeGalleryUploads, retainFarmUploads, useFarmPendingUploads } from './gallery-uploads.js';
 
 // Seção "Galerias" da ficha da fazenda (`docs/specs/fase-1-fazendas-galerias.md`): o índice
 // de galerias, reordenável, com criar, renomear e apagar para quem edita, e a grade da galeria
@@ -164,29 +158,6 @@ interface GalleryCardProps {
   onPreviewLoad: () => void;
 }
 
-/** "Enviando 12 de 40" no cartão da galeria, enquanto a fila dela tem fotos subindo, e "2 fotos com falha no envio" ao lado, se houver. */
-function GalleryUploadProgress({ galleryId }: { galleryId: string }) {
-  const slug = useTenantSlug();
-  const farmId = useParams().id ?? '';
-  const { done, total, failed } = useGalleryUploadStatus(slug, farmId, galleryId);
-  const sending = total - done - failed;
-  if (sending <= 0 && failed === 0) return null;
-  return (
-    <span className="flex flex-wrap gap-x-3 text-xs" role="status">
-      {sending > 0 && (
-        <span className="text-text-muted">
-          Enviando {done} de {total}
-        </span>
-      )}
-      {failed > 0 && (
-        <span className="text-status-danger-fg">
-          {failed === 1 ? '1 foto com falha no envio' : `${failed} fotos com falha no envio`}
-        </span>
-      )}
-    </span>
-  );
-}
-
 /** O cartão da galeria: a `preview` (ou o espaço em areia com o nome), "Nome · contagem" e, para quem edita, o menu "⋯". */
 function GalleryCard({
   gallery,
@@ -242,7 +213,7 @@ function GalleryCard({
           </span>
         </button>
         {/* fora do botão: o conteúdo do botão é apresentacional, e o andamento precisa ser anunciado */}
-        <GalleryUploadProgress galleryId={gallery.id} />
+        <GalleryUploadProgress uploadsKey={gallery.id} />
       </div>
       {canEdit && <GalleryMenu ref={trigger} gallery={gallery} onRename={onRename} onDelete={onDelete} />}
     </div>
