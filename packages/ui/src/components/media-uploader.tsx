@@ -552,7 +552,17 @@ export function MediaUploader<T>({
                   </Badge>
                 )
               }
-              start={onReorder && <TileAction icon="grip-vertical" label={`Mover ${item.name}`} {...reorder.handleProps(item)} />}
+              start={
+                onReorder && (
+                  // a alça é do teclado (o mouse arrasta o ladrilho inteiro): no toque, só cobriria a foto
+                  <TileAction
+                    icon="grip-vertical"
+                    label={`Mover ${item.name}`}
+                    className="pointer-coarse:hidden"
+                    {...reorder.handleProps(item)}
+                  />
+                )
+              }
               end={
                 (onRemove || tileActions) && (
                   <div className="flex items-center gap-2">
@@ -562,6 +572,7 @@ export function MediaUploader<T>({
                         icon="trash-2"
                         label={`Remover ${item.name}`}
                         disabled={disabled}
+                        className={mobileTouchTarget.overlay}
                         onClick={() => setRemoval({ item, open: true })}
                       />
                     )}
@@ -662,7 +673,7 @@ function TileMenu({ item, actions, disabled }: { item: MediaItem; actions: Media
           size="sm"
           variant="outline"
           disabled={disabled}
-          className={mobileTouchTarget.square}
+          className={mobileTouchTarget.overlay}
         />
       </PopoverTrigger>
       {/* largura mínima de 160 px (4 × espaço 10), para o rótulo mais longo não quebrar */}
@@ -779,7 +790,7 @@ function MediaTile({
               aria-label={`Selecionar ${name}`}
               checked={selection.checked}
               disabled={selection.disabled}
-              className={mobileTouchTarget.square}
+              className={mobileTouchTarget.overlay}
               // o clique (e não `onCheckedChange`) traz o Shift; Espaço chega aqui como clique também
               onClick={(event) => {
                 event.preventDefault();

@@ -135,11 +135,14 @@ export const mediaFill = 'absolute inset-0 size-full object-cover';
 /**
  * Controle compacto (32) que, no mobile, cresce para o alvo de toque de 48:
  * `square` no `IconButton`, `bar` no `Button`. Nas listas editáveis, onde o
- * compacto cabe no desktop e o dedo erra no celular.
+ * compacto cabe no desktop e o dedo erra no celular. `overlay` é o botão sobre
+ * a foto: o desenho fica em 32 e só a área de toque cresce (um pseudo-elemento
+ * de 8 de cada lado), para o botão não cobrir a foto.
  */
 export const mobileTouchTarget = {
   square: 'max-mobile:size-control-height-lg',
   bar: 'max-mobile:h-control-height-lg',
+  overlay: 'relative max-mobile:after:absolute max-mobile:after:-inset-4',
 } as const;
 
 /**

@@ -58,7 +58,7 @@ Lista, ficha e formulário de fazendas (cadastro mínimo, #145; técnico e comer
 - URLs assinadas (`preview` do índice e `thumb` da grade) têm `staleTime` de `MEDIA_URL_STALE_TIME_MS`; a miniatura que falha pede a lista de novo uma vez só (`recoverMediaUrl`/`mediaLoaded` de `src/lib/media-url-recovery.ts`).
 - Apagar galeria avisa quantas fotos saem junto (`deletionNotice`) e remove do cache as fotos da galeria apagada, para não relê-las (404).
 - Falhas de ação vão ao `ErrorMessage` da casca com `messageOf` (`src/lib/error-message.ts`); falha de carga, ao `LoadFailedState inline`.
-- Cabeçalho da grade: é o `header` do `MediaUploader` (← Todas as galerias, `GalleryTitle`, `GalleryUploadProgress`, Selecionar, "⋯"), com "Adicionar fotos" no fim quando há fotos. `GalleryUploadProgress` ("Enviando 3 de 12", falhas) mora em `farm-gallery-grid.tsx` e serve o cartão do índice e o cabeçalho. Sem `fazendas.editar` a grade é `readOnly`: nenhum controle de envio.
+- Cabeçalho da grade: é o `header` do `MediaUploader` (← Todas as galerias, `GalleryTitle`, `GalleryUploadProgress`, Selecionar, "⋯"), com "Adicionar fotos" no fim quando há fotos. `GalleryUploadProgress` ("Enviando 3 de 12", falhas) mora em `farm-gallery-grid.tsx` e serve o cartão do índice e o cabeçalho. Sem `fazendas.editar` a grade é `readOnly`: nenhum controle de envio. No celular, "← Todas as galerias" tem a linha dela e o título tem 160 de mínimo, para "Adicionar fotos" descer antes de o nome truncar.
 
 ## Visualizador da galeria (issue #233)
 

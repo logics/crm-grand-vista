@@ -290,12 +290,16 @@ export function FarmGalleryGrid({
   const header = (onBack || gallery) && (
     <>
       {onBack && (
-        <Button variant="ghost" size="sm" icon="arrow-left" onClick={onBack}>
-          Todas as galerias
-        </Button>
+        // no celular, o voltar tem a linha dele: o título não é espremido pelas ações
+        <div className="max-mobile:basis-full">
+          <Button variant="ghost" size="sm" icon="arrow-left" onClick={onBack}>
+            Todas as galerias
+          </Button>
+        </div>
       )}
       {gallery && (
-        <h3 className="m-0 min-w-0 flex-1 truncate text-sm font-regular text-text-body">
+        // 160 de mínimo no celular: antes de truncar o nome, o "Adicionar fotos" desce para a linha seguinte
+        <h3 className="m-0 min-w-0 flex-1 truncate text-sm font-regular text-text-body max-mobile:min-w-[calc(4*var(--space-10))]">
           <GalleryTitle gallery={gallery} />
         </h3>
       )}
