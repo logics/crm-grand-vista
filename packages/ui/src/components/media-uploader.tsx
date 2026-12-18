@@ -29,7 +29,7 @@ import { Icon, type IconName } from './icon.js';
 import { IconButton, type IconButtonProps } from './icon-button.js';
 import { Checkbox } from '../primitives/checkbox.js';
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '../primitives/popover.js';
-import { RejectedFiles, UploadStatus, uploadDismissLabel } from './upload-status.js';
+import { RejectedFiles, UploadStatus, removalNotice, uploadDismissLabel } from './upload-status.js';
 
 // Envio de fotos e vídeos de uma galeria. Não conhece R2 nem API: o envio é a
 // função `upload` recebida, que reporta o progresso e respeita o cancelamento;
@@ -54,8 +54,13 @@ export type UploadedMedia = {
 export type MediaItem = {
   id: string;
   kind: MediaKind;
-  /** Nome do arquivo, mostrado embaixo da miniatura. */
+  /** Nome da mídia nos rótulos ("Abrir …", "Ações de …") e, sem `caption`, embaixo da miniatura. */
   name: string;
+  /**
+   * Legenda embaixo da miniatura, no lugar do nome. Nula: nada embaixo (a foto fala por si). Ausente: o nome,
+   * como antes. Quem usa decide se o nome do arquivo aparece: na galeria da fazenda, nunca.
+   */
+  caption?: string | null;
   /** Texto alternativo da miniatura; sem ele, o nome do arquivo. */
   alt?: string;
   /** Endereço da miniatura; sem ele, fica o espaço em areia. */
@@ -468,7 +473,9 @@ export function MediaUploader<T>({
           {reorder.ordered.map((item) => (
             <MediaTile
               key={item.id}
+              data-media-id={item.id}
               name={item.name}
+              caption={item.caption === undefined ? item.name : item.caption}
               onOpen={onOpen && (() => onOpen(item))}
               selection={
                 selectable
@@ -526,7 +533,7 @@ export function MediaUploader<T>({
         open={removal?.open ?? false}
         onOpenChange={(open) => setRemoval((current) => current && { ...current, open })}
         title={`Remover ${removal?.item.name}?`}
-        description="O arquivo sai da galeria."
+        description={removalNotice(1)}
         confirmLabel="Remover"
         confirmIcon="trash-2"
         onConfirm={() => removal && onRemove?.(removal.item)}
@@ -631,6 +638,8 @@ function KindPlaceholder({ kind }: { kind: MediaKind }) {
 
 type MediaTileProps = Omit<ComponentProps<'li'>, 'children'> & {
   name: string;
+  /** Texto embaixo da miniatura; nulo, nenhum. Sem a prop, o nome. */
+  caption?: string | null;
   /** Clique na miniatura: um botão sobre ela, abaixo dos botões dos cantos. */
   onOpen?: () => void;
   thumbnail: ReactNode;
@@ -654,6 +663,7 @@ type MediaTileProps = Omit<ComponentProps<'li'>, 'children'> & {
 function MediaTile({
   className,
   name,
+  caption = name,
   onOpen,
   thumbnail,
   badge,
@@ -722,7 +732,7 @@ function MediaTile({
         )}
         {end && <div className="absolute top-3 right-3">{end}</div>}
       </div>
-      <span className="truncate text-xs text-text-muted">{name}</span>
+      {caption && <span className="truncate text-xs text-text-muted">{caption}</span>}
       {children}
     </li>
   );

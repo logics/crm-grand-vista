@@ -40,6 +40,15 @@ export function UploadStatus({ className, entry, onRetry, disabled = false, ...p
 }
 
 /** Nome acessível do botão que tira o arquivo da fila: cancela o envio ou descarta a falha. */
+/**
+ * A confirmação de remover arquivos (fotos, documentos): a remoção é física, e o texto não promete volta.
+ * Uma frase só para as duas listas, no singular e no plural.
+ */
+export const removalNotice = (count: number) =>
+  count === 1
+    ? 'O arquivo será apagado, sem possibilidade de recuperação.'
+    : `Os ${count} arquivos serão apagados, sem possibilidade de recuperação.`;
+
 export const uploadDismissLabel = (entry: UploadEntry<unknown>) =>
   entry.status === 'error' ? `Descartar ${entry.file.name}` : `Cancelar envio de ${entry.file.name}`;
 

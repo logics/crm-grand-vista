@@ -4,12 +4,7 @@ import { act, render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  type DocumentCategory,
-  type DocumentItem,
-  DocumentManager,
-  type DocumentUploadOptions,
-} from '../../src/index.js';
+import { type DocumentCategory, type DocumentItem, DocumentManager, type DocumentUploadOptions } from '../../src/index.js';
 import { classesWithoutCss } from '../support/classes.js';
 import { compileStyles } from '../support/tailwind.js';
 import { fakeUpload } from '../support/upload.js';
@@ -81,7 +76,9 @@ describe('DocumentManager — agrupamento', () => {
     expect(within(row).getByRole('img', { name: 'PDF' })).toBeInTheDocument();
     expect(row).toHaveTextContent('2,4 MB · 24/07/2026');
     expect(row).toHaveTextContent('Cópia atualizada em julho');
-    expect(within(screen.getByRole('listitem', { name: 'recibo-car.xlsx' })).getByRole('img', { name: 'Planilha' })).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('listitem', { name: 'recibo-car.xlsx' })).getByRole('img', { name: 'Planilha' }),
+    ).toBeInTheDocument();
   });
 
   it('reconhece o tipo pela extensão quando falta o content type', () => {
@@ -154,6 +151,8 @@ describe('DocumentManager — ações', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Remover certidao-itr.pdf' }));
     const dialog = screen.getByRole('dialog', { name: 'Remover certidao-itr.pdf?' });
+    // a remoção é física: o texto não promete volta
+    expect(dialog).toHaveAccessibleDescription('O arquivo será apagado, sem possibilidade de recuperação.');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
     expect(onRemove).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Remover certidao-itr.pdf' })).toHaveFocus();

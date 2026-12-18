@@ -15,6 +15,7 @@ import {
   Input,
   MediaUploader,
   SelectionBar,
+  removalNotice,
   type MediaItem,
   type MediaTileAction,
 } from '@crm/ui';
@@ -75,8 +76,15 @@ export function GalleryUploadProgress({ uploadsKey }: { uploadsKey: string }) {
   );
 }
 
-/** Texto alternativo da miniatura: sem legenda, o nome da galeria e a posição ("Sede, foto 3"). */
+/** Sem legenda, a foto é chamada pela galeria e pela posição ("Sede, foto 3"). */
 export const photoAlt = (galleryName: string, index: number) => `${galleryName}, foto ${index + 1}`;
+
+/**
+ * Como a foto é chamada na tela (texto alternativo, título do visualizador, rótulos e confirmações): a legenda,
+ * ou "Sede, foto 3". O nome do arquivo não é rótulo: é metadado, no subtítulo do visualizador.
+ */
+export const photoLabel = (photo: Pick<FarmPhoto, 'caption'>, galleryName: string, index: number) =>
+  photo.caption ?? photoAlt(galleryName, index);
 
 /** O selo da capa sobre a miniatura. */
 const COVER_BADGE = 'Capa';
@@ -125,13 +133,13 @@ export function FarmGalleryGrid({
   const photos = useGalleryPhotos(farmId, galleryId);
   const photosKey = galleryPhotosKey(slug, farmId, galleryId);
 
-  // A legenda é o `alt` da miniatura; sem ela, o nome da galeria e a posição.
+  // A foto é chamada pela legenda ou por "Sede, foto 3"; embaixo da miniatura, só a legenda.
   const galleryName = gallery?.name ?? name;
   const items: MediaItem[] = (photos.data?.items ?? []).map((photo, index) => ({
     id: photo.id,
     kind: 'photo',
-    name: photo.filename,
-    alt: photo.caption ?? photoAlt(galleryName, index),
+    name: photoLabel(photo, galleryName, index),
+    caption: photo.caption,
     thumbnail: photo.thumbUrl || undefined,
     ...(photo.isCover ? { badge: COVER_BADGE } : {}),
   }));
@@ -146,11 +154,10 @@ export function FarmGalleryGrid({
 
   const [captioning, setCaptioning] = useState<FarmPhoto | null>(null);
   const [actionFailure, setActionFailure] = useState<string | null>(null);
-  /** O "⋯" da foto na grade, para devolver o foco quando o diálogo da legenda fecha. */
+  const labelOf = (id: string) => items.find((item) => item.id === id)?.name;
+  /** O "⋯" da foto na grade, para devolver o foco quando o diálogo da legenda fecha (a legenda nova muda o rótulo). */
   const tileMenuOf = (photo: FarmPhoto) =>
-    Array.from(document.querySelectorAll<HTMLElement>('button')).find(
-      (button) => button.getAttribute('aria-label') === `Ações de ${photo.filename}`,
-    ) ?? null;
+    document.querySelector<HTMLElement>(`li[data-media-id="${photo.id}"] button[aria-label^="Ações de "]`);
   const photoOf = (item: MediaItem) => photos.data?.items.find((photo) => photo.id === item.id);
 
   /** A legenda grava, e a grade, o visualizador (mesma consulta) e o histórico da ficha releem. */
@@ -259,8 +266,7 @@ export function FarmGalleryGrid({
     }
   };
 
-  const subjectOf = (ids: string[]) =>
-    ids.length === 1 ? (photos.data?.items.find((photo) => photo.id === ids[0])?.filename ?? '1 foto') : `${ids.length} fotos`;
+  const subjectOf = (ids: string[]) => (ids.length === 1 ? (labelOf(ids[0]!) ?? '1 foto') : `${ids.length} fotos`);
 
   const tileActions = canEdit
     ? (item: MediaItem): MediaTileAction[] => {
@@ -397,7 +403,7 @@ export function FarmGalleryGrid({
         title={removing ? `Remover ${subjectOf(removing.ids)}?` : ''}
         description={
           removing &&
-          `Os arquivos serão apagados, sem possibilidade de recuperação.${
+          `${removalNotice(removing.ids.length)}${
             removing.ids.some((id) => photos.data?.items.find((photo) => photo.id === id)?.isCover)
               ? ' A capa da fazenda passa a ser a primeira foto da primeira galeria.'
               : ''

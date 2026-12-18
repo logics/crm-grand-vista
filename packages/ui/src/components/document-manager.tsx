@@ -23,7 +23,7 @@ import { EmptyState } from './empty-state.js';
 import { Field } from './field.js';
 import { Icon } from './icon.js';
 import { IconButton, type IconButtonProps } from './icon-button.js';
-import { RejectedFiles, UploadStatus, uploadDismissLabel } from './upload-status.js';
+import { RejectedFiles, UploadStatus, removalNotice, uploadDismissLabel } from './upload-status.js';
 
 // Documentos de uma fazenda (ou de uma due diligence), agrupados pelas
 // categorias da empresa. Não conhece R2 nem API: o envio é a função `upload`
@@ -215,7 +215,12 @@ export function DocumentManager<T>({
                 actions={
                   <>
                     {onDownload && (
-                      <RowAction icon="download" label={`Baixar ${item.name}`} disabled={disabled} onClick={() => onDownload(item)} />
+                      <RowAction
+                        icon="download"
+                        label={`Baixar ${item.name}`}
+                        disabled={disabled}
+                        onClick={() => onDownload(item)}
+                      />
                     )}
                     {onEdit && (
                       <RowAction
@@ -256,7 +261,7 @@ export function DocumentManager<T>({
         open={removal?.open ?? false}
         onOpenChange={(open) => setRemoval((current) => current && { ...current, open })}
         title={`Remover ${removal?.document.name}?`}
-        description="O arquivo sai da lista de documentos."
+        description={removalNotice(1)}
         confirmLabel="Remover"
         confirmIcon="trash-2"
         onConfirm={() => removal && onRemove?.(removal.document)}
@@ -267,10 +272,7 @@ export function DocumentManager<T>({
         }}
       />
 
-      <Dialog
-        open={editing?.open ?? false}
-        onOpenChange={(open) => setEditing((current) => current && { ...current, open })}
-      >
+      <Dialog open={editing?.open ?? false} onOpenChange={(open) => setEditing((current) => current && { ...current, open })}>
         {editing && (
           <EditDocumentDialog
             // cada abertura começa dos valores atuais, não do rascunho cancelado; o diálogo não desmonta ao fechar (animação de saída)

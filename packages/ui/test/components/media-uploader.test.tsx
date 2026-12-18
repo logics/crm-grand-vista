@@ -900,3 +900,26 @@ describe('MediaUploader — envio recolhido quando já há mídia', () => {
     expect(classesWithoutCss(build)).toEqual([]);
   });
 });
+
+describe('MediaUploader — legenda embaixo da miniatura', () => {
+  it('com `caption`, embaixo da miniatura vai a legenda; legenda nula não mostra texto', () => {
+    render(
+      <MediaUploader
+        upload={fakeUpload().upload}
+        items={[
+          { id: 'a', kind: 'photo', name: 'Curral de manejo', caption: 'Curral de manejo' },
+          { id: 'b', kind: 'photo', name: 'Sede, foto 2', caption: null },
+        ]}
+      />,
+    );
+    const [first, second] = within(sent()).getAllByRole('listitem');
+    expect(first).toHaveTextContent('Curral de manejo');
+    expect(second!.textContent).toBe('Foto');
+    expect(second).toHaveAccessibleName('Sede, foto 2');
+  });
+
+  it('sem `caption`, embaixo da miniatura segue o nome', () => {
+    render(<MediaUploader upload={fakeUpload().upload} items={[{ id: 'a', kind: 'photo', name: 'sede.jpg' }]} />);
+    expect(within(sent()).getByRole('listitem')).toHaveTextContent('sede.jpg');
+  });
+});
