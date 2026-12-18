@@ -456,7 +456,13 @@ export {
   FARM_PHOTO_VARIANT_EDGES,
   FARM_PHOTOS_PER_GALLERY_LIMIT,
   FARM_PHOTO_CAPTION_MAX_LENGTH,
+  FARM_PHOTO_IDS_MESSAGE,
+  FARM_PHOTO_ORDER_MISMATCH_MESSAGE,
   attachFarmPhotoSchema,
+  farmGalleryRoomMessage,
+  moveFarmPhotosSchema,
+  removeFarmPhotosSchema,
+  reorderFarmPhotosSchema,
   setFarmCoverSchema,
   updateFarmPhotoSchema,
   farmPhotoFilenameSchema,
@@ -464,4 +470,13 @@ export {
   farmPhotoTypeOf,
   isHeicFilename,
 } from './farm-photo.js';
-export type { AttachFarmPhotoInput, FarmPhoto, FarmPhotoList, SetFarmCoverInput, UpdateFarmPhotoInput } from './farm-photo.js';
+export type {
+  AttachFarmPhotoInput,
+  FarmPhoto,
+  FarmPhotoList,
+  MoveFarmPhotosInput,
+  RemoveFarmPhotosInput,
+  ReorderFarmPhotosInput,
+  SetFarmCoverInput,
+  UpdateFarmPhotoInput,
+} from './farm-photo.js';

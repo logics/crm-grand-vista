@@ -3,8 +3,13 @@ import {
   FARM_PHOTO_ACCEPT,
   FARM_PHOTO_HEIC_MESSAGE,
   FARM_PHOTO_TYPES,
+  FARM_PHOTO_ORDER_MISMATCH_MESSAGE,
   attachFarmPhotoSchema,
+  farmGalleryRoomMessage,
   farmPhotoMatchesType,
+  moveFarmPhotosSchema,
+  removeFarmPhotosSchema,
+  reorderFarmPhotosSchema,
   farmPhotoTypeOf,
   isHeicFilename,
 } from '../src/farm-photo.js';
@@ -84,5 +89,37 @@ describe('attachFarmPhotoSchema', () => {
   it('confere a extensão contra o tipo gravado', () => {
     expect(farmPhotoMatchesType('a.jpg', 'image/jpeg')).toBe(true);
     expect(farmPhotoMatchesType('a.png', 'image/jpeg')).toBe(false);
+  });
+});
+
+describe('reordenar, mover e remover fotos', () => {
+  const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const ids = (count: number) => Array.from({ length: count }, (_, n) => id(n + 1));
+  const gallery = id(999);
+
+  it('mover e remover deduplicam os ids', () => {
+    expect(moveFarmPhotosSchema.parse({ ids: [id(1), id(2), id(1)], galleryId: gallery }).ids).toEqual([id(1), id(2)]);
+    expect(removeFarmPhotosSchema.parse({ ids: [id(1), id(1)] }).ids).toEqual([id(1)]);
+  });
+
+  it('aceita de 1 a 300 ids depois da deduplicação', () => {
+    expect(removeFarmPhotosSchema.safeParse({ ids: ids(300) }).success).toBe(true);
+    expect(removeFarmPhotosSchema.safeParse({ ids: [...ids(300), id(1), id(2)] }).success).toBe(true);
+    expect(removeFarmPhotosSchema.safeParse({ ids: ids(301) }).success).toBe(false);
+    expect(removeFarmPhotosSchema.safeParse({ ids: [] }).success).toBe(false);
+    expect(moveFarmPhotosSchema.safeParse({ ids: [], galleryId: gallery }).success).toBe(false);
+    expect(moveFarmPhotosSchema.safeParse({ ids: [id(1)], galleryId: 'x' }).success).toBe(false);
+  });
+
+  it('reordenar pede a lista de ids, até 300', () => {
+    expect(reorderFarmPhotosSchema.safeParse({ ids: ids(300) }).success).toBe(true);
+    expect(reorderFarmPhotosSchema.safeParse({ ids: ids(301) }).success).toBe(false);
+    expect(FARM_PHOTO_ORDER_MISMATCH_MESSAGE).toMatch(/fotos/);
+  });
+
+  it('a mensagem da margem leva o nome da galeria e o número que cabe', () => {
+    expect(farmGalleryRoomMessage('Represa', 12)).toBe('A galeria Represa comporta mais 12 fotos.');
+    expect(farmGalleryRoomMessage('Represa', 1)).toBe('A galeria Represa comporta mais 1 foto.');
+    expect(farmGalleryRoomMessage('Represa', 0)).toBe('A galeria Represa comporta mais 0 fotos.');
   });
 });

@@ -14,6 +14,9 @@ import {
   farmOptionsQuerySchema,
   attachFarmDocumentSchema,
   attachFarmPhotoSchema,
+  moveFarmPhotosSchema,
+  removeFarmPhotosSchema,
+  reorderFarmPhotosSchema,
   reorderFarmGalleriesSchema,
   setFarmCoverSchema,
   updateFarmDocumentSchema,
@@ -45,6 +48,9 @@ import {
 } from './galleries.js';
 import {
   attachFarmPhoto,
+  movePhotos,
+  removePhotos,
+  reorderFarmPhotos,
   FARM_PHOTO_PURPOSE,
   listGalleryPhotos,
   photoAttachable,
@@ -301,6 +307,38 @@ export function createFarmsRoutes({ storage }: { storage: StorageBucket }) {
         });
       },
     )
+    .put(
+      '/:id/galleries/:galleryId/photos/order',
+      requirePermission('fazendas.editar'),
+      zValidator('json', reorderFarmPhotosSchema),
+      async (c) => {
+        if (!isId(c) || !idSchema.safeParse(c.req.param('galleryId')).success) return c.json(notFound, 404);
+        const { access, withTenant } = c.var;
+        const gallery = { farmId: c.req.param('id'), galleryId: c.req.param('galleryId') };
+        const result = await withTenant((tx) => reorderFarmPhotos(tx, access, gallery, c.req.valid('json').ids));
+        if (result === 'not-found') return c.json(notFound, 404);
+        if (isRejection(result)) return c.json(rejection(result.rejected, result.field), 400);
+        return c.body(null, 204);
+      },
+    )
+    .post('/:id/photos/move', requirePermission('fazendas.editar'), zValidator('json', moveFarmPhotosSchema), async (c) => {
+      if (!isId(c)) return c.json(notFound, 404);
+      const { tenant, userId, access, withTenant } = c.var;
+      const result = await withTenant((tx) =>
+        movePhotos(tx, { tenantId: tenant.id, userId }, access, c.req.param('id'), c.req.valid('json')),
+      );
+      if (result === 'not-found') return c.json(notFound, 404);
+      if (isRejection(result)) return c.json(rejection(result.rejected, result.field), 400);
+      return c.json(result, 200);
+    })
+    .post('/:id/photos/remove', requirePermission('fazendas.editar'), zValidator('json', removeFarmPhotosSchema), async (c) => {
+      if (!isId(c)) return c.json(notFound, 404);
+      const { tenant, userId, access, withTenant } = c.var;
+      const result = await withTenant((tx) =>
+        removePhotos(tx, { tenantId: tenant.id, userId }, access, c.req.param('id'), c.req.valid('json').ids),
+      );
+      return result === 'ok' ? c.body(null, 204) : c.json(notFound, 404);
+    })
     .patch(
       '/:id/photos/:photoId',
       requirePermission('fazendas.editar'),
@@ -438,8 +476,8 @@ export function createFarmsRoutes({ storage }: { storage: StorageBucket }) {
             entity: 'farm_media',
             parentColumn: 'farm_id',
             nameColumn: 'filename',
-            // As fotos de um mesmo lote e galeria viram uma linha só: "12 fotos adicionadas em Sede".
-            collapse: { by: 'gallery_id' },
+            // As fotos de um mesmo lote e galeria viram uma linha só: "12 fotos adicionadas em Sede"; as movidas, por origem e destino.
+            collapse: { by: 'gallery_id', moved: true },
             // A foto só tem a legenda visível para alterar: "Legenda alterada: IMG_4821.jpg".
             titleFromChangedField: true,
             // Foto é feminino: "Foto adicionada em Sede: IMG_4821.jpg", "Foto removida de Sede: …".

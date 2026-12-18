@@ -728,3 +728,100 @@ describe('MediaUploader — menu "⋯" do ladrilho e selo', () => {
     expect(classesWithoutCss(build)).toEqual([]);
   });
 });
+
+describe('MediaUploader — modo de seleção', () => {
+  const items: MediaItem[] = [
+    { id: 'sede', kind: 'photo', name: 'sede.jpg' },
+    { id: 'pivo', kind: 'photo', name: 'pivo.jpg' },
+    { id: 'curral', kind: 'photo', name: 'curral.jpg' },
+  ];
+  const upload = fakeUpload().upload;
+
+  it('sem `selectable`, não há caixas de seleção', () => {
+    render(<MediaUploader upload={upload} items={items} onReorder={vi.fn()} />);
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Mover sede.jpg' })).toBeInTheDocument();
+  });
+
+  it('com `selectable`, cada ladrilho ganha a caixa, a alça some e o arrastar desliga', () => {
+    render(<MediaUploader upload={upload} items={items} onReorder={vi.fn()} selectable selectedIds={['pivo']} />);
+    expect(screen.getAllByRole('checkbox')).toHaveLength(3);
+    expect(screen.getByRole('checkbox', { name: 'Selecionar pivo.jpg' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Selecionar sede.jpg' })).not.toBeChecked();
+    expect(screen.queryByRole('button', { name: /^Mover / })).not.toBeInTheDocument();
+    expect(within(sent()).getByRole('listitem', { name: 'sede.jpg' })).not.toHaveAttribute('draggable');
+  });
+
+  it('a caixa acrescenta e retira o item, e avisa a lista nova', async () => {
+    const onSelectionChange = vi.fn();
+    const { rerender } = render(
+      <MediaUploader upload={upload} items={items} selectable selectedIds={['sede']} onSelectionChange={onSelectionChange} />,
+    );
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Selecionar curral.jpg' }));
+    expect(onSelectionChange).toHaveBeenLastCalledWith(['sede', 'curral']);
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Selecionar sede.jpg' }));
+    expect(onSelectionChange).toHaveBeenLastCalledWith([]);
+    // controlado: a marca é de `selectedIds`, não do clique
+    expect(screen.getByRole('checkbox', { name: 'Selecionar curral.jpg' })).not.toBeChecked();
+    rerender(
+      <MediaUploader
+        upload={upload}
+        items={items}
+        selectable
+        selectedIds={['sede', 'curral']}
+        onSelectionChange={onSelectionChange}
+      />,
+    );
+    expect(screen.getByRole('checkbox', { name: 'Selecionar curral.jpg' })).toBeChecked();
+  });
+
+  it('clicar na miniatura alterna a seleção em vez de abrir', async () => {
+    const onOpen = vi.fn();
+    const onSelectionChange = vi.fn();
+    render(
+      <MediaUploader
+        upload={upload}
+        items={items}
+        selectable
+        selectedIds={[]}
+        onOpen={onOpen}
+        onSelectionChange={onSelectionChange}
+      />,
+    );
+    const tile = within(sent()).getByRole('listitem', { name: 'pivo.jpg' });
+    // a área da miniatura é só para o mouse e o toque: o teclado usa a caixa
+    const area = tile.querySelector('button[aria-hidden="true"]');
+    expect(area).not.toBeNull();
+    await userEvent.click(area!);
+    expect(onSelectionChange).toHaveBeenCalledExactlyOnceWith(['pivo']);
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: /^Abrir / })).not.toBeInTheDocument();
+  });
+
+  it('o "⋯" continua no modo de seleção', () => {
+    render(
+      <MediaUploader
+        upload={upload}
+        items={items}
+        selectable
+        selectedIds={[]}
+        tileActions={() => [{ label: 'Mover para…', onSelect: vi.fn() }]}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Ações de sede.jpg' })).toBeInTheDocument();
+  });
+
+  it('desabilitado, as caixas não alternam', async () => {
+    const onSelectionChange = vi.fn();
+    render(
+      <MediaUploader disabled upload={upload} items={items} selectable selectedIds={[]} onSelectionChange={onSelectionChange} />,
+    );
+    expect(screen.getByRole('checkbox', { name: 'Selecionar sede.jpg' })).toBeDisabled();
+  });
+
+  it('com o item selecionado, toda classe tem regra de CSS', async () => {
+    const build = await compileStyles();
+    render(<MediaUploader upload={upload} items={items} selectable selectedIds={['sede']} onSelectionChange={vi.fn()} />);
+    expect(classesWithoutCss(build)).toEqual([]);
+  });
+});

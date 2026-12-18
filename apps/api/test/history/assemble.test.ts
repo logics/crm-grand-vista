@@ -894,6 +894,12 @@ describe('foto da fazenda como filho (galeria no título, nome da galeria apagad
   const children: HistoryChildDeclaration[] = [
     { entity: 'farm_galleries', parentColumn: 'farm_id', nameColumn: 'name', verbs: { created: 'criado', updated: 'renomeado', deleted: 'apagado' } },
     {
+      entity: 'farm_galleries',
+      parentColumn: 'farm_id',
+      nameColumn: 'name',
+      verbs: { created: 'criado', updated: 'renomeado', deleted: 'apagado' },
+    },
+    {
       entity: 'farm_media',
       parentColumn: 'farm_id',
       nameColumn: 'filename',
@@ -1130,6 +1136,134 @@ describe('foto da fazenda: várias fotos do mesmo save numa linha (collapse)', (
     const later = new Date('2026-07-24T18:45:00.000Z');
     const [entry] = assemble([...photo('c1', 1, SEDE), ...photo('c1', 2, SEDE, false, later)]);
     expect(entry?.at).toBe(later.toISOString());
+  });
+
+  describe('mover (a foto muda de galeria)', () => {
+    const moved = { ...children[0]!, collapse: { by: 'gallery_id', moved: true } } satisfies HistoryChildDeclaration;
+    const assembleMoves = (rows: AuditRow[]) => assemble(rows, [moved]);
+    /** A foto criada na galeria de origem (save c0) e movida no save `changeId`. */
+    const move = (changeId: string, index: number, from: string, to: string, extra: AuditRow[] = []) => {
+      const id = `0190a000-0000-7000-8000-0000000c${String(index).padStart(4, '0')}`;
+      return [
+        row(changeId, 'gallery_id', from, to, { entity: 'farm_media', entityId: id }),
+        row(changeId, 'display_order', '0', '5', { entity: 'farm_media', entityId: id }),
+        ...extra,
+      ];
+    };
+    const created = (index: number, galleryId: string) => photo('c0', index, galleryId);
+
+    it('várias fotos de uma origem para um destino: uma linha, e o título da entrada é a dela', () => {
+      const [entry] = assembleMoves([
+        ...created(1, SEDE),
+        ...created(2, SEDE),
+        ...created(3, SEDE),
+        ...move('c1', 1, SEDE, REPRESA),
+        ...move('c1', 2, SEDE, REPRESA),
+        ...move('c1', 3, SEDE, REPRESA),
+      ]);
+      expect(entry?.title).toBe('3 fotos movidas de Sede para Represa');
+      expect(entry?.children).toEqual([{ title: '3 fotos movidas de Sede para Represa', changes: [] }]);
+    });
+
+    it('uma foto só fica no singular, com o nome do arquivo e sem a mudança "Galeria" repetida', () => {
+      const [entry] = assembleMoves([...created(1, SEDE), ...move('c1', 1, SEDE, REPRESA)]);
+      expect(entry?.title).toBe('Foto movida');
+      expect(entry?.children).toEqual([{ title: 'Foto movida de Sede para Represa: IMG_1.jpg', changes: [] }]);
+    });
+
+    it('origens e destinos diferentes no mesmo save não se misturam', () => {
+      const [entry] = assembleMoves([
+        ...created(1, SEDE),
+        ...created(2, SEDE),
+        ...created(3, REPRESA),
+        ...move('c1', 1, SEDE, REPRESA),
+        ...move('c1', 2, SEDE, REPRESA),
+        ...move('c1', 3, REPRESA, SEDE),
+      ]);
+      expect(entry?.children.map((child) => child.title)).toEqual([
+        '2 fotos movidas de Sede para Represa',
+        'Foto movida de Represa para Sede: IMG_3.jpg',
+      ]);
+    });
+
+    it('mover não se mistura com adicionar nem com remover', () => {
+      const [entry] = assembleMoves([
+        ...created(1, SEDE),
+        ...move('c1', 1, SEDE, REPRESA),
+        ...photo('c1', 2, REPRESA),
+        ...photo('c1', 3, REPRESA, true),
+      ]);
+      expect(entry?.children.map((child) => child.title).sort()).toEqual([
+        'Foto adicionada em Represa: IMG_2.jpg',
+        'Foto movida de Sede para Represa: IMG_1.jpg',
+        'Foto removida de Represa: IMG_3.jpg',
+      ]);
+    });
+
+    it('a galeria de origem já apagada sai pelo último nome da auditoria, nunca pelo id', () => {
+      const gone = '0190a000-0000-7000-8000-00000000a003';
+      const galleryRow = (changeId: string, field: string, from: string | null, to: string | null) =>
+        row(changeId, field, from, to, { entity: 'farm_galleries', entityId: gone });
+      const [entry] = assembleHistory(
+        [
+          ...created(1, gone),
+          galleryRow('c0', 'id', null, gone),
+          galleryRow('c0', 'farm_id', null, FARM_ID),
+          galleryRow('c0', 'name', null, 'Antiga'),
+          ...move('c1', 1, gone, REPRESA),
+        ],
+        {
+          ...base,
+          entity: 'farms',
+          entityId: FARM_ID,
+          registry,
+          children: [moved, { entity: 'farm_galleries', parentColumn: 'farm_id', nameColumn: 'name' }],
+          references: new Map([[referenceKey({ table: 'farm_galleries', nameColumn: 'name' }), new Map([[REPRESA, 'Represa']])]]),
+        },
+      );
+      expect(entry?.children[0]?.title).toBe('Foto movida de Antiga para Represa: IMG_1.jpg');
+    });
+
+    it('legenda e galeria no mesmo save: a foto é "movida" e a legenda segue como mudança', () => {
+      const withCaption = {
+        ...registry,
+        farm_media: {
+          ...registry.farm_media,
+          fields: { ...registry.farm_media.fields, caption: { type: 'text' as const, label: 'Legenda', gender: 'f' as const } },
+        },
+      } satisfies Record<string, EntityMeta>;
+      const id = '0190a000-0000-7000-8000-0000000c0001';
+      const [entry] = assembleHistory(
+        [
+          ...created(1, SEDE),
+          ...move('c1', 1, SEDE, REPRESA, [row('c1', 'caption', null, 'Pôr do sol', { entity: 'farm_media', entityId: id })]),
+        ],
+        {
+          ...base,
+          entity: 'farms',
+          entityId: FARM_ID,
+          registry: withCaption,
+          children: [moved],
+          references: new Map([
+            [
+              referenceKey({ table: 'farm_galleries', nameColumn: 'name' }),
+              new Map([
+                [SEDE, 'Sede'],
+                [REPRESA, 'Represa'],
+              ]),
+            ],
+          ]),
+        },
+      );
+      expect(entry?.children).toEqual([
+        { title: 'Foto movida de Sede para Represa: IMG_1.jpg', changes: [{ field: 'Legenda', from: null, to: 'Pôr do sol' }] },
+      ]);
+    });
+
+    it('sem `moved` na declaração, a troca de galeria segue como alteração de campo', () => {
+      const [entry] = assemble([...created(1, SEDE), ...move('c1', 1, SEDE, REPRESA)]);
+      expect(entry?.children[0]?.changes).toEqual([{ field: 'Galeria', from: 'Sede', to: 'Represa' }]);
+    });
   });
 
   it('sem `collapse` na declaração (ou sem plural), cada foto segue na sua linha', () => {

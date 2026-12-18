@@ -87,9 +87,15 @@ export interface HistoryChildDeclaration<Table extends string = string> {
   /**
    * Agrupa, dentro de um save, os filhos desta declaração do mesmo tipo de entrada e com o mesmo
    * valor em `by` (a galeria da foto) numa linha só: "12 fotos adicionadas em Sede". Com um filho
-   * só, a linha segue no singular. Só `created` e `deleted` agrupam; `updated` segue uma linha por filho. Precisa de `plural` nos metadados da entidade.
+   * só, a linha segue no singular. `created` e `deleted` agrupam; `updated` segue uma linha por filho,
+   * salvo com `moved`. Precisa de `plural` nos metadados da entidade.
+   *
+   * `moved`: o filho cujo save troca o valor de `by` (a foto que passa para outra galeria) é uma foto
+   * "movida": a linha diz de onde e para onde ("8 fotos movidas de Sede para Represa", "Foto movida de
+   * Sede para Represa: IMG.jpg"), a mudança do próprio `by` não se repete como alteração, e o grupo é
+   * dos que têm a mesma origem e o mesmo destino. `by` tem de ser uma referência por nome.
    */
-  collapse?: { by: string };
+  collapse?: { by: string; moved?: boolean };
   /**
    * Na alteração com uma única mudança visível, o título nomeia o campo que mudou, não o filho:
    * "Legenda alterada: IMG_4821.jpg" em vez de "Foto alterada: IMG_4821.jpg". Com mais de uma
@@ -306,6 +312,9 @@ export function visibleChildren(
 
 const CHILD_VERBS: Record<HistoryKind, string> = { created: 'adicionado', updated: 'alterado', deleted: 'removido' };
 
+/** O verbo do filho que mudou de pai (`collapse.moved`): "Foto movida de Sede para Represa". */
+const MOVED_VERB = 'movido';
+
 interface VisibleChild {
   child: HistoryChild;
   /** Título sem o nome do filho, para a entrada que só tem ele. */
@@ -453,6 +462,31 @@ function groupTitle(
   };
 }
 
+/** De onde e para onde a foto foi movida, com os nomes atuais (ou o da auditoria); nulo se o save não troca `by`. */
+function movedBetween(
+  declaration: HistoryChildDeclaration,
+  fields: readonly EntityField[],
+  saved: readonly AuditRow[],
+  options: FormatOptions,
+): { from: string; to: string; fromId: string; toId: string } | null {
+  const by = declaration.collapse?.by;
+  if (!declaration.collapse?.moved || !by) return null;
+  const rows = saved.filter((row) => row.field === by).sort(byId);
+  const fromId = rows[0]?.oldValue;
+  const toId = rows.at(-1)?.newValue;
+  if (fromId === null || fromId === undefined || toId === null || toId === undefined || fromId === toId) return null;
+  const field = fields.find((candidate) => candidate.column === by);
+  if (field?.type !== 'reference') return null;
+  const name = (id: string) => formatReference(options.references, field.references, id) ?? DELETED_REFERENCE;
+  return { from: name(fromId), to: name(toId), fromId, toId };
+}
+
+/** O título do grupo de `count` fotos movidas: "8 fotos movidas de Sede para Represa"; sem plural nos metadados, não agrupa. */
+function movedGroupTitle(meta: EntityMeta, { from, to }: { from: string; to: string }): ((count: number) => string) | undefined {
+  if (!meta.plural) return undefined;
+  return (count) => `${count} ${meta.plural} ${inflect(MOVED_VERB, meta.gender)}s de ${from} para ${to}`;
+}
+
 /** "Indicador adicionado: João (posição 1)": o nome do filho e, se a declaração pede, o complemento. */
 function titleOfChild(
   declaration: HistoryChildDeclaration,
@@ -486,47 +520,45 @@ function childrenOf(sources: readonly ChildSource[], changeId: string, options: 
       if (!belongsTo(options.entityId, declaration.parentColumn, state, saved)) return [];
 
       const flagColumn = declaration.primaryFlag?.column;
+      const movement = kind === 'updated' ? movedBetween(declaration, fields, saved, options) : null;
       const changes = changesOf(
-        fields.filter((field) => field.column !== flagColumn),
+        fields.filter((field) => field.column !== flagColumn && !(movement && field.column === declaration.collapse?.by)),
         saved,
         options,
       );
-      if (kind === 'updated' && changes.length === 0) return [];
+      if (kind === 'updated' && changes.length === 0 && !movement) return [];
 
-      const verb = declaration.verbs?.[kind] ?? CHILD_VERBS[kind];
+      const verb = movement ? MOVED_VERB : (declaration.verbs?.[kind] ?? CHILD_VERBS[kind]);
       const [onlyChange] = changes;
       const shortTitle =
-        declaration.titleFromChangedField && kind === 'updated' && changes.length === 1 && onlyChange
+        declaration.titleFromChangedField && kind === 'updated' && !movement && changes.length === 1 && onlyChange
           ? labelWith(verb, { label: onlyChange.change.field, gender: onlyChange.gender })
           : labelWith(verb, meta);
       const qualifierField = fields.find((field) => field.column === declaration.qualifier?.column);
-      const title = declaration.collapse
-        ? groupTitle(declaration, meta, kind, qualifierValue(declaration, state, qualifierField, options), verb)
-        : undefined;
+      const title = !declaration.collapse
+        ? undefined
+        : movement
+          ? changes.length === 0
+            ? movedGroupTitle(meta, movement)
+            : undefined
+          : groupTitle(declaration, meta, kind, qualifierValue(declaration, state, qualifierField, options), verb);
       const nameColumn = nameColumnOf(declaration, state);
       const name = childName(
         fields.find((field) => field.column === nameColumn),
         nameColumn ? state[nameColumn] : null,
         options,
       );
+      const childTitle = movement
+        ? `${shortTitle} de ${movement.from} para ${movement.to}${name ? `: ${name}` : ''}`
+        : titleOfChild(declaration, kind, state, shortTitle, name, qualifierField, options);
+      const groupKey = movement
+        ? JSON.stringify([declaration.entity, 'moved', movement.fromId, movement.toId])
+        : JSON.stringify([declaration.entity, kind, state[declaration.collapse?.by ?? ''] ?? null]);
       return [
         {
-          child: {
-            title: titleOfChild(
-            declaration,
-            kind,
-            state,
-            shortTitle,
-            name,
-            qualifierField,
-            options,
-          ),
-            changes: changes.map(({ change }) => change),
-          },
+          child: { title: childTitle, changes: changes.map(({ change }) => change) },
           shortTitle,
-          ...(declaration.collapse && title && kind !== 'updated'
-            ? { group: { key: JSON.stringify([declaration.entity, kind, state[declaration.collapse.by] ?? null]), title } }
-            : {}),
+          ...(declaration.collapse && title && (kind !== 'updated' || movement) ? { group: { key: groupKey, title } } : {}),
         },
       ];
     }),

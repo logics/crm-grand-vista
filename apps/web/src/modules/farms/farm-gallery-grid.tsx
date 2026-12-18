@@ -7,16 +7,27 @@ import {
   type FarmGallery,
   type FarmPhoto,
 } from '@crm/shared';
-import { Button, Dialog, Field, Input, MediaUploader, type MediaItem, type MediaTileAction } from '@crm/ui';
+import {
+  Button,
+  ConfirmDialog,
+  Dialog,
+  Field,
+  Input,
+  MediaUploader,
+  SelectionBar,
+  type MediaItem,
+  type MediaTileAction,
+} from '@crm/ui';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { messageOf } from '../../lib/error-message.js';
 import { mediaId, mediaLoaded, recoverMediaUrl } from '../../lib/media-url-recovery.js';
 import { ErrorMessage } from '../../shell/error-message.js';
 import { LoadFailedState } from '../../shell/page-state.js';
 import { tenantQueryKey, useTenantSlug } from '../../shell/tenant-query.js';
-import { setFarmCover, updateFarmPhoto } from './farms-api.js';
+import { moveFarmPhotos, removeFarmPhotos, reorderFarmPhotos, setFarmCover, updateFarmPhoto } from './farms-api.js';
 import { FarmPhotoCaptionDialog } from './farm-photo-caption-dialog.js';
+import { FarmPhotoMoveDialog } from './farm-photo-move-dialog.js';
 import { galleryPhotosKey, useGalleryPhotos } from './gallery-photos.js';
 import { NEW_GALLERY, galleryUploads, useGalleryUploadsState } from './gallery-uploads.js';
 
@@ -55,11 +66,22 @@ interface FarmGalleryGridProps {
   actions?: ReactNode;
   /** Clique na miniatura: a seção abre o visualizador nessa foto (`?media=`). */
   onOpenPhoto?: (photoId: string) => void;
+  /** Todas as galerias da fazenda: o "Mover para…" lista as outras. */
+  galleries?: readonly FarmGallery[];
   /** A galeria acabou de ser criada pelo primeiro envio: a seção a põe na URL, antes de a lista a trazer, para a grade não sair da tela. */
   onCreated?: (id: string) => void;
 }
 
-export function FarmGalleryGrid({ farmId, gallery, canEdit, onBack, actions, onOpenPhoto, onCreated }: FarmGalleryGridProps) {
+export function FarmGalleryGrid({
+  farmId,
+  gallery,
+  canEdit,
+  onBack,
+  actions,
+  onOpenPhoto,
+  galleries = [],
+  onCreated,
+}: FarmGalleryGridProps) {
   const slug = useTenantSlug();
   const queryClient = useQueryClient();
   // A fila de envio não é desta grade: mora no store do módulo e segue enviando quando a grade sai da
@@ -85,6 +107,14 @@ export function FarmGalleryGrid({ farmId, gallery, canEdit, onBack, actions, onO
     thumbnail: photo.thumbUrl || undefined,
     ...(photo.isCover ? { badge: COVER_BADGE } : {}),
   }));
+
+  // Modo "Selecionar": a seleção é desta grade; some ao sair do modo ou ao trocar de galeria (a grade é uma por galeria).
+  const [selecting, setSelecting] = useState(false);
+  const [selection, setSelection] = useState<string[]>([]);
+  const selectButton = useRef<HTMLButtonElement>(null);
+  /** Os ids a mover (pelo "⋯": um; pela barra: os selecionados) e a pergunta de remover, enquanto abertos. */
+  const [movingIds, setMovingIds] = useState<string[] | null>(null);
+  const [removing, setRemoving] = useState<{ ids: string[]; open: boolean } | null>(null);
 
   const [captioning, setCaptioning] = useState<FarmPhoto | null>(null);
   const [actionFailure, setActionFailure] = useState<string | null>(null);
@@ -121,22 +151,108 @@ export function FarmGalleryGrid({ farmId, gallery, canEdit, onBack, actions, onO
     }
   };
 
+  /** A seleção só tem fotos que ainda estão na galeria (mover ou remover por outro caminho as tira). */
+  const present = new Set(photos.data?.items.map((photo) => photo.id));
+  const selectedIds = selection.filter((id) => present.has(id));
+
+  /** Sai do modo; `refocus` (teclado) leva o foco ao "Selecionar", que só volta à tela depois desta renderização. */
+  const refocusSelect = useRef(false);
+  const leaveSelection = (refocus = false) => {
+    refocusSelect.current = refocus;
+    setSelecting(false);
+    setSelection([]);
+  };
+  useEffect(() => {
+    if (!selecting && refocusSelect.current) {
+      refocusSelect.current = false;
+      selectButton.current?.focus();
+    }
+  }, [selecting]);
+  // `Esc` sai do modo, a não ser que haja um diálogo ou menu aberto: aí ele fecha só esse. O ouvinte
+  // entra na captura, antes do Radix fechar a camada, para a decisão ver o que estava aberto no `Esc`.
+  useEffect(() => {
+    if (!selecting) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]')) return;
+      leaveSelection(true);
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => document.removeEventListener('keydown', onKeyDown, true);
+  }, [selecting]);
+
+  const uploadButton = () =>
+    Array.from(document.querySelectorAll<HTMLElement>('button')).find((button) => button.textContent === 'Adicionar fotos') ??
+    null;
+
+  /** Mover, remover e reordenar mudam as listas de fotos, os cartões das galerias, a capa da lista de fazendas e o histórico. */
+  const refreshAfterChange = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: tenantQueryKey(slug, 'farms', farmId, 'galleries') }),
+      queryClient.invalidateQueries({ queryKey: tenantQueryKey(slug, 'farms') }),
+    ]);
+
+  const moveTo = async (ids: string[], targetId: string) => {
+    try {
+      await moveFarmPhotos(slug, farmId, ids, targetId);
+    } finally {
+      // a margem recusada não muda nada, mas outro corretor pode ter mudado: relê de qualquer jeito
+      await refreshAfterChange();
+    }
+    setMovingIds(null);
+    setActionFailure(null);
+    leaveSelection();
+  };
+
+  const removePhotos = async (ids: string[]) => {
+    try {
+      await removeFarmPhotos(slug, farmId, ids);
+      setActionFailure(null);
+      leaveSelection();
+    } catch (error) {
+      setActionFailure(messageOf(error, 'Não foi possível remover as fotos.'));
+    } finally {
+      await refreshAfterChange();
+    }
+  };
+
+  /** A nova ordem aparece de imediato; se a API recusa (a lista mudou), a grade volta ao que o servidor tem. */
+  const reorder = async (ids: string[]) => {
+    const current = photos.data?.items;
+    if (!current || galleryId === null) return;
+    queryClient.setQueryData(photosKey, { items: ids.flatMap((id) => current.filter((photo) => photo.id === id)) });
+    try {
+      await reorderFarmPhotos(slug, farmId, galleryId, ids);
+      setActionFailure(null);
+    } catch (error) {
+      setActionFailure(messageOf(error, 'Não foi possível salvar a nova ordem.'));
+    } finally {
+      await refreshAfterChange();
+    }
+  };
+
+  const subjectOf = (ids: string[]) =>
+    ids.length === 1 ? (photos.data?.items.find((photo) => photo.id === ids[0])?.filename ?? '1 foto') : `${ids.length} fotos`;
+
   const tileActions = canEdit
     ? (item: MediaItem): MediaTileAction[] => {
         const photo = photoOf(item);
         if (!photo) return [];
         return [
           { label: 'Editar legenda', icon: 'pencil', onSelect: () => setCaptioning(photo) },
+          { label: 'Mover para…', icon: 'arrow-right', onSelect: () => setMovingIds([photo.id]) },
           // Não há "deixar de ser capa": a que já é a capa não oferece o item.
           ...(photo.isCover
             ? []
             : [{ label: 'Usar como capa', icon: 'image' as const, onSelect: () => void chooseCover(photo) }]),
+          { label: 'Remover', icon: 'trash-2', onSelect: () => setRemoving({ ids: [photo.id], open: true }) },
         ];
       }
     : undefined;
 
   return (
-    <div className="flex flex-col gap-5">
+    // com a barra de seleção fixa no rodapé, o fim da grade ganha folga para não ficar sob ela
+    <div className={selecting ? 'flex flex-col gap-5 pb-[calc(3*var(--space-10))]' : 'flex flex-col gap-5'}>
       {(onBack || gallery) && (
         <div className="flex items-center gap-3">
           {onBack && (
@@ -148,6 +264,17 @@ export function FarmGalleryGrid({ farmId, gallery, canEdit, onBack, actions, onO
             <h3 className="m-0 min-w-0 flex-1 truncate text-sm font-normal text-text-body">
               <GalleryTitle gallery={gallery} />
             </h3>
+          )}
+          {canEdit && items.length > 0 && !selecting && (
+            <Button
+              ref={selectButton}
+              variant="ghost"
+              size="sm"
+              className="max-mobile:h-control-height-lg"
+              onClick={() => setSelecting(true)}
+            >
+              Selecionar
+            </Button>
           )}
           {gallery && canEdit && actions}
         </div>
@@ -173,6 +300,10 @@ export function FarmGalleryGrid({ farmId, gallery, canEdit, onBack, actions, onO
         maxSize={FARM_PHOTO_ORIGINAL_MAX_BYTES}
         screen={screenPhoto}
         onOpen={onOpenPhoto && ((item) => onOpenPhoto(item.id))}
+        onReorder={canEdit ? (ids) => void reorder(ids) : undefined}
+        selectable={selecting}
+        selectedIds={selectedIds}
+        onSelectionChange={setSelection}
         tileActions={tileActions}
         onThumbnailError={(item) => recoverMediaUrl(queryClient, { queryKey: photosKey, media: mediaId(item.id, 'thumb') })}
         onThumbnailLoad={(item) => mediaLoaded(queryClient, mediaId(item.id, 'thumb'))}
@@ -180,6 +311,69 @@ export function FarmGalleryGrid({ farmId, gallery, canEdit, onBack, actions, onO
         dropLabel="Arraste fotos para cá"
         placeholder="Fotos da galeria"
         disabled={!canEdit}
+      />
+      {selecting && (
+        <SelectionBar
+          summary={
+            selectedIds.length === 0
+              ? 'Nenhuma selecionada'
+              : `${selectedIds.length} ${selectedIds.length === 1 ? 'selecionada' : 'selecionadas'}`
+          }
+        >
+          <Button
+            variant="secondary"
+            icon="arrow-right"
+            disabled={selectedIds.length === 0}
+            onClick={() => setMovingIds(selectedIds)}
+          >
+            Mover para…
+          </Button>
+          <Button
+            variant="danger"
+            icon="trash-2"
+            disabled={selectedIds.length === 0}
+            onClick={() => setRemoving({ ids: selectedIds, open: true })}
+          >
+            Remover
+          </Button>
+          <Button variant="ghost" onClick={() => leaveSelection(true)}>
+            Cancelar
+          </Button>
+        </SelectionBar>
+      )}
+      <Dialog open={movingIds !== null} onOpenChange={(open) => !open && setMovingIds(null)}>
+        {movingIds && (
+          <FarmPhotoMoveDialog
+            subject={subjectOf(movingIds)}
+            targets={galleries.filter((other) => other.id !== galleryId)}
+            onMove={(targetId) => moveTo(movingIds, targetId)}
+            focusAfterClose={() =>
+              // a barra só tem o botão se o modo seguiu (cancelou ou foi recusado); mover com sucesso a tirou da tela
+              (Array.from(document.querySelectorAll<HTMLElement>('[data-slot="selection-bar"] button')).find(
+                (button) => button.textContent === 'Mover para…',
+              ) ??
+                selectButton.current) ||
+              uploadButton()
+            }
+          />
+        )}
+      </Dialog>
+      <ConfirmDialog
+        open={removing?.open ?? false}
+        onOpenChange={(open) => setRemoving((current) => current && { ...current, open })}
+        title={removing ? `Remover ${subjectOf(removing.ids)}?` : ''}
+        description={
+          removing &&
+          `Os arquivos serão apagados, sem possibilidade de recuperação.${
+            removing.ids.some((id) => photos.data?.items.find((photo) => photo.id === id)?.isCover)
+              ? ' A capa da fazenda passa a ser a primeira foto da primeira galeria.'
+              : ''
+          }`
+        }
+        confirmLabel="Remover"
+        confirmIcon="trash-2"
+        onConfirm={() => removing && void removePhotos(removing.ids)}
+        focusAfterConfirm={uploadButton}
       />
       <Dialog open={captioning !== null} onOpenChange={(open) => !open && setCaptioning(null)}>
         {captioning && (

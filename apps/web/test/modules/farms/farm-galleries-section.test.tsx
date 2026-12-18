@@ -23,6 +23,10 @@ const photoWrites: { photoId: string; caption: string | null }[] = [];
 const coverWrites: string[] = [];
 /** Quando definida, o PATCH da legenda é recusado com esta mensagem. */
 let captionRefusal: string | null = null;
+/** As escritas de reordenar, mover e remover fotos, na ordem em que chegaram. */
+const batchWrites: { kind: 'order' | 'move' | 'remove'; galleryId?: string; body: Record<string, unknown> }[] = [];
+/** Quando definida, mover e remover são recusados (400) com esta mensagem. */
+let batchRefusal: string | null = null;
 
 const TAKEN = 'Já existe uma galeria com este nome nesta fazenda.';
 const GALLERIES = '/e/grand-vista/farms/f1/galleries';
@@ -96,6 +100,33 @@ function open(
         target.caption = sent.caption;
         return json(target);
       }
+      const batch = url.pathname.match(/\/farms\/f1\/photos\/(move|remove)$/);
+      const order = url.pathname.match(/\/galleries\/([^/]+)\/photos\/order$/);
+      if ((method === 'POST' && batch) || (method === 'PUT' && order)) {
+        const sent = JSON.parse(request ? await request.clone().text() : String(init?.body)) as {
+          ids: string[];
+          galleryId?: string;
+        };
+        const kind = batch ? (batch[1] as 'move' | 'remove') : 'order';
+        batchWrites.push({ kind, ...(order ? { galleryId: order[1]! } : {}), body: sent });
+        if (batchRefusal && kind !== 'order') {
+          return json({ error: { code: 'validation', message: batchRefusal, field: 'galleryId' } }, 400);
+        }
+        const everyPhoto = Object.entries(photosOf);
+        if (kind === 'order') {
+          const list = photosOf[order![1]!]!;
+          photosOf[order![1]!] = sent.ids.map((id) => list.find((candidate) => candidate.id === id)!);
+          return new Response(null, { status: 204 });
+        }
+        const found = everyPhoto.flatMap(([galleryId, list]) =>
+          list.filter((candidate) => sent.ids.includes(candidate.id)).map((candidate) => ({ galleryId, candidate })),
+        );
+        for (const { galleryId, candidate } of found) {
+          photosOf[galleryId] = photosOf[galleryId]!.filter((other) => other !== candidate);
+          if (kind === 'move') (photosOf[sent.galleryId!] ??= []).push(candidate);
+        }
+        return kind === 'move' ? json({ moved: found.length }) : new Response(null, { status: 204 });
+      }
       if (method === 'PUT' && url.pathname === '/e/grand-vista/farms/f1/cover') {
         const sent = JSON.parse(request ? await request.clone().text() : String(init?.body)) as { photoId: string };
         coverWrites.push(sent.photoId);
@@ -151,6 +182,8 @@ beforeEach(() => {
   photoWrites.length = 0;
   coverWrites.length = 0;
   captionRefusal = null;
+  batchWrites.length = 0;
+  batchRefusal = null;
   let sent = 0;
   const variant = (type: string) => ({ blob: new Blob(['v'], { type }), type, width: 2, height: 2 });
   generatePhotoVariants
@@ -802,5 +835,281 @@ describe('galerias da fazenda: legenda e capa pelo menu "⋯"', () => {
     open([gallery('g1', 'Sede', 1)], ['fazendas.ver'], undefined, { g1: [photo('p1', 'IMG_1.jpg')] });
     await screen.findByRole('list', { name: 'Mídia enviada' });
     expect(screen.queryByRole('button', { name: /^Ações de IMG_1/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('galerias da fazenda: reordenar, mover e remover fotos', () => {
+  const eight = () => Array.from({ length: 8 }, (_, n) => photo(`p${n + 1}`, `IMG_${n + 1}.jpg`));
+  const twoGalleries = () => [gallery('g1', 'Sede', 8), gallery('g2', 'Represa', 12)];
+  const tile = (filename: string) =>
+    within(screen.getByRole('list', { name: 'Mídia enviada' })).getByRole('listitem', { name: filename });
+  const menuOf = async (user: ReturnType<typeof userEvent.setup>, filename: string) =>
+    user.click(await screen.findByRole('button', { name: `Ações de ${filename}` }));
+  /** Abre a galeria Sede (a primeira de duas) e espera as fotos. */
+  const openSede = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await screen.findByRole('button', { name: 'Abrir Sede' }));
+    await screen.findByRole('list', { name: 'Mídia enviada' });
+  };
+
+  describe('reordenar', () => {
+    it('arrastar pelo teclado grava a lista completa dos ids e mostra a nova ordem sem esperar', async () => {
+      open([gallery('g1', 'Sede', 3)], undefined, undefined, {
+        g1: [photo('p1', 'IMG_1.jpg'), photo('p2', 'IMG_2.jpg'), photo('p3', 'IMG_3.jpg')],
+      });
+      const user = userEvent.setup();
+      const handle = await screen.findByRole('button', { name: 'Mover IMG_1.jpg' });
+      handle.focus();
+      await user.keyboard(' {ArrowRight} ');
+
+      await waitFor(() => expect(batchWrites).toEqual([{ kind: 'order', galleryId: 'g1', body: { ids: ['p2', 'p1', 'p3'] } }]));
+      const names = within(screen.getByRole('list', { name: 'Mídia enviada' }))
+        .getAllByRole('listitem')
+        .map((item) => item.getAttribute('aria-label'));
+      expect(names).toEqual(['IMG_2.jpg', 'IMG_1.jpg', 'IMG_3.jpg']);
+    });
+
+    it('sem fazendas.editar, a grade não reordena', async () => {
+      open([gallery('g1', 'Sede', 1)], ['fazendas.ver'], undefined, { g1: [photo('p1', 'IMG_1.jpg')] });
+      await screen.findByRole('list', { name: 'Mídia enviada' });
+      expect(screen.queryByRole('button', { name: 'Mover IMG_1.jpg' })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('mover pelo "⋯"', () => {
+    it('lista as outras galerias, grava o pedido com um id e tira a foto da grade', async () => {
+      open(twoGalleries(), undefined, undefined, { g1: eight(), g2: [] });
+      const user = userEvent.setup();
+      await openSede(user);
+
+      await menuOf(user, 'IMG_2.jpg');
+      await user.click(screen.getByRole('button', { name: 'Mover para…' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Mover IMG_2.jpg para…' });
+      expect(within(dialog).queryByRole('button', { name: /^Sede/ })).not.toBeInTheDocument();
+      await user.click(within(dialog).getByRole('button', { name: /^Represa/ }));
+
+      await waitFor(() => expect(batchWrites).toEqual([{ kind: 'move', body: { ids: ['p2'], galleryId: 'g2' } }]));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      await waitFor(() => expect(screen.queryByRole('listitem', { name: 'IMG_2.jpg' })).not.toBeInTheDocument());
+      expect(screen.getAllByRole('listitem', { name: /^IMG_/ })).toHaveLength(7);
+    });
+
+    it('com uma galeria só, o diálogo explica que falta um destino', async () => {
+      open([gallery('g1', 'Sede', 1)], undefined, undefined, { g1: [photo('p1', 'IMG_1.jpg')] });
+      const user = userEvent.setup();
+      await menuOf(user, 'IMG_1.jpg');
+      await user.click(screen.getByRole('button', { name: 'Mover para…' }));
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText('Crie outra galeria para ter para onde mover as fotos.')).toBeInTheDocument();
+      expect(batchWrites).toEqual([]);
+    });
+
+    it('a margem recusada (400) aparece no diálogo, que continua aberto, e nada sai da grade', async () => {
+      open(twoGalleries(), undefined, undefined, { g1: eight(), g2: [] });
+      batchRefusal = 'A galeria Represa comporta mais 5 fotos.';
+      const user = userEvent.setup();
+      await openSede(user);
+
+      await menuOf(user, 'IMG_1.jpg');
+      await user.click(screen.getByRole('button', { name: 'Mover para…' }));
+      const dialog = await screen.findByRole('dialog');
+      await user.click(within(dialog).getByRole('button', { name: /^Represa/ }));
+
+      expect(await within(dialog).findByText('A galeria Represa comporta mais 5 fotos.')).toBeInTheDocument();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      // o diálogo é modal: a grade atrás dele fica fora da árvore de acessibilidade, mas intacta
+      expect(screen.getAllByRole('listitem', { name: /^IMG_/, hidden: true })).toHaveLength(8);
+    });
+  });
+
+  describe('remover pelo "⋯"', () => {
+    it('pede confirmação, grava o pedido com um id e devolve o foco ao envio', async () => {
+      open([gallery('g1', 'Sede', 2)], undefined, undefined, { g1: [photo('p1', 'IMG_1.jpg'), photo('p2', 'IMG_2.jpg')] });
+      const user = userEvent.setup();
+      await menuOf(user, 'IMG_2.jpg');
+      await user.click(screen.getByRole('button', { name: 'Remover' }));
+      const confirm = await screen.findByRole('dialog', { name: 'Remover IMG_2.jpg?' });
+      expect(batchWrites).toEqual([]);
+      await user.click(within(confirm).getByRole('button', { name: 'Remover' }));
+
+      await waitFor(() => expect(batchWrites).toEqual([{ kind: 'remove', body: { ids: ['p2'] } }]));
+      await waitFor(() => expect(screen.queryByRole('listitem', { name: 'IMG_2.jpg' })).not.toBeInTheDocument());
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Adicionar fotos' })).toHaveFocus());
+    });
+
+    it('Cancelar na confirmação não grava nada', async () => {
+      open([gallery('g1', 'Sede', 1)], undefined, undefined, { g1: [photo('p1', 'IMG_1.jpg')] });
+      const user = userEvent.setup();
+      await menuOf(user, 'IMG_1.jpg');
+      await user.click(screen.getByRole('button', { name: 'Remover' }));
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancelar' }));
+      expect(batchWrites).toEqual([]);
+      expect(tile('IMG_1.jpg')).toBeInTheDocument();
+    });
+
+    it('a recusa da API aparece na seção', async () => {
+      open([gallery('g1', 'Sede', 1)], undefined, undefined, { g1: [photo('p1', 'IMG_1.jpg')] });
+      batchRefusal = 'Não foi possível remover as fotos.';
+      const user = userEvent.setup();
+      await menuOf(user, 'IMG_1.jpg');
+      await user.click(screen.getByRole('button', { name: 'Remover' }));
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remover' }));
+      expect(await screen.findByText('Não foi possível remover as fotos.')).toBeInTheDocument();
+      expect(tile('IMG_1.jpg')).toBeInTheDocument();
+    });
+  });
+
+  describe('modo "Selecionar"', () => {
+    const select = async (user: ReturnType<typeof userEvent.setup>, ...filenames: string[]) => {
+      for (const filename of filenames) await user.click(screen.getByRole('checkbox', { name: `Selecionar ${filename}` }));
+    };
+
+    it('o botão liga o modo: caixas nos ladrilhos, a alça some e a barra fixa conta as selecionadas', async () => {
+      open(twoGalleries(), undefined, undefined, { g1: eight(), g2: [] });
+      const user = userEvent.setup();
+      await openSede(user);
+      expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Selecionar' }));
+      expect(screen.getAllByRole('checkbox')).toHaveLength(8);
+      expect(screen.queryByRole('button', { name: /^Mover IMG_/ })).not.toBeInTheDocument();
+      const bar = screen.getByRole('region', { name: 'Ações da seleção' });
+      expect(within(bar).getByRole('status')).toHaveTextContent('Nenhuma selecionada');
+      expect(within(bar).getByRole('button', { name: 'Mover para…' })).toBeDisabled();
+      expect(within(bar).getByRole('button', { name: 'Remover' })).toBeDisabled();
+
+      await select(user, ...eight().map((each) => each.filename));
+      expect(within(bar).getByRole('status')).toHaveTextContent('8 selecionadas');
+      await select(user, 'IMG_8.jpg');
+      expect(within(bar).getByRole('status')).toHaveTextContent('7 selecionadas');
+      await select(
+        user,
+        ...eight()
+          .slice(0, 6)
+          .map((each) => each.filename),
+      );
+      expect(within(bar).getByRole('status')).toHaveTextContent('1 selecionada');
+    });
+
+    it('selecionar 8 fotos e mover: um pedido com os 8 ids, o modo termina e a grade esvazia', async () => {
+      open(twoGalleries(), undefined, undefined, { g1: eight(), g2: [] });
+      const user = userEvent.setup();
+      await openSede(user);
+      await user.click(screen.getByRole('button', { name: 'Selecionar' }));
+      await select(user, ...eight().map((each) => each.filename));
+
+      await user.click(
+        within(screen.getByRole('region', { name: 'Ações da seleção' })).getByRole('button', { name: 'Mover para…' }),
+      );
+      const dialog = await screen.findByRole('dialog', { name: 'Mover 8 fotos para…' });
+      await user.click(within(dialog).getByRole('button', { name: /^Represa/ }));
+
+      await waitFor(() => expect(batchWrites).toHaveLength(1));
+      expect(batchWrites[0]).toEqual({ kind: 'move', body: { ids: eight().map((each) => each.id), galleryId: 'g2' } });
+      await waitFor(() => expect(screen.queryByRole('region', { name: 'Ações da seleção' })).not.toBeInTheDocument());
+      expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+      // a barra e o diálogo saíram da tela: o foco vai ao que sobrou (as fotos movidas deixam só o envio)
+      await waitFor(() => expect(document.body).not.toHaveFocus());
+    });
+
+    it('a margem recusada mantém a seleção e o modo', async () => {
+      open(twoGalleries(), undefined, undefined, { g1: eight(), g2: [] });
+      batchRefusal = 'A galeria Represa comporta mais 5 fotos.';
+      const user = userEvent.setup();
+      await openSede(user);
+      await user.click(screen.getByRole('button', { name: 'Selecionar' }));
+      await select(user, 'IMG_1.jpg', 'IMG_2.jpg');
+      await user.click(
+        within(screen.getByRole('region', { name: 'Ações da seleção' })).getByRole('button', { name: 'Mover para…' }),
+      );
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /^Represa/ }));
+
+      expect(await screen.findByText('A galeria Represa comporta mais 5 fotos.')).toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      // o diálogo fechou, e o modo e a seleção seguem
+      expect(within(screen.getByRole('region', { name: 'Ações da seleção' })).getByRole('status')).toHaveTextContent(
+        '2 selecionadas',
+      );
+    });
+
+    it('remover em grupo pede confirmação com a contagem e grava um pedido com os ids', async () => {
+      open(twoGalleries(), undefined, undefined, { g1: eight(), g2: [] });
+      const user = userEvent.setup();
+      await openSede(user);
+      await user.click(screen.getByRole('button', { name: 'Selecionar' }));
+      await select(user, 'IMG_3.jpg', 'IMG_4.jpg', 'IMG_5.jpg');
+      await user.click(within(screen.getByRole('region', { name: 'Ações da seleção' })).getByRole('button', { name: 'Remover' }));
+
+      const confirm = await screen.findByRole('dialog', { name: 'Remover 3 fotos?' });
+      expect(batchWrites).toEqual([]);
+      await user.click(within(confirm).getByRole('button', { name: 'Remover' }));
+
+      await waitFor(() => expect(batchWrites).toEqual([{ kind: 'remove', body: { ids: ['p3', 'p4', 'p5'] } }]));
+      await waitFor(() => expect(screen.getAllByRole('listitem', { name: /^IMG_/ })).toHaveLength(5));
+      expect(screen.queryByRole('region', { name: 'Ações da seleção' })).not.toBeInTheDocument();
+    });
+
+    it('Esc sai do modo e limpa a seleção; Cancelar também', async () => {
+      open(twoGalleries(), undefined, undefined, { g1: eight(), g2: [] });
+      const user = userEvent.setup();
+      await openSede(user);
+
+      await user.click(screen.getByRole('button', { name: 'Selecionar' }));
+      await select(user, 'IMG_1.jpg');
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('region', { name: 'Ações da seleção' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Selecionar' })).toHaveFocus();
+
+      await user.click(screen.getByRole('button', { name: 'Selecionar' }));
+      expect(within(screen.getByRole('region', { name: 'Ações da seleção' })).getByRole('status')).toHaveTextContent(
+        'Nenhuma selecionada',
+      );
+      await user.click(
+        within(screen.getByRole('region', { name: 'Ações da seleção' })).getByRole('button', { name: 'Cancelar' }),
+      );
+      expect(screen.queryByRole('region', { name: 'Ações da seleção' })).not.toBeInTheDocument();
+      expect(batchWrites).toEqual([]);
+    });
+
+    it('Esc com o diálogo de remover aberto fecha só o diálogo', async () => {
+      open(twoGalleries(), undefined, undefined, { g1: eight(), g2: [] });
+      const user = userEvent.setup();
+      await openSede(user);
+      await user.click(screen.getByRole('button', { name: 'Selecionar' }));
+      await select(user, 'IMG_1.jpg');
+      await user.click(within(screen.getByRole('region', { name: 'Ações da seleção' })).getByRole('button', { name: 'Remover' }));
+      await screen.findByRole('dialog');
+
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(within(screen.getByRole('region', { name: 'Ações da seleção' })).getByRole('status')).toHaveTextContent(
+        '1 selecionada',
+      );
+    });
+
+    it('Esc com o "⋯" de um ladrilho aberto fecha só o menu', async () => {
+      open(twoGalleries(), undefined, undefined, { g1: eight(), g2: [] });
+      const user = userEvent.setup();
+      await openSede(user);
+      await user.click(screen.getByRole('button', { name: 'Selecionar' }));
+      await menuOf(user, 'IMG_1.jpg');
+      expect(await screen.findByRole('button', { name: 'Editar legenda' })).toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      expect(screen.getByRole('region', { name: 'Ações da seleção' })).toBeInTheDocument();
+    });
+
+    it('sem fazendas.editar, não há "Selecionar"', async () => {
+      open(twoGalleries(), ['fazendas.ver'], undefined, { g1: eight(), g2: [] });
+      const user = userEvent.setup();
+      await openSede(user);
+      expect(screen.queryByRole('button', { name: 'Selecionar' })).not.toBeInTheDocument();
+    });
+
+    it('sem fotos, não há "Selecionar"', async () => {
+      open([gallery('g1', 'Sede', 0)], undefined, undefined, { g1: [] });
+      await screen.findByRole('button', { name: 'Adicionar fotos' });
+      expect(screen.queryByRole('button', { name: 'Selecionar' })).not.toBeInTheDocument();
+    });
   });
 });

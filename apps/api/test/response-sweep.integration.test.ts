@@ -72,6 +72,8 @@ const sweepUpload = { id: '' };
 /** Envio `pending` com objeto no bucket e categoria que a amostra do `POST /farms/:id/documents` anexa; criados no `beforeAll`. */
 const sweepDocument = { uploadId: '', categoryId: '' };
 const sweepPhoto = { uploadId: '', id: '' };
+/** Fotos próprias da reordenação e da remoção em lote: a varredura não mexe nas que as outras amostras usam. */
+const sweepBatch = { orderGalleryId: '', orderIds: [] as string[], removableId: '' };
 
 /** Documento já anexado à fazenda da varredura, que a amostra do `PATCH` edita; criado no `beforeAll`. */
 const sweepAttached = { id: '' };
@@ -212,6 +214,19 @@ const SAMPLES: Record<string, (actor: Actor, tenantSlug: string) => Sample> = {
   'POST /e/:tenant/farms/:id/galleries/:galleryId/photos': (_actor, tenantSlug) => ({
     path: `/e/${tenantSlug}/farms/${sweepFarm.id}/galleries/${sweepGalleries.id}/photos`,
     body: { uploadId: sweepPhoto.uploadId, filename: 'varredura.jpg', ...FLAG_PROBE },
+  }),
+  'PUT /e/:tenant/farms/:id/galleries/:galleryId/photos/order': (_actor, tenantSlug) => ({
+    path: `/e/${tenantSlug}/farms/${sweepFarm.id}/galleries/${sweepBatch.orderGalleryId}/photos/order`,
+    body: { ids: sweepBatch.orderIds, ...FLAG_PROBE },
+  }),
+  // a foto já está na galeria de destino: o pedido é válido e não muda nada
+  'POST /e/:tenant/farms/:id/photos/move': (_actor, tenantSlug) => ({
+    path: `/e/${tenantSlug}/farms/${sweepFarm.id}/photos/move`,
+    body: { ids: [sweepPhoto.id], galleryId: sweepGalleries.id, ...FLAG_PROBE },
+  }),
+  'POST /e/:tenant/farms/:id/photos/remove': (_actor, tenantSlug) => ({
+    path: `/e/${tenantSlug}/farms/${sweepFarm.id}/photos/remove`,
+    body: { ids: [sweepBatch.removableId], ...FLAG_PROBE },
   }),
   'PATCH /e/:tenant/farms/:id/photos/:photoId': (_actor, tenantSlug) => ({
     path: `/e/${tenantSlug}/farms/${sweepFarm.id}/photos/${sweepPhoto.id}`,
@@ -422,6 +437,44 @@ describe('varredura das respostas da API', () => {
         })
         .returning({ id: farmMedia.id });
       sweepPhoto.id = attachedPhoto!.id;
+      // Uma galeria com duas fotos para a reordenação e uma foto a remover em lote.
+      const [orderGallery] = await tx
+        .insert(farmGalleries)
+        .values({ tenantId: tenant.id, farmId: farm!.id, name: 'Fotos em lote', displayOrder: 2 })
+        .returning({ id: farmGalleries.id });
+      const batchUploads = await tx
+        .insert(storageUploads)
+        .values(
+          Array.from({ length: 3 }, () => ({
+            tenantId: tenant.id,
+            purpose: 'farm_photo',
+            status: 'attached' as const,
+            variants: [],
+            expiresAt: new Date(),
+          })),
+        )
+        .returning({ id: storageUploads.id });
+      const batchPhotos = await tx
+        .insert(farmMedia)
+        .values(
+          batchUploads.map((upload, index) => ({
+            tenantId: tenant.id,
+            farmId: farm!.id,
+            // as duas primeiras ficam na galeria da reordenação; a terceira, na outra, para sair pela remoção
+            galleryId: index < 2 ? orderGallery!.id : renamable!.id,
+            kind: 'photo',
+            uploadId: upload.id,
+            filename: `lote-${index}.jpg`,
+            contentType: 'image/jpeg',
+            sizeBytes: 1,
+            displayOrder: index,
+          })),
+        )
+        .returning({ id: farmMedia.id });
+      sweepBatch.orderGalleryId = orderGallery!.id;
+      // A remoção apaga a terceira; a reordenação inverte as duas da galeria própria. Uma não depende da outra.
+      sweepBatch.removableId = batchPhotos[2]!.id;
+      sweepBatch.orderIds = [batchPhotos[1]!.id, batchPhotos[0]!.id];
       sweepGalleries.orderFarmId = orderFarm!.id;
       sweepGalleries.orderIds = ordered.map(({ id }) => id).reverse();
     });

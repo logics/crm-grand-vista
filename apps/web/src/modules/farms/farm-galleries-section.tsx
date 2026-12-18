@@ -408,6 +408,7 @@ export function FarmGalleriesSection() {
           canEdit={canEdit}
           onBack={active && !empty ? backToIndex : undefined}
           onOpenPhoto={openMedia}
+          galleries={items}
           actions={active && renamingId !== active.id ? menuFor(active) : undefined}
           onCreated={open}
         />

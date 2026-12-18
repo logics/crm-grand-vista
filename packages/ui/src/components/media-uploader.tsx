@@ -18,6 +18,7 @@ import { Button } from './button.js';
 import { ConfirmDialog } from './confirm-dialog.js';
 import { Icon, type IconName } from './icon.js';
 import { IconButton, type IconButtonProps } from './icon-button.js';
+import { Checkbox } from '../primitives/checkbox.js';
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '../primitives/popover.js';
 import { RejectedFiles, UploadStatus, uploadDismissLabel } from './upload-status.js';
 
@@ -214,6 +215,16 @@ export type MediaUploaderProps<T> = Omit<ComponentProps<'div'>, 'children'> & {
   onThumbnailError?: (item: MediaItem) => void;
   /** A miniatura de um item enviado carregou: quem recupera URL vencida libera aquele item para uma próxima expiração. */
   onThumbnailLoad?: (item: MediaItem) => void;
+  /**
+   * Modo de seleção: cada ladrilho enviado ganha uma caixa de seleção, a alça de arrastar some (e o
+   * arrastar desliga) e o clique na miniatura alterna a seleção em vez de abrir. O "⋯" segue. A
+   * seleção é de quem usa (`selectedIds`), que também desenha a barra de ações.
+   */
+  selectable?: boolean;
+  /** Ids dos itens selecionados; só vale com `selectable`. */
+  selectedIds?: readonly string[];
+  /** A nova seleção, em ordem de escolha, ao marcar ou desmarcar um item. */
+  onSelectionChange?: (ids: string[]) => void;
   /** Tamanho máximo de cada arquivo, em bytes. */
   maxSize?: number;
   /** Quantos arquivos a galeria comporta, contando os já enviados. */
@@ -237,6 +248,9 @@ export function MediaUploader<T>({
   onRemove,
   onOpen,
   tileActions,
+  selectable = false,
+  selectedIds = [],
+  onSelectionChange,
   accept = 'image/*,video/*',
   screen: screenFile,
   onThumbnailError,
@@ -277,7 +291,10 @@ export function MediaUploader<T>({
   const queue = externalQueue ?? ownQueue;
   const queueEntries = useUploadEntries(queue);
 
-  const reorder = useReorder({ items, getId: (item) => item.id, getLabel: (item) => item.name, onReorder, disabled });
+  const reorder = useReorder({ items, getId: (item) => item.id, getLabel: (item) => item.name, onReorder, disabled: disabled || selectable });
+
+  const toggleSelection = (id: string) =>
+    onSelectionChange?.(selectedIds.includes(id) ? selectedIds.filter((other) => other !== id) : [...selectedIds, id]);
 
   const add = (files: File[]) => {
     const refused: RejectedFile[] = [];
@@ -385,6 +402,11 @@ export function MediaUploader<T>({
               key={item.id}
               name={item.name}
               onOpen={onOpen && (() => onOpen(item))}
+              selection={
+                selectable
+                  ? { checked: selectedIds.includes(item.id), onToggle: () => toggleSelection(item.id), disabled }
+                  : undefined
+              }
               moving={reorder.movingId === item.id}
               {...reorder.itemProps(item)}
               thumbnail={
@@ -560,6 +582,8 @@ type MediaTileProps = Omit<ComponentProps<'li'>, 'children'> & {
   start?: ReactNode;
   /** Botão no canto superior direito da miniatura. */
   end?: ReactNode;
+  /** Modo de seleção: a caixa no canto superior esquerdo no lugar da alça, e o clique na miniatura alterna. */
+  selection?: { checked: boolean; onToggle: () => void; disabled: boolean };
   /** Item sendo movido: anel dourado. */
   moving?: boolean;
   /** Situação sob o nome: progresso, falha. */
@@ -567,7 +591,20 @@ type MediaTileProps = Omit<ComponentProps<'li'>, 'children'> & {
 };
 
 /** Ladrilho da grade: miniatura sobre a areia, nome e situação. */
-function MediaTile({ className, name, onOpen, thumbnail, badge, label, start, end, moving = false, children, ...props }: MediaTileProps) {
+function MediaTile({
+  className,
+  name,
+  onOpen,
+  thumbnail,
+  badge,
+  label,
+  start,
+  end,
+  selection,
+  moving = false,
+  children,
+  ...props
+}: MediaTileProps) {
   return (
     <li aria-label={name} className={cn('flex min-w-0 flex-col gap-3', className)} {...props}>
       {/* 4:3, a proporção das fotos de campo */}
@@ -576,10 +613,23 @@ function MediaTile({ className, name, onOpen, thumbnail, badge, label, start, en
           mediaFrame,
           'aspect-4/3 transition-shadow',
           moving && 'shadow-ring-focus',
+          // selecionado é verde (o dourado é o foco e o selo "Capa": uma peça dourada por vista)
+          selection?.checked && 'ring-2 ring-brand-primary',
         )}
       >
         {thumbnail}
-        {onOpen && (
+        {selection && (
+          // só para o mouse e o toque: o teclado e o leitor de tela usam a caixa de seleção
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-hidden="true"
+            disabled={selection.disabled}
+            className="absolute inset-0 cursor-pointer rounded-media"
+            onClick={selection.onToggle}
+          />
+        )}
+        {onOpen && !selection && (
           <button
             type="button"
             aria-label={`Abrir ${name}`}
@@ -597,7 +647,19 @@ function MediaTile({ className, name, onOpen, thumbnail, badge, label, start, en
             {label}
           </div>
         )}
-        {start && <div className="absolute top-3 left-3">{start}</div>}
+        {selection ? (
+          <div className="absolute top-3 left-3">
+            <Checkbox
+              aria-label={`Selecionar ${name}`}
+              checked={selection.checked}
+              disabled={selection.disabled}
+              className={mobileTouchTarget.square}
+              onCheckedChange={selection.onToggle}
+            />
+          </div>
+        ) : (
+          start && <div className="absolute top-3 left-3">{start}</div>
+        )}
         {end && <div className="absolute top-3 right-3">{end}</div>}
       </div>
       <span className="truncate text-xs text-text-muted">{name}</span>
