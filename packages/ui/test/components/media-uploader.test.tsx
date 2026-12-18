@@ -2,8 +2,9 @@
 import '../support/dom.js';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Field, type MediaItem, MediaUploader, createMediaUploadQueue } from '../../src/index.js';
+import { Field, type MediaItem, MediaUploader, createMediaUploadQueue, dangerText } from '../../src/index.js';
 import { classesWithoutCss } from '../support/classes.js';
 import { compileStyles } from '../support/tailwind.js';
 import { fakeUpload } from '../support/upload.js';
@@ -36,6 +37,18 @@ const chooseFiles = (...files: File[]) =>
   userEvent.upload(screen.getByLabelText('Selecionar arquivos', { selector: 'input' }), files);
 
 describe('MediaUploader', () => {
+  it('o foco acompanha o botão de envio quando ele sai da área vazia para o cabeçalho', () => {
+    render(<MediaUploader upload={fakeUpload().upload} />);
+    screen.getByRole('button', { name: 'Enviar fotos' }).focus();
+    // o seletor do sistema não tira o foco do botão: os arquivos chegam pelo `change`
+    const input = screen.getByLabelText('Selecionar arquivos', { selector: 'input' });
+    Object.defineProperty(input, 'files', { value: [photo('sede.jpg')], configurable: true });
+    fireEvent.change(input);
+
+    expect(screen.getByRole('list', { name: 'Envios em andamento' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enviar fotos' })).toHaveFocus();
+  });
+
   it('envia o arquivo escolhido e mostra o progresso', async () => {
     const { upload, calls } = fakeUpload();
     render(<MediaUploader upload={upload} />);
@@ -73,6 +86,23 @@ describe('MediaUploader', () => {
       height: 1200,
     });
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  });
+
+  it('subido e sendo gravado (`onUploaded` em curso), o arquivo não oferece cancelar: não desfaria nada', async () => {
+    const { upload, calls } = fakeUpload();
+    let finish!: () => void;
+    const onUploaded = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    render(<MediaUploader upload={upload} onUploaded={onUploaded} />);
+    await chooseFiles(photo('sede.jpg'));
+    expect(screen.getByRole('button', { name: 'Cancelar envio de sede.jpg' })).toBeEnabled();
+
+    loadPreview('sede.jpg', { naturalWidth: 1600, naturalHeight: 1200 });
+    await act(async () => calls[0]!.resolve('fazendas/sede.jpg'));
+    expect(onUploaded).toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Cancelar envio de sede.jpg' })).toBeDisabled();
+
+    await act(async () => finish());
+    expect(screen.queryByRole('list', { name: 'Envios em andamento' })).not.toBeInTheDocument();
   });
 
   it('entrega a duração do vídeo, em segundos inteiros', async () => {
@@ -219,13 +249,14 @@ describe('MediaUploader', () => {
     it('recusa arquivo maior que o limite', async () => {
       const { upload } = fakeUpload();
       render(<MediaUploader upload={upload} maxSize={2 * 1024 * 1024} />);
+      // o limite fica na área de envio, que recolhe quando a fila começa
+      expect(screen.getByText('Até 2 MB por arquivo')).toBeInTheDocument();
       await chooseFiles(photo('grande.jpg', 3 * 1024 * 1024), photo('pequena.jpg'));
 
       expect(upload).toHaveBeenCalledOnce();
       expect(screen.getByRole('alert')).toHaveTextContent(
         '“grande.jpg” tem 3 MB e passa do limite de 2 MB por arquivo. Comprima ou divida em partes menores.',
       );
-      expect(screen.getByText('Até 2 MB por arquivo')).toBeInTheDocument();
     });
 
     it('recusa o que passa do limite de arquivos, contando os já enviados', async () => {
@@ -668,6 +699,24 @@ describe('MediaUploader — menu "⋯" do ladrilho e selo', () => {
     expect(within(sede).getByRole('button', { name: 'Ações de sede.jpg' })).toBeInTheDocument();
   });
 
+  it('o item de perigo do menu ("Remover") sai em vermelho, como o "Apagar galeria"; toda classe tem regra', async () => {
+    const build = await compileStyles();
+    render(
+      <MediaUploader
+        upload={fakeUpload().upload}
+        items={items}
+        tileActions={() => [
+          { label: 'Editar legenda', onSelect: vi.fn() },
+          { label: 'Remover', icon: 'trash-2', tone: 'danger', onSelect: vi.fn() },
+        ]}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Ações de pivo.jpg' }));
+    expect(screen.getByRole('button', { name: 'Remover' })).toHaveClass(dangerText);
+    expect(screen.getByRole('button', { name: 'Editar legenda' })).not.toHaveClass(dangerText);
+    expect(classesWithoutCss(build)).toEqual([]);
+  });
+
   it('abre o menu com os itens injetados, chama o do item escolhido e fecha o menu', async () => {
     const select = vi.fn();
     const tileActions = vi.fn((item: MediaItem) => [
@@ -798,6 +847,60 @@ describe('MediaUploader — modo de seleção', () => {
     expect(screen.queryByRole('button', { name: /^Abrir / })).not.toBeInTheDocument();
   });
 
+  it('Shift + clique marca o intervalo desde o último clicado, na ordem da grade', async () => {
+    const five: MediaItem[] = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, kind: 'photo', name: `${id}.jpg` }));
+    function Selectable() {
+      const [selected, setSelected] = useState<string[]>([]);
+      return <MediaUploader upload={upload} items={five} selectable selectedIds={selected} onSelectionChange={setSelected} />;
+    }
+    const user = userEvent.setup();
+    render(<Selectable />);
+    const box = (id: string) => screen.getByRole('checkbox', { name: `Selecionar ${id}.jpg` });
+    const checked = () =>
+      five.filter(({ id }) => (box(id) as HTMLButtonElement).getAttribute('data-state') === 'checked').map(({ id }) => id);
+
+    await user.click(box('b'));
+    await user.keyboard('{Shift>}');
+    await user.click(box('d'));
+    await user.keyboard('{/Shift}');
+    expect(checked()).toEqual(['b', 'c', 'd']);
+
+    // pela miniatura também, e de volta: desmarcar com Shift desmarca o intervalo
+    const area = (id: string) =>
+      within(sent())
+        .getByRole('listitem', { name: `${id}.jpg` })
+        .querySelector('button[aria-hidden="true"]')!;
+    await user.keyboard('{Shift>}');
+    await user.click(area('b'));
+    await user.keyboard('{/Shift}');
+    expect(checked()).toEqual([]);
+  });
+
+  it('Shift sem clique anterior alterna só o item', async () => {
+    const user = userEvent.setup();
+    const onSelectionChange = vi.fn();
+    render(<MediaUploader upload={upload} items={items} selectable selectedIds={[]} onSelectionChange={onSelectionChange} />);
+    await user.keyboard('{Shift>}');
+    await user.click(screen.getByRole('checkbox', { name: 'Selecionar curral.jpg' }));
+    expect(onSelectionChange).toHaveBeenCalledExactlyOnceWith(['curral']);
+  });
+
+  it('seleção esvaziada de fora (Limpar, saída do modo) zera a âncora do Shift', async () => {
+    const user = userEvent.setup();
+    const onSelectionChange = vi.fn();
+    const props = { upload, items, selectable: true, onSelectionChange };
+    const { rerender } = render(<MediaUploader {...props} selectedIds={[]} />);
+    await user.click(screen.getByRole('checkbox', { name: 'Selecionar sede.jpg' }));
+    expect(onSelectionChange).toHaveBeenLastCalledWith(['sede']);
+
+    // "Limpar": quem usa devolve a lista vazia
+    rerender(<MediaUploader {...props} selectedIds={[]} />);
+    await user.keyboard('{Shift>}');
+    await user.click(screen.getByRole('checkbox', { name: 'Selecionar curral.jpg' }));
+    await user.keyboard('{/Shift}');
+    expect(onSelectionChange).toHaveBeenLastCalledWith(['curral']);
+  });
+
   it('o "⋯" continua no modo de seleção', () => {
     render(
       <MediaUploader
@@ -823,5 +926,137 @@ describe('MediaUploader — modo de seleção', () => {
     const build = await compileStyles();
     render(<MediaUploader upload={upload} items={items} selectable selectedIds={['sede']} onSelectionChange={vi.fn()} />);
     expect(classesWithoutCss(build)).toEqual([]);
+  });
+});
+
+describe('MediaUploader — envio recolhido quando já há mídia', () => {
+  const items: MediaItem[] = [{ id: 'sede', kind: 'photo', name: 'sede.jpg' }];
+  const root = () => document.querySelector<HTMLElement>('[data-slot="media-uploader"]')!;
+  /** Arrasta arquivos do sistema sobre a grade inteira, sem soltar. */
+  const dragOver = (...files: File[]) => fireEvent.dragOver(root(), { dataTransfer: { files, types: ['Files'] } });
+
+  it('o botão de envio vai para o cabeçalho, ao lado do que quem usa põe ali, e a área tracejada sai', () => {
+    render(<MediaUploader upload={fakeUpload().upload} items={items} header={<h3>Sede</h3>} />);
+    expect(screen.queryByRole('region', { name: 'Área de envio' })).not.toBeInTheDocument();
+    const header = screen.getByRole('heading', { name: 'Sede' }).closest('[data-slot="media-uploader-header"]');
+    expect(header).not.toBeNull();
+    expect(within(header as HTMLElement).getByRole('button', { name: 'Enviar fotos' })).toBeInTheDocument();
+  });
+
+  it('sem mídia, o cabeçalho fica acima da área de envio, que guarda o botão', () => {
+    render(<MediaUploader upload={fakeUpload().upload} header={<h3>Sede</h3>} />);
+    const zone = screen.getByRole('region', { name: 'Área de envio' });
+    expect(within(zone).getByRole('button', { name: 'Enviar fotos' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Sede' }).compareDocumentPosition(zone)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('soltar arquivos em qualquer ponto da grade envia; o convite só aparece durante o arrasto', () => {
+    const { upload } = fakeUpload();
+    render(<MediaUploader upload={upload} items={items} dropLabel="Solte as fotos para enviar" />);
+    expect(screen.queryByText('Solte as fotos para enviar')).not.toBeInTheDocument();
+
+    dragOver(photo('pivo.jpg'));
+    expect(screen.getByText('Solte as fotos para enviar')).toBeInTheDocument();
+
+    fireEvent.drop(root(), { dataTransfer: { files: [photo('pivo.jpg')], types: ['Files'] } });
+    expect(upload).toHaveBeenCalledOnce();
+    expect(screen.queryByText('Solte as fotos para enviar')).not.toBeInTheDocument();
+  });
+
+  it('o arrastar de um ladrilho (reordenação) não abre o convite', () => {
+    render(<MediaUploader upload={fakeUpload().upload} items={items} dropLabel="Solte as fotos para enviar" />);
+    fireEvent.dragOver(root(), { dataTransfer: { files: [], types: ['text/plain'] } });
+    expect(screen.queryByText('Solte as fotos para enviar')).not.toBeInTheDocument();
+  });
+
+  it('carregando, molduras em areia no lugar do vazio: nada de "Área de envio" enquanto a lista não chega', () => {
+    const { rerender } = render(<MediaUploader upload={fakeUpload().upload} loadingCount={3} header={<h3>Sede</h3>} />);
+    const status = screen.getByRole('status', { name: 'Carregando mídia' });
+    expect(status.querySelectorAll('[data-slot="media-placeholder"]')).toHaveLength(3);
+    expect(screen.queryByRole('region', { name: 'Área de envio' })).not.toBeInTheDocument();
+    // o botão de envio já fica no cabeçalho, onde ficará com a mídia
+    expect(screen.getByRole('heading', { name: 'Sede' }).closest('[data-slot="media-uploader-header"]')).toContainElement(
+      screen.getByRole('button', { name: 'Enviar fotos' }),
+    );
+
+    // a contagem é teto de 8 molduras
+    rerender(<MediaUploader upload={fakeUpload().upload} loadingCount={40} />);
+    expect(document.querySelectorAll('[data-slot="media-placeholder"]')).toHaveLength(8);
+
+    rerender(<MediaUploader upload={fakeUpload().upload} loadingCount={0} />);
+    expect(screen.queryByRole('status', { name: 'Carregando mídia' })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Área de envio' })).toBeInTheDocument();
+  });
+
+  it('perto do teto, o cabeçalho diz quantos ainda cabem; no teto, o envio desliga e diz por quê', () => {
+    const { rerender } = render(<MediaUploader upload={fakeUpload().upload} items={items} maxFiles={100} />);
+    expect(screen.queryByText(/^Cabe/)).not.toBeInTheDocument();
+
+    rerender(<MediaUploader upload={fakeUpload().upload} items={items} maxFiles={items.length + 2} />);
+    expect(screen.getByText('Cabem mais 2 arquivos')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enviar fotos' })).toBeEnabled();
+
+    rerender(<MediaUploader upload={fakeUpload().upload} items={items} maxFiles={items.length + 1} />);
+    expect(screen.getByText('Cabe mais 1 arquivo')).toBeInTheDocument();
+
+    rerender(<MediaUploader upload={fakeUpload().upload} items={items} maxFiles={items.length} />);
+    expect(screen.getByText(`Limite de ${items.length} arquivos atingido`)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enviar fotos' })).toBeDisabled();
+  });
+
+  it('a fila de envio vem depois da mídia enviada: o ladrilho concluído vira foto no mesmo ponto da grade', async () => {
+    render(<MediaUploader upload={fakeUpload().upload} items={items} />);
+    await chooseFiles(photo('pivo.jpg'));
+    const queue = screen.getByRole('list', { name: 'Envios em andamento' });
+    expect(sent().compareDocumentPosition(queue)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('somente leitura: sem botão, sem área de envio e sem aceitar o que é solto', () => {
+    const { upload } = fakeUpload();
+    render(<MediaUploader upload={upload} items={items} readOnly dropLabel="Solte as fotos para enviar" />);
+    expect(screen.queryByRole('button', { name: 'Enviar fotos' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Selecionar arquivos', { selector: 'input' })).not.toBeInTheDocument();
+    dragOver(photo('pivo.jpg'));
+    expect(screen.queryByText('Solte as fotos para enviar')).not.toBeInTheDocument();
+    fireEvent.drop(root(), { dataTransfer: { files: [photo('pivo.jpg')], types: ['Files'] } });
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it('somente leitura e sem mídia: só o espaço em areia com o rótulo, sem convite nem botão', () => {
+    render(<MediaUploader upload={fakeUpload().upload} readOnly placeholder="Fotos da galeria" />);
+    expect(screen.getByText('Fotos da galeria')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Área de envio' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Enviar fotos' })).not.toBeInTheDocument();
+  });
+
+  it('durante o arrasto, com o cabeçalho e a fila, toda classe tem regra de CSS', async () => {
+    const build = await compileStyles();
+    render(<MediaUploader upload={fakeUpload().upload} items={items} header={<h3>Sede</h3>} maxSize={1024 * 1024} />);
+    await chooseFiles(photo('pivo.jpg'));
+    dragOver(photo('mapa.jpg'));
+    expect(classesWithoutCss(build)).toEqual([]);
+  });
+});
+
+describe('MediaUploader — legenda embaixo da miniatura', () => {
+  it('com `caption`, embaixo da miniatura vai a legenda; legenda nula não mostra texto', () => {
+    render(
+      <MediaUploader
+        upload={fakeUpload().upload}
+        items={[
+          { id: 'a', kind: 'photo', name: 'Curral de manejo', caption: 'Curral de manejo' },
+          { id: 'b', kind: 'photo', name: 'Sede, foto 2', caption: null },
+        ]}
+      />,
+    );
+    const [first, second] = within(sent()).getAllByRole('listitem');
+    expect(first).toHaveTextContent('Curral de manejo');
+    expect(second!.textContent).toBe('Foto');
+    expect(second).toHaveAccessibleName('Sede, foto 2');
+  });
+
+  it('sem `caption`, embaixo da miniatura segue o nome', () => {
+    render(<MediaUploader upload={fakeUpload().upload} items={[{ id: 'a', kind: 'photo', name: 'sede.jpg' }]} />);
+    expect(within(sent()).getByRole('listitem')).toHaveTextContent('sede.jpg');
   });
 });

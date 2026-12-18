@@ -13,9 +13,13 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** O resumo à esquerda e as ações da seleção à direita, com a ação que não se desfaz em `danger`. */
+/**
+ * O resumo à esquerda, com "Selecionar todas · Limpar", e as ações da seleção à direita, com a ação que
+ * não se desfaz em `danger`.
+ */
 export const Padrao: Story = {
   name: 'Padrão',
+  args: { onSelectAll: fn(), onClear: fn() },
   render: (args) => (
     <SelectionBar {...args}>
       <Button variant="secondary" icon="arrow-right" onClick={fn()}>
@@ -31,10 +35,10 @@ export const Padrao: Story = {
   ),
 };
 
-/** Sem nada marcado, as ações da seleção ficam desabilitadas e só o "Cancelar" age. */
+/** Sem nada marcado, as ações da seleção ficam desabilitadas, não há "Limpar" e só o "Cancelar" age. */
 export const SemSelecao: Story = {
   name: 'Sem seleção',
-  args: { summary: 'Nenhuma selecionada', children: null },
+  args: { summary: 'Nenhuma selecionada', children: null, onSelectAll: fn() },
   render: (args) => (
     <SelectionBar {...args}>
       <Button variant="secondary" icon="arrow-right" disabled>

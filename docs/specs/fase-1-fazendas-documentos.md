@@ -201,8 +201,9 @@ Extensões do componente que já existe, com stories e testes:
 
 Registrada em `farmSections` depois de "Dados" e da cadeia de indicação, com a contagem no título ("Documentos · 12"):
 
-- visível com `fazendas.ver`; "Adicionar", editar e remover só com `fazendas.editar`;
-- estado vazio: contagem 0, os grupos das categorias ativas com "Nenhum documento nesta categoria." e "Adicionar" para quem pode editar. Sem categoria ativa na empresa, o vazio do `DocumentManager` ("Cadastre as categorias da empresa…");
+- visível com `fazendas.ver`; "Adicionar documentos" (e o "Adicionar" de cada categoria), editar e remover só com `fazendas.editar`;
+- só aparecem as categorias com documento ou envio em andamento. "Adicionar documentos" escolhe os arquivos primeiro e depois pergunta a categoria ("Em qual categoria?"; com uma categoria ativa só, envia direto), para uma pilha mista não virar um envio por categoria;
+- estado vazio: contagem 0 e um vazio só ("Nenhum documento", sem a busca), com "Adicionar documentos" para quem pode editar. Sem categoria ativa na empresa, o vazio do `DocumentManager` ("Cadastre as categorias da empresa…");
 - envio: `uploadFile({ purpose: 'farm_document', variants: { original } })` do front de `fase-1-r2`, com o `content-type` vindo de `FARM_DOCUMENT_TYPES` pela extensão; depois, `POST /documents`. `accept` e `maxSize` saem da mesma tabela;
 - abrir e baixar pedem a URL (`disposition` `inline` ou `attachment`) ao clicar; abrir usa aba nova (no computador, o `FileViewer` a partir de `fase-1-fazendas-galerias`);
 - não aparece em "nova fazenda": só existe na ficha de fazenda já salva.

@@ -17,6 +17,12 @@ export const textLink = `inline-flex cursor-pointer items-center gap-1 rounded-x
  */
 export const quietButton = `inline-flex cursor-pointer items-center gap-2 rounded-xs transition-control hover:text-text-body ${focusRing}`;
 
+/**
+ * Link discreto, numa lista onde só alguns itens abrem: o texto na cor do corpo, como os vizinhos que
+ * não abrem, sublinhado em cinza discreto; no hover, o sublinhado e o texto ganham a cor de link.
+ */
+export const quietLink = `inline-flex cursor-pointer items-center gap-1 rounded-xs font-medium text-text-body underline decoration-text-faint underline-offset-2 transition-control hover:text-text-link hover:decoration-text-link ${focusRing}`;
+
 /** Controle desabilitado: esmaecido e sem clique. */
 export const disabledControl =
   'disabled:cursor-not-allowed disabled:opacity-45 data-disabled:cursor-not-allowed data-disabled:opacity-45';
@@ -117,6 +123,9 @@ export const accentRing = 'inset-ring inset-ring-brand-accent/55';
  */
 export const liftOnHover = 'cursor-pointer transition-[box-shadow,translate] duration-normal ease-standard hover:-translate-y-px';
 
+/** Texto de ação que destrói (Remover, Apagar galeria) num menu de ações. */
+export const dangerText = 'text-status-danger-fg';
+
 /** Moldura de foto: areia de fundo, cantos de mídia; sem foto, o rótulo fica no centro. */
 export const mediaFrame = 'relative grid place-items-center overflow-hidden rounded-media bg-surface-muted';
 
@@ -126,11 +135,39 @@ export const mediaFill = 'absolute inset-0 size-full object-cover';
 /**
  * Controle compacto (32) que, no mobile, cresce para o alvo de toque de 48:
  * `square` no `IconButton`, `bar` no `Button`. Nas listas editáveis, onde o
- * compacto cabe no desktop e o dedo erra no celular.
+ * compacto cabe no desktop e o dedo erra no celular. `overlay` é o botão sobre
+ * a foto: o desenho fica em 32 e só a área de toque cresce (um pseudo-elemento
+ * de 8 de cada lado), para o botão não cobrir a foto.
  */
 export const mobileTouchTarget = {
   square: 'max-mobile:size-control-height-lg',
   bar: 'max-mobile:h-control-height-lg',
+  overlay: 'relative max-mobile:after:absolute max-mobile:after:-inset-4',
+} as const;
+
+/**
+ * Menu de ações num popover (o "⋯" do ladrilho da foto e o da galeria): coluna de botões fantasma
+ * alinhados à esquerda, com o alvo de toque do celular. A largura mínima de 160 (4 × espaço 10) é para
+ * o rótulo mais longo não quebrar. A ação que destrói soma `dangerText` ao item.
+ */
+export const actionMenu = {
+  panel: 'flex w-auto min-w-[calc(4*var(--space-10))] flex-col gap-1 p-2',
+  item: `justify-start ${mobileTouchTarget.bar}`,
+} as const;
+
+/**
+ * Área que recebe arquivos soltos (o `MediaUploader`). `field` é a área tracejada da galeria vazia, com os
+ * estados de campo: branca com filete em repouso, contorno dourado e anel de foco durante o arrasto
+ * (`data-dragging`), afundada quando desabilitada. `overlay` é o mesmo convite por cima da grade com
+ * mídia, que só existe durante o arrasto: já nasce dourado, sobre o branco translúcido.
+ */
+export const dropSurface = {
+  field: [
+    'rounded-media border border-dashed border-border-default bg-surface-card transition-control',
+    'data-dragging:border-brand-accent data-dragging:shadow-ring-focus',
+    'data-disabled:cursor-not-allowed data-disabled:bg-surface-sunken',
+  ].join(' '),
+  overlay: 'rounded-media border border-dashed border-brand-accent bg-surface-card/85 shadow-ring-focus',
 } as const;
 
 /**

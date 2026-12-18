@@ -1,9 +1,10 @@
-import { type ComponentProps, type FormEvent, type ReactNode, useId, useRef, useState } from 'react';
+import { type ComponentProps, type FormEvent, type ReactNode, type RefObject, useId, useRef, useState } from 'react';
 import { cn } from '../lib/cn.js';
 import { documentKind } from '../lib/document-kind.js';
-import { formatBytes, type RejectedFile, screenFiles } from '../lib/media-files.js';
+import { formatBytes, hiddenFileInput, type RejectedFile, screenFiles } from '../lib/media-files.js';
+import { useFocusFollows } from '../lib/focus-follows.js';
 import { matchesSearch } from '../lib/search-text.js';
-import { disabledControl, textLink } from '../lib/styles.js';
+import { disabledControl, mobileTouchTarget, quietLink } from '../lib/styles.js';
 import { type UploadEntry, type UploadOptions, useUploadQueue } from '../lib/upload-queue.js';
 import {
   Dialog,
@@ -23,7 +24,7 @@ import { EmptyState } from './empty-state.js';
 import { Field } from './field.js';
 import { Icon } from './icon.js';
 import { IconButton, type IconButtonProps } from './icon-button.js';
-import { RejectedFiles, UploadStatus, uploadDismissLabel } from './upload-status.js';
+import { RejectedFiles, UploadStatus, removalNotice, uploadDismissLabel } from './upload-status.js';
 
 // Documentos de uma fazenda (ou de uma due diligence), agrupados pelas
 // categorias da empresa. Não conhece R2 nem API: o envio é a função `upload`
@@ -134,10 +135,25 @@ export function DocumentManager<T>({
     complete: (result, { file, payload: categoryId }) => onUploaded?.(result, { file, categoryId }),
   });
 
-  const add = (category: DocumentCategory, files: File[]) => {
+  // "Adicionar documentos": os arquivos primeiro, a categoria depois (no diálogo, se houver mais de uma ativa)
+  const addInput = useRef<HTMLInputElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const [choosing, setChoosing] = useState<{ files: File[]; open: boolean } | null>(null);
+  const activeCategories = categories.filter((category) => category.active !== false);
+  const canAdd = !!upload && activeCategories.length > 0;
+
+  /** Triagem de tipo e tamanho: as recusas vão para a lista de recusados, o resto segue. */
+  const screen = (files: File[]) => {
     const screened = screenFiles(files, { accept, maxSize });
     setRejected(screened.rejected);
-    queue.add(screened.accepted, () => category.id);
+    return screened.accepted;
+  };
+  const add = (category: DocumentCategory, files: File[]) => queue.add(screen(files), () => category.id);
+  const addUncategorized = (files: File[]) => {
+    const accepted = screen(files);
+    if (accepted.length === 0) return;
+    if (activeCategories.length === 1) queue.add(accepted, () => activeCategories[0]!.id);
+    else setChoosing({ files: accepted, open: true });
   };
 
   // categoria inativa só aparece com documento (o documento nunca some da tela)
@@ -151,20 +167,57 @@ export function DocumentManager<T>({
       documents: documents.filter((item) => item.categoryId === category.id && matchesSearch(item.name, query)),
       entries: queue.entries.filter((entry) => entry.payload === category.id && matchesSearch(entry.file.name, query)),
     }))
-    // na busca, só os grupos com resultado
-    .filter((group) => !query.trim() || group.documents.length > 0 || group.entries.length > 0);
+    // só os grupos com documento ou envio: categoria vazia não repete o vazio (na busca, só os com resultado)
+    .filter((group) => group.documents.length > 0 || group.entries.length > 0);
+  const empty = documents.length === 0 && queue.entries.length === 0;
+  // "Adicionar documentos" sai do vazio para a barra com o primeiro envio: o foco vai junto
+  useFocusFollows(addButton, empty);
+
+  // A barra (busca e "Adicionar documentos") só com algo na lista: sem documento, o vazio traz o botão.
+  const searchable = documents.length > 0;
+  const toolbar = visibleCategories.length > 0 && !empty && (searchable || canAdd);
+
+  const addDocumentsButton = canAdd && (
+    <Button
+      ref={addButton}
+      variant="secondary"
+      icon="plus"
+      disabled={disabled}
+      className={cn(mobileTouchTarget.bar, 'max-mobile:w-full')}
+      onClick={() => addInput.current?.click()}
+    >
+      Adicionar documentos
+    </Button>
+  );
 
   return (
     <div data-slot="document-manager" className={cn('flex flex-col gap-7', className)} {...props}>
-      <Input
-        pill
-        icon="search"
-        type="search"
-        placeholder="Buscar documentos"
-        aria-label="Buscar documentos"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-      />
+      {toolbar && (
+        <div className="flex flex-wrap items-center gap-4">
+          {searchable && (
+            <Input
+              pill
+              icon="search"
+              type="search"
+              placeholder="Buscar documentos"
+              aria-label="Buscar documentos"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              className="min-w-[calc(4*var(--space-12))] flex-1"
+            />
+          )}
+          {addDocumentsButton}
+        </div>
+      )}
+      {canAdd && (
+        <input
+          ref={addInput}
+          {...hiddenFileInput(addUncategorized)}
+          accept={accept || undefined}
+          disabled={disabled}
+          aria-label="Selecionar documentos"
+        />
+      )}
 
       <RejectedFiles files={rejected} />
 
@@ -180,6 +233,14 @@ export function DocumentManager<T>({
           icon="file-text"
           title="Nenhuma categoria de documento"
           description="Cadastre as categorias da empresa para organizar os documentos."
+        />
+      ) : empty ? (
+        <EmptyState
+          compact
+          icon="file-text"
+          title="Nenhum documento"
+          description="Matrícula, CAR, laudos e mapas da propriedade ficam aqui, separados por categoria."
+          action={addDocumentsButton || undefined}
         />
       ) : groups.length === 0 ? (
         <EmptyState
@@ -215,7 +276,12 @@ export function DocumentManager<T>({
                 actions={
                   <>
                     {onDownload && (
-                      <RowAction icon="download" label={`Baixar ${item.name}`} disabled={disabled} onClick={() => onDownload(item)} />
+                      <RowAction
+                        icon="download"
+                        label={`Baixar ${item.name}`}
+                        disabled={disabled}
+                        onClick={() => onDownload(item)}
+                      />
                     )}
                     {onEdit && (
                       <RowAction
@@ -256,21 +322,33 @@ export function DocumentManager<T>({
         open={removal?.open ?? false}
         onOpenChange={(open) => setRemoval((current) => current && { ...current, open })}
         title={`Remover ${removal?.document.name}?`}
-        description="O arquivo sai da lista de documentos."
+        description={removalNotice(1)}
         confirmLabel="Remover"
         confirmIcon="trash-2"
         onConfirm={() => removal && onRemove?.(removal.document)}
-        // o botão que abriu o diálogo saiu da lista com o documento: o foco vai para o título da categoria
+        // o botão que abriu o diálogo saiu da lista com o documento: o foco vai para o título da categoria,
+        // ou para "Adicionar documentos" se a categoria saiu junto (era o último documento dela)
         focusAfterConfirm={() => {
           const category = categories.find((item) => item.id === removal?.document.categoryId);
-          return category && document.getElementById(headingId(category));
+          return (category && document.getElementById(headingId(category))) || addButton.current;
         }}
       />
 
-      <Dialog
-        open={editing?.open ?? false}
-        onOpenChange={(open) => setEditing((current) => current && { ...current, open })}
-      >
+      <Dialog open={choosing?.open ?? false} onOpenChange={(open) => setChoosing((current) => current && { ...current, open })}>
+        {choosing && (
+          <ChooseCategoryDialog
+            files={choosing.files}
+            categories={activeCategories}
+            returnFocus={addButton}
+            onChoose={(category) => {
+              queue.add(choosing.files, () => category.id);
+              setChoosing({ ...choosing, open: false });
+            }}
+          />
+        )}
+      </Dialog>
+
+      <Dialog open={editing?.open ?? false} onOpenChange={(open) => setEditing((current) => current && { ...current, open })}>
         {editing && (
           <EditDocumentDialog
             // cada abertura começa dos valores atuais, não do rascunho cancelado; o diálogo não desmonta ao fechar (animação de saída)
@@ -285,6 +363,61 @@ export function DocumentManager<T>({
         )}
       </Dialog>
     </div>
+  );
+}
+
+type ChooseCategoryDialogProps = {
+  files: File[];
+  /** As categorias ativas, na ordem da empresa. */
+  categories: DocumentCategory[];
+  onChoose: (category: DocumentCategory) => void;
+  /**
+   * Para onde o foco volta ao fechar: o "Adicionar documentos". Com o primeiro envio ele sai do vazio para a
+   * barra, e o gatilho que o Radix guardou já não está na tela.
+   */
+  returnFocus: RefObject<HTMLButtonElement | null>;
+};
+
+/** "Até três nomes" do que vai ser enviado: "laudo.pdf" ou "5 documentos: a.pdf, b.pdf, c.pdf e mais 2". */
+function filesSummary(files: File[]) {
+  if (files.length === 1) return files[0]!.name;
+  const names = files
+    .slice(0, 3)
+    .map((file) => file.name)
+    .join(', ');
+  return `${files.length} documentos: ${names}${files.length > 3 ? ` e mais ${files.length - 3}` : ''}`;
+}
+
+/** Depois de escolher os arquivos, a categoria em que entram: um clique, sem confirmar. */
+function ChooseCategoryDialog({ files, categories, onChoose, returnFocus }: ChooseCategoryDialogProps) {
+  return (
+    <DialogContent
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        returnFocus.current?.focus();
+      }}
+    >
+      <DialogHeader>
+        <DialogTitle>Em qual categoria?</DialogTitle>
+        <DialogDescription className="wrap-anywhere">{filesSummary(files)}</DialogDescription>
+      </DialogHeader>
+      <DialogBody>
+        <ul aria-label="Categorias" className="flex flex-col gap-2">
+          {categories.map((category) => (
+            <li key={category.id}>
+              <Button variant="secondary" block className="justify-start" onClick={() => onChoose(category)}>
+                {category.name}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </DialogBody>
+      <DialogFooter>
+        <DialogClose asChild>
+          <Button variant="ghost">Cancelar</Button>
+        </DialogClose>
+      </DialogFooter>
+    </DialogContent>
   );
 }
 
@@ -312,7 +445,7 @@ function DocumentGroup({ category, headingId, count, accept, disabled, onAdd, ch
         {/* alvo do foco quando o documento removido leva junto o botão que abriu a confirmação */}
         <h4 id={headingId} tabIndex={-1} className="text-sm font-semibold text-text-heading">
           <span id={nameId}>{category.name}</span>{' '}
-          <span className="font-regular text-text-faint">
+          <span className="font-regular text-text-muted">
             · <span className="gv-num">{count}</span>
           </span>
         </h4>
@@ -330,17 +463,10 @@ function DocumentGroup({ category, headingId, count, accept, disabled, onAdd, ch
             </Button>
             <input
               ref={input}
-              type="file"
-              multiple
-              hidden
+              {...hiddenFileInput(onAdd)}
               accept={accept || undefined}
               disabled={disabled}
               aria-label={`Selecionar arquivos para ${category.name}`}
-              onChange={(event) => {
-                onAdd(Array.from(event.target.files ?? []));
-                // limpa a seleção: escolher o mesmo arquivo de novo dispara outra vez
-                event.target.value = '';
-              }}
             />
           </>
         )}
@@ -348,7 +474,7 @@ function DocumentGroup({ category, headingId, count, accept, disabled, onAdd, ch
       <ul aria-label={`Documentos de ${category.name}`} className="flex flex-col">
         {children}
       </ul>
-      {empty && <p className="m-0 py-4 text-sm text-text-faint">Nenhum documento nesta categoria.</p>}
+      {empty && <p className="m-0 py-4 text-sm text-text-muted">Nenhum documento nesta categoria.</p>}
     </section>
   );
 }
@@ -380,14 +506,17 @@ function DocumentRow({ name, contentType, meta, notes, actions, onOpen, disabled
             aria-label={`Abrir ${name}`}
             disabled={disabled}
             onClick={onOpen}
-            className={cn(textLink, disabledControl, 'max-w-full justify-start text-left text-sm leading-snug')}
+            className={cn(quietLink, disabledControl, 'max-w-full justify-start text-left text-sm leading-snug')}
           >
-            <span className="truncate">{name}</span>
+            {/* até duas linhas no computador e inteiro no celular, quebrando em qualquer ponto: a extensão não some atrás das reticências */}
+            <span className="line-clamp-2 wrap-anywhere max-mobile:line-clamp-none">{name}</span>
           </button>
         ) : (
-          <span className="truncate text-sm font-medium leading-snug text-text-body">{name}</span>
+          <span className="line-clamp-2 text-sm font-medium leading-snug wrap-anywhere text-text-body max-mobile:line-clamp-none">
+            {name}
+          </span>
         )}
-        <span className="text-xs leading-snug text-text-faint">{meta}</span>
+        <span className="text-xs leading-snug text-text-muted">{meta}</span>
         {notes && <span className="text-xs leading-snug text-text-muted">{notes}</span>}
       </span>
       <span className="flex shrink-0 items-center gap-1">{actions}</span>
@@ -409,13 +538,22 @@ function QueueRow({ entry, disabled, onRemove, onRetry }: QueueRowProps) {
       name={entry.file.name}
       contentType={entry.file.type}
       meta={<UploadStatus entry={entry} disabled={disabled} onRetry={onRetry} className="pt-1" />}
-      actions={<RowAction icon="x" label={uploadDismissLabel(entry)} disabled={disabled} onClick={onRemove} />}
+      actions={
+        // `finishing`: o arquivo já subiu e está sendo gravado; cancelar agora não desfaria nada
+        <RowAction
+          icon="x"
+          label={uploadDismissLabel(entry)}
+          disabled={disabled || entry.status === 'finishing'}
+          onClick={onRemove}
+        />
+      }
     />
   );
 }
 
+/** Ação da linha: compacta no computador, alvo de toque de 48 no celular. */
 function RowAction(props: Omit<IconButtonProps, 'size' | 'variant'>) {
-  return <IconButton size="sm" variant="ghost" {...props} />;
+  return <IconButton size="sm" variant="ghost" className={mobileTouchTarget.square} {...props} />;
 }
 
 type EditDocumentDialogProps = {

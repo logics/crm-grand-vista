@@ -166,6 +166,45 @@ export const SelecaoDesabilitada: Story = {
   args: { items: gallery, selectable: true, selectedIds: ['pivo'], disabled: true },
 };
 
+export const ComCabecalho: Story = {
+  name: 'Com cabeçalho',
+  // com mídia, a área tracejada recolhe: o botão vai para a linha do título e a grade inteira recebe o que é solto
+  args: {
+    items: gallery,
+    onReorder: fn(),
+    uploadLabel: 'Adicionar fotos',
+    dropLabel: 'Solte as fotos para enviar',
+    header: (
+      <h3 className="m-0 min-w-0 flex-1 truncate text-sm">
+        <span className="font-semibold">Sede</span>
+        <span className="text-text-muted"> · 4</span>
+      </h3>
+    ),
+  },
+  render: (args) => <StatefulGallery {...args} />,
+};
+
+export const SomenteLeitura: Story = {
+  name: 'Somente leitura',
+  args: { items: gallery, readOnly: true },
+};
+
+export const SomenteLeituraVazio: Story = {
+  name: 'Somente leitura, vazio',
+  args: { readOnly: true, placeholder: 'Fotos da galeria' },
+};
+
+/** A lista ainda não chegou: molduras em areia (a contagem já conhecida) no lugar do vazio, que seria falso. */
+export const Carregando: Story = {
+  args: { loadingCount: 5, uploadLabel: 'Adicionar fotos' },
+};
+
+/** Perto do teto, o cabeçalho diz quantos arquivos ainda cabem. */
+export const PertoDoTeto: Story = {
+  name: 'Perto do teto',
+  args: { items: gallery, maxFiles: gallery.length + 3, uploadLabel: 'Adicionar fotos' },
+};
+
 export const Desabilitado: Story = {
   args: { items: gallery, onReorder: fn(), onRemove: fn(), disabled: true },
 };

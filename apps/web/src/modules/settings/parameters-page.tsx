@@ -45,14 +45,17 @@ function ParametersForm({ settings }: { settings: TenantSettings }) {
 
   return (
     <form
-      className="flex max-w-md flex-col gap-4"
+      className="flex max-w-[calc(14*var(--space-9))] flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
         save.mutate();
       }}
     >
       <Field label="Tipo de alqueire padrão" hint="Pré-preenche as entradas em alqueire. Não altera valores já gravados.">
-        <Select value={draft.defaultAlqueireType} onValueChange={(value) => change({ defaultAlqueireType: value as AlqueireType })}>
+        <Select
+          value={draft.defaultAlqueireType}
+          onValueChange={(value) => change({ defaultAlqueireType: value as AlqueireType })}
+        >
           <SelectTrigger aria-label="Tipo de alqueire padrão">
             <SelectValue />
           </SelectTrigger>

@@ -18,8 +18,11 @@ export type UploadOptions = {
 export type UploadEntry<P> = {
   key: string;
   file: File;
-  /** queued à espera de vaga · uploading subindo · error falhou, à espera de nova tentativa */
-  status: 'queued' | 'uploading' | 'error';
+  /**
+   * queued à espera de vaga · uploading subindo · finishing subiu e espera o `complete` de quem usa (gravar,
+   * reler a lista), sem ocupar vaga · error falhou, à espera de nova tentativa
+   */
+  status: 'queued' | 'uploading' | 'finishing' | 'error';
   progress: number;
   /** O que quem usa associa ao arquivo ao enfileirá-lo (a prévia, por exemplo). */
   payload: P;
@@ -32,7 +35,10 @@ export type UploadQueueOptions<T, P> = {
   concurrency: number;
   /** Libera o dado associado quando o arquivo sai da fila ou o componente sai da tela. */
   release?: (payload: P) => void;
-  /** Envio concluído; o arquivo sai da fila quando a promessa devolvida termina. */
+  /**
+   * Envio concluído; o arquivo sai da fila quando a promessa devolvida termina. Enquanto ela corre, a
+   * entrada fica `finishing` e a vaga já é do próximo arquivo.
+   */
   complete: (result: T, entry: UploadEntry<P>) => void | Promise<void>;
 };
 
@@ -104,6 +110,9 @@ export function createUploadQueue<T, P>(initial: UploadQueueOptions<T, P>): Uplo
       .then(
         async (result) => {
           if (controller.signal.aborted) return;
+          // a vaga é do envio dos bytes: o que quem usa faz depois (gravar, reler) não segura a fila
+          update(entry.key, { status: 'finishing', progress: 100 });
+          pump();
           await options.complete(result, entry);
           if (controller.signal.aborted) return;
           controllers.delete(entry.key);

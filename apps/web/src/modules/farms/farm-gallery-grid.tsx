@@ -3,6 +3,7 @@ import {
   FARM_PHOTO_HEIC_MESSAGE,
   FARM_PHOTO_ORIGINAL_MAX_BYTES,
   FARM_GALLERY_NAME_MAX_LENGTH,
+  FARM_PHOTOS_PER_GALLERY_LIMIT,
   isHeicFilename,
   type FarmGallery,
   type FarmPhoto,
@@ -15,11 +16,14 @@ import {
   Input,
   MediaUploader,
   SelectionBar,
+  mobileTouchTarget,
+  removalNotice,
   type MediaItem,
   type MediaTileAction,
 } from '@crm/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useParams } from 'react-router';
 import { messageOf } from '../../lib/error-message.js';
 import { mediaId, mediaLoaded, recoverMediaUrl } from '../../lib/media-url-recovery.js';
 import { ErrorMessage } from '../../shell/error-message.js';
@@ -28,8 +32,8 @@ import { tenantQueryKey, useTenantSlug } from '../../shell/tenant-query.js';
 import { moveFarmPhotos, removeFarmPhotos, reorderFarmPhotos, setFarmCover, updateFarmPhoto } from './farms-api.js';
 import { FarmPhotoCaptionDialog } from './farm-photo-caption-dialog.js';
 import { FarmPhotoMoveDialog } from './farm-photo-move-dialog.js';
-import { galleryPhotosKey, useGalleryPhotos } from './gallery-photos.js';
-import { NEW_GALLERY, galleryUploads, useGalleryUploadsState } from './gallery-uploads.js';
+import { galleryPhotosKey, photoLabel, useGalleryPhotos } from './gallery-photos.js';
+import { NEW_GALLERY, galleryUploads, useGalleryUploadStatus, useGalleryUploadsState } from './gallery-uploads.js';
 
 // A grade de uma galeria (`docs/specs/fase-1-fazendas-galerias.md`): as fotos da galeria no
 // `MediaUploader`, ligado à fila de envio da galeria (`gallery-uploads.ts`), que gera as variantes,
@@ -47,8 +51,32 @@ export function GalleryTitle({ gallery }: { gallery: Pick<FarmGallery, 'name' | 
   );
 }
 
-/** Texto alternativo da miniatura: sem legenda, o nome da galeria e a posição ("Sede, foto 3"). */
-export const photoAlt = (galleryName: string, index: number) => `${galleryName}, foto ${index + 1}`;
+/**
+ * "Enviando 12 de 40", enquanto a fila da galeria tem fotos subindo, e "2 fotos com falha no envio" ao lado,
+ * se houver: no cartão do índice e no cabeçalho da grade. `uploadsKey` é a chave da fila (o id da galeria,
+ * ou `NEW_GALLERY` no vazio).
+ */
+export function GalleryUploadProgress({ uploadsKey }: { uploadsKey: string }) {
+  const slug = useTenantSlug();
+  const farmId = useParams().id ?? '';
+  const { done, total, failed } = useGalleryUploadStatus(slug, farmId, uploadsKey);
+  const sending = total - done - failed;
+  if (sending <= 0 && failed === 0) return null;
+  return (
+    <span className="flex flex-wrap gap-x-3 text-xs" role="status">
+      {sending > 0 && (
+        <span className="text-text-muted">
+          Enviando {done} de {total}
+        </span>
+      )}
+      {failed > 0 && (
+        <span className="text-status-danger-fg">
+          {failed === 1 ? '1 foto com falha no envio' : `${failed} fotos com falha no envio`}
+        </span>
+      )}
+    </span>
+  );
+}
 
 /** O selo da capa sobre a miniatura. */
 const COVER_BADGE = 'Capa';
@@ -97,13 +125,13 @@ export function FarmGalleryGrid({
   const photos = useGalleryPhotos(farmId, galleryId);
   const photosKey = galleryPhotosKey(slug, farmId, galleryId);
 
-  // A legenda é o `alt` da miniatura; sem ela, o nome da galeria e a posição.
+  // A foto é chamada pela legenda ou por "Sede, foto 3"; embaixo da miniatura, só a legenda.
   const galleryName = gallery?.name ?? name;
   const items: MediaItem[] = (photos.data?.items ?? []).map((photo, index) => ({
     id: photo.id,
     kind: 'photo',
-    name: photo.filename,
-    alt: photo.caption ?? photoAlt(galleryName, index),
+    name: photoLabel(photo, galleryName, index),
+    caption: photo.caption,
     thumbnail: photo.thumbUrl || undefined,
     ...(photo.isCover ? { badge: COVER_BADGE } : {}),
   }));
@@ -118,11 +146,10 @@ export function FarmGalleryGrid({
 
   const [captioning, setCaptioning] = useState<FarmPhoto | null>(null);
   const [actionFailure, setActionFailure] = useState<string | null>(null);
-  /** O "⋯" da foto na grade, para devolver o foco quando o diálogo da legenda fecha. */
+  const labelOf = (id: string) => items.find((item) => item.id === id)?.name;
+  /** O "⋯" da foto na grade, para devolver o foco quando o diálogo da legenda fecha (a legenda nova muda o rótulo). */
   const tileMenuOf = (photo: FarmPhoto) =>
-    Array.from(document.querySelectorAll<HTMLElement>('button')).find(
-      (button) => button.getAttribute('aria-label') === `Ações de ${photo.filename}`,
-    ) ?? null;
+    document.querySelector<HTMLElement>(`li[data-media-id="${photo.id}"] button[aria-label^="Ações de "]`);
   const photoOf = (item: MediaItem) => photos.data?.items.find((photo) => photo.id === item.id);
 
   /** A legenda grava, e a grade, o visualizador (mesma consulta) e o histórico da ficha releem. */
@@ -231,8 +258,7 @@ export function FarmGalleryGrid({
     }
   };
 
-  const subjectOf = (ids: string[]) =>
-    ids.length === 1 ? (photos.data?.items.find((photo) => photo.id === ids[0])?.filename ?? '1 foto') : `${ids.length} fotos`;
+  const subjectOf = (ids: string[]) => (ids.length === 1 ? (labelOf(ids[0]!) ?? '1 foto') : `${ids.length} fotos`);
 
   const tileActions = canEdit
     ? (item: MediaItem): MediaTileAction[] => {
@@ -245,46 +271,49 @@ export function FarmGalleryGrid({
           ...(photo.isCover
             ? []
             : [{ label: 'Usar como capa', icon: 'image' as const, onSelect: () => void chooseCover(photo) }]),
-          { label: 'Remover', icon: 'trash-2', onSelect: () => setRemoving({ ids: [photo.id], open: true }) },
+          { label: 'Remover', icon: 'trash-2', tone: 'danger', onSelect: () => setRemoving({ ids: [photo.id], open: true }) },
         ];
       }
     : undefined;
 
+  // O cabeçalho da grade é a linha do botão de envio do `MediaUploader`: com fotos, "Adicionar fotos" fica no
+  // fim dela, depois do "Selecionar" e do "⋯"; sem fotos, ela fica acima da área de envio.
+  const header = (onBack || gallery) && (
+    <>
+      {onBack && (
+        // no celular, o voltar tem a linha dele: o título não é espremido pelas ações
+        <div className="max-mobile:basis-full">
+          <Button variant="ghost" size="sm" icon="arrow-left" onClick={onBack}>
+            Todas as galerias
+          </Button>
+        </div>
+      )}
+      {gallery && (
+        // Um degrau acima das categorias de documento (h4 em `text-sm`): o título da galeria aberta é h3.
+        // 160 de mínimo no celular: antes de truncar o nome, o "Adicionar fotos" desce para a linha seguinte
+        <h3 className="m-0 min-w-0 flex-1 truncate text-body font-regular text-text-heading max-mobile:min-w-[calc(4*var(--space-10))]">
+          <GalleryTitle gallery={gallery} />
+        </h3>
+      )}
+      <GalleryUploadProgress uploadsKey={gallery?.id ?? NEW_GALLERY} />
+      {canEdit && items.length > 0 && !selecting && (
+        <Button ref={selectButton} variant="ghost" size="sm" className={mobileTouchTarget.bar} onClick={() => setSelecting(true)}>
+          Selecionar
+        </Button>
+      )}
+      {gallery && canEdit && actions}
+    </>
+  );
+
   return (
     // com a barra de seleção fixa no rodapé, o fim da grade ganha folga para não ficar sob ela
     <div className={selecting ? 'flex flex-col gap-5 pb-[calc(3*var(--space-10))]' : 'flex flex-col gap-5'}>
-      {(onBack || gallery) && (
-        <div className="flex items-center gap-3">
-          {onBack && (
-            <Button variant="ghost" size="sm" icon="arrow-left" onClick={onBack}>
-              Todas as galerias
-            </Button>
-          )}
-          {gallery && (
-            <h3 className="m-0 min-w-0 flex-1 truncate text-sm font-normal text-text-body">
-              <GalleryTitle gallery={gallery} />
-            </h3>
-          )}
-          {canEdit && items.length > 0 && !selecting && (
-            <Button
-              ref={selectButton}
-              variant="ghost"
-              size="sm"
-              className="max-mobile:h-control-height-lg"
-              onClick={() => setSelecting(true)}
-            >
-              Selecionar
-            </Button>
-          )}
-          {gallery && canEdit && actions}
-        </div>
-      )}
       {photos.isError && (
         <LoadFailedState inline title="Não foi possível carregar as fotos" onRetry={() => void photos.refetch()} />
       )}
       {(failure ?? actionFailure) && <ErrorMessage>{failure ?? actionFailure}</ErrorMessage>}
       {!gallery && !createdId && (
-        <Field label="Nome da galeria" error={nameError} className="max-w-96">
+        <Field label="Nome da galeria" error={nameError} className="max-w-[calc(4*var(--space-13))]">
           <Input
             value={name}
             maxLength={FARM_GALLERY_NAME_MAX_LENGTH}
@@ -298,6 +327,7 @@ export function FarmGalleryGrid({
         items={items}
         accept={FARM_PHOTO_ACCEPT}
         maxSize={FARM_PHOTO_ORIGINAL_MAX_BYTES}
+        maxFiles={FARM_PHOTOS_PER_GALLERY_LIMIT}
         screen={screenPhoto}
         onOpen={onOpenPhoto && ((item) => onOpenPhoto(item.id))}
         onReorder={canEdit ? (ids) => void reorder(ids) : undefined}
@@ -307,10 +337,13 @@ export function FarmGalleryGrid({
         tileActions={tileActions}
         onThumbnailError={(item) => recoverMediaUrl(queryClient, { queryKey: photosKey, media: mediaId(item.id, 'thumb') })}
         onThumbnailLoad={(item) => mediaLoaded(queryClient, mediaId(item.id, 'thumb'))}
+        header={header}
         uploadLabel="Adicionar fotos"
-        dropLabel="Arraste fotos para cá"
+        dropLabel={items.length > 0 ? 'Solte as fotos para enviar' : 'Arraste fotos para cá'}
         placeholder="Fotos da galeria"
-        disabled={!canEdit}
+        readOnly={!canEdit}
+        // a contagem do índice já é conhecida: molduras no lugar do falso vazio até a lista chegar
+        loadingCount={gallery && photos.isPending ? gallery.photoCount : 0}
       />
       {selecting && (
         <SelectionBar
@@ -319,6 +352,8 @@ export function FarmGalleryGrid({
               ? 'Nenhuma selecionada'
               : `${selectedIds.length} ${selectedIds.length === 1 ? 'selecionada' : 'selecionadas'}`
           }
+          onSelectAll={selectedIds.length < present.size ? () => setSelection(items.map((item) => item.id)) : undefined}
+          onClear={selectedIds.length > 0 ? () => setSelection([]) : undefined}
         >
           <Button
             variant="secondary"
@@ -364,7 +399,7 @@ export function FarmGalleryGrid({
         title={removing ? `Remover ${subjectOf(removing.ids)}?` : ''}
         description={
           removing &&
-          `Os arquivos serão apagados, sem possibilidade de recuperação.${
+          `${removalNotice(removing.ids.length)}${
             removing.ids.some((id) => photos.data?.items.find((photo) => photo.id === id)?.isCover)
               ? ' A capa da fazenda passa a ser a primeira foto da primeira galeria.'
               : ''

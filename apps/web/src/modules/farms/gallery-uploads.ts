@@ -1,4 +1,4 @@
-import { farmGalleryNameSchema, farmPhotoTypeOf } from '@crm/shared';
+import { type FarmPhotoList, farmGalleryNameSchema, farmPhotoTypeOf } from '@crm/shared';
 import { createMediaUploadQueue, type MediaUploadQueue } from '@crm/ui';
 import type { QueryClient } from '@tanstack/react-query';
 import { useCallback, useSyncExternalStore } from 'react';
@@ -6,6 +6,7 @@ import { messageOf } from '../../lib/error-message.js';
 import { tenantQueryKey } from '../../shell/tenant-query.js';
 import { uploadFile } from '../../storage/upload-file.js';
 import { attachFarmPhoto, createFarmGallery } from './farms-api.js';
+import { galleryPhotosKey } from './gallery-photos.js';
 import { generatePhotoVariants } from './photo-variants.js';
 
 // O envio de fotos de cada galeria, fora da árvore de componentes (`docs/specs/fase-1-fazendas-galerias.md`,
@@ -172,23 +173,40 @@ function createGalleryUploads(context: GalleryUploadsContext, key: string, notif
     return creation;
   }
 
+  /**
+   * Relê a lista e espera a foto gravada aparecer na grade aberta: o ladrilho só sai da fila quando a
+   * foto já está no lugar dele, sem sumir e reaparecer. Envios simultâneos cancelam a releitura um do
+   * outro; por isso a espera repete, com teto, enquanto a grade da galeria estiver na tela.
+   */
+  async function settle(galleryId: string, photoId: string | null) {
+    await refresh();
+    if (!photoId) return;
+    const queryKey = galleryPhotosKey(slug, farmId, galleryId);
+    const shown = () => queryClient.getQueryData<FarmPhotoList>(queryKey)?.items.some((photo) => photo.id === photoId) ?? false;
+    for (let attempt = 0; attempt < 3 && !shown(); attempt += 1) {
+      if (!queryClient.getQueryCache().find({ queryKey, exact: true })?.isActive()) return;
+      await queryClient.refetchQueries({ queryKey, exact: true }, { cancelRefetch: false });
+    }
+  }
+
   /** Cada foto é gravada na hora em que o envio dela termina, no lote da fila. */
   async function attach({ uploadId, galleryId }: UploadResult, filename: string, width?: number, height?: number) {
+    let photoId: string | null = null;
     try {
-      await attachFarmPhoto(slug, farmId, galleryId, {
+      ({ id: photoId } = await attachFarmPhoto(slug, farmId, galleryId, {
         uploadId,
         filename,
         // A prévia que não leu o tamanho devolve 0 ou nada: sem dimensão, em vez de um valor inválido.
         width: width || null,
         height: height || null,
         batchId: record.batchId,
-      });
+      }));
       patch({ failure: null });
     } catch (error) {
       patch({ failure: `“${filename}”: ${messageOf(error, 'Não foi possível gravar a foto.')}` });
     } finally {
-      // A lista de galerias (contagem e `preview`), as fotos de cada galeria e o histórico; a fila não espera a releitura.
-      void refresh();
+      // A lista de galerias (contagem e `preview`), as fotos de cada galeria e o histórico.
+      await settle(galleryId, photoId);
     }
   }
 

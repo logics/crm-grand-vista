@@ -225,7 +225,7 @@ Visualizador em modal, sem conhecer API: recebe itens já com URL.
 
 - Itens `{ id, kind: 'image' | 'pdf', src, title, subtitle?, caption? }`, índice atual, `onIndexChange`, `onClose`, `onDownload(item)`, `onOpenInNewTab(item)` e um slot `end` (o "Próxima galeria").
 - Fundo escuro, imagem ajustada à tela (sem zoom próprio; no celular, a pinça nativa); PDF num `<iframe>`; legenda abaixo da imagem.
-- Cabeçalho: título (nome ou legenda), subtítulo (nome da galeria), "3 de 8", "Baixar", "Abrir em nova aba", "Fechar". **Sem editar nem remover.**
+- Cabeçalho: título (a legenda ou "Sede, foto 3"), subtítulo (o nome do arquivo, como metadado; com legenda, "Sede · IMG_4821.jpg"), "3 de 8", "Baixar", "Abrir em nova aba", "Fechar". **Sem editar nem remover.**
 - ← → no teclado e deslize no toque; `Esc` fecha; foco preso no modal e devolvido ao gatilho ao fechar.
 - No fim dos itens, o slot `end` aparece no lugar do "→".
 - Stories (foto, retrato, PDF, legenda longa, último item com "Próxima galeria") e testes.
@@ -241,12 +241,12 @@ Visualizador em modal, sem conhecer API: recebe itens já com URL.
 
 ### Seção "Galerias" na ficha
 
-Registrada em `farmSections` **antes** de "Documentos", com a contagem de fotos no título ("Galerias · 230"). Visível com `fazendas.ver`; toda ação de escrita só com `fazendas.editar`. Não aparece em "nova fazenda".
+Registrada em `farmSections` **antes** de "Documentos", com as contagens de galerias e de fotos no título ("Galerias · 2 · 230 fotos"). Visível com `fazendas.ver`; toda ação de escrita só com `fazendas.editar`. Não aparece em "nova fazenda".
 
 - **Índice em cartões:** um cartão por galeria com a `preview` (ou o espaço em areia com o nome, nunca imagem inventada), nome e contagem ("Sede · 23"). Clicar abre a grade **no lugar**, com "← Todas as galerias" e `?gallery=<id>` na URL. Com **uma galeria só**, o índice é pulado e a grade aparece direto. Reordenar galerias pelo `ReorderableList` (arrastar e teclado); "Renomear" e "Apagar galeria" no "⋯" do cartão. Apagar com `ConfirmDialog`: "As 23 fotos desta galeria também serão apagadas, sem possibilidade de recuperação."
-- **Vazio num gesto:** sem galeria nenhuma, a seção é a área de envio com o campo "Nome da galeria" acima, pré-preenchido "Geral". Soltar ou escolher as fotos cria a galeria com o nome do campo e começa o envio. Sem `fazendas.editar`, o vazio diz só "Nenhuma foto cadastrada."
+- **Vazio num gesto:** sem galeria nenhuma, a seção é a área de envio com o campo "Nome da galeria" acima, pré-preenchido "Geral". Soltar ou escolher as fotos cria a galeria com o nome do campo e começa o envio. Sem `fazendas.editar`, o vazio é o `EmptyState` "Nenhuma foto cadastrada", sem controle de envio.
 - **Grade:** `MediaUploader` com `accept` e `maxSize` de `FARM_PHOTO_TYPES`, `onReorder`, o menu "⋯" (Editar legenda, Mover para…, Usar como capa, Remover), selo "Capa" na capa escolhida. Só imagens: a legenda aparece no visualizador e é o `alt` da miniatura (sem legenda, o nome da galeria e a posição).
-- **Seleção:** botão "Selecionar" liga o modo; barra fixa com "8 selecionadas · Mover para… · Remover · Cancelar"; `Esc` sai. "Mover para…" abre a lista das outras galerias da fazenda.
+- **Seleção:** botão "Selecionar" liga o modo; barra fixa com "8 selecionadas · Selecionar todas · Limpar" e "Mover para… · Remover · Cancelar"; Shift + clique marca o intervalo; `Esc` sai. "Mover para…" abre a lista das outras galerias da fazenda.
 - **Visualizador:** clicar na miniatura abre o `FileViewer` com as fotos **da galeria**, em `display`; `?media=<id>` na URL, e o "voltar" fecha. No fim, "Próxima galeria: Lavoura →" abre a seguinte na primeira foto (carregando a lista dela). "Baixar" pede a URL do original com `attachment`; "Abrir em nova aba" abre a `display`.
 - **Fila de envio:** num _store_ do módulo, fora da árvore de componentes, uma fila por galeria com o seu `batchId`, guardando referências aos `File`s. A seção só assina o estado: trocar de galeria **não** interrompe o envio, e o cartão da galeria mostra "Enviando 12 de 40". Cada foto concluída faz o seu `POST` na hora. Sair da ficha com envio em curso dispara o aviso de alteração não salva que já existe; recarregar ou fechar a aba, o `beforeunload`.
 - Miniaturas com `loading="lazy"` e a recuperação de URL vencida da `fase-1-r2`; a consulta das fotos com `staleTime` abaixo de 6 h.

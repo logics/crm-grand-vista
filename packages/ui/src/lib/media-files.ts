@@ -4,6 +4,7 @@
 // ele.
 
 import { formatBytes } from '@crm/shared';
+import type { ChangeEvent } from 'react';
 
 export { formatBytes };
 
@@ -81,3 +82,19 @@ export function truncateFileName(name: string, max = 40): string {
   const tail = room - head;
   return `${base.slice(0, head)}…${tail > 0 ? base.slice(-tail) : ''}${extension}`;
 }
+
+/**
+ * O `<input type="file">` escondido atrás de um botão de envio: vários arquivos, entregues a `onFiles`; a
+ * escolha é limpa depois, para escolher o mesmo arquivo de novo disparar outra vez. Quem usa põe `ref`,
+ * `accept`, `disabled` e o `aria-label`.
+ */
+export const hiddenFileInput = (onFiles: (files: File[]) => void) =>
+  ({
+    type: 'file',
+    multiple: true,
+    hidden: true,
+    onChange: (event: ChangeEvent<HTMLInputElement>) => {
+      onFiles(Array.from(event.target.files ?? []));
+      event.target.value = '';
+    },
+  }) as const;
