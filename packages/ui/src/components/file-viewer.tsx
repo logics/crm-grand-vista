@@ -119,7 +119,8 @@ export function FileViewer({
                 <DialogDescription className="truncate text-text-on-inverse/70">{item.subtitle}</DialogDescription>
               ) : null}
             </div>
-            <span aria-live="polite" className="gv-eyebrow text-text-on-inverse/70">
+            {/* informação, não rótulo: tamanho de texto pequeno, não o eyebrow de 10,5 */}
+            <span aria-live="polite" className="gv-num text-xs text-text-on-inverse/85">
               {current + 1} de {items.length}
             </span>
             <div className="flex items-center gap-2">

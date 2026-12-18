@@ -130,12 +130,13 @@ export function FarmPhotoViewer({
       }}
       // Ao fechar, o foco vai à miniatura da foto que estava na tela: depois de cruzar de galeria, a grade de
       // onde o visualizador abriu já saiu da tela.
-      focusAfterClose={(item) => document.querySelector<HTMLElement>(`li[aria-label="${CSS.escape(item.title)}"] button`)}
+      focusAfterClose={(item) => document.querySelector<HTMLElement>(`li[data-media-id="${CSS.escape(item.id)}"] button`)}
       error={failure}
       end={
         next && (
+          // ocupa o lugar do "Próximo": o mesmo peso dele, não o verde que some no palco escuro
           <Button
-            variant="primary"
+            variant="secondary"
             size="lg"
             iconRight="arrow-right"
             className="max-w-full min-w-0"

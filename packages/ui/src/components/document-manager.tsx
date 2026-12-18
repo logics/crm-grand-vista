@@ -3,7 +3,7 @@ import { cn } from '../lib/cn.js';
 import { documentKind } from '../lib/document-kind.js';
 import { formatBytes, type RejectedFile, screenFiles } from '../lib/media-files.js';
 import { matchesSearch } from '../lib/search-text.js';
-import { disabledControl, textLink } from '../lib/styles.js';
+import { disabledControl, mobileTouchTarget, textLink } from '../lib/styles.js';
 import { type UploadEntry, type UploadOptions, useUploadQueue } from '../lib/upload-queue.js';
 import {
   Dialog,
@@ -314,7 +314,7 @@ function DocumentGroup({ category, headingId, count, accept, disabled, onAdd, ch
         {/* alvo do foco quando o documento removido leva junto o botão que abriu a confirmação */}
         <h4 id={headingId} tabIndex={-1} className="text-sm font-semibold text-text-heading">
           <span id={nameId}>{category.name}</span>{' '}
-          <span className="font-regular text-text-faint">
+          <span className="font-regular text-text-muted">
             · <span className="gv-num">{count}</span>
           </span>
         </h4>
@@ -350,7 +350,7 @@ function DocumentGroup({ category, headingId, count, accept, disabled, onAdd, ch
       <ul aria-label={`Documentos de ${category.name}`} className="flex flex-col">
         {children}
       </ul>
-      {empty && <p className="m-0 py-4 text-sm text-text-faint">Nenhum documento nesta categoria.</p>}
+      {empty && <p className="m-0 py-4 text-sm text-text-muted">Nenhum documento nesta categoria.</p>}
     </section>
   );
 }
@@ -384,12 +384,15 @@ function DocumentRow({ name, contentType, meta, notes, actions, onOpen, disabled
             onClick={onOpen}
             className={cn(textLink, disabledControl, 'max-w-full justify-start text-left text-sm leading-snug')}
           >
-            <span className="truncate">{name}</span>
+            {/* até duas linhas no computador e inteiro no celular, quebrando em qualquer ponto: a extensão não some atrás das reticências */}
+            <span className="line-clamp-2 wrap-anywhere max-mobile:line-clamp-none">{name}</span>
           </button>
         ) : (
-          <span className="truncate text-sm font-medium leading-snug text-text-body">{name}</span>
+          <span className="line-clamp-2 text-sm font-medium leading-snug wrap-anywhere text-text-body max-mobile:line-clamp-none">
+            {name}
+          </span>
         )}
-        <span className="text-xs leading-snug text-text-faint">{meta}</span>
+        <span className="text-xs leading-snug text-text-muted">{meta}</span>
         {notes && <span className="text-xs leading-snug text-text-muted">{notes}</span>}
       </span>
       <span className="flex shrink-0 items-center gap-1">{actions}</span>
@@ -416,8 +419,9 @@ function QueueRow({ entry, disabled, onRemove, onRetry }: QueueRowProps) {
   );
 }
 
+/** Ação da linha: compacta no computador, alvo de toque de 48 no celular. */
 function RowAction(props: Omit<IconButtonProps, 'size' | 'variant'>) {
-  return <IconButton size="sm" variant="ghost" {...props} />;
+  return <IconButton size="sm" variant="ghost" className={mobileTouchTarget.square} {...props} />;
 }
 
 type EditDocumentDialogProps = {

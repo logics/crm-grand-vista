@@ -370,7 +370,7 @@ export function MediaUploader<T>({
   ].filter(Boolean);
 
   const hasMedia = items.length > 0 || queueEntries.length > 0;
-  const limitsText = limits.length > 0 && <span className="text-xs text-text-faint">{limits.join(' · ')}</span>;
+  const limitsText = limits.length > 0 && <span className="text-xs text-text-muted">{limits.join(' · ')}</span>;
   const uploadControls = !readOnly && (
     <>
       <Button
