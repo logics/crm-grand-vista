@@ -261,7 +261,7 @@ export function FarmGalleryGrid({
             </Button>
           )}
           {gallery && (
-            <h3 className="m-0 min-w-0 flex-1 truncate text-sm font-normal text-text-body">
+            <h3 className="m-0 min-w-0 flex-1 truncate text-sm font-regular text-text-body">
               <GalleryTitle gallery={gallery} />
             </h3>
           )}
@@ -284,7 +284,7 @@ export function FarmGalleryGrid({
       )}
       {(failure ?? actionFailure) && <ErrorMessage>{failure ?? actionFailure}</ErrorMessage>}
       {!gallery && !createdId && (
-        <Field label="Nome da galeria" error={nameError} className="max-w-96">
+        <Field label="Nome da galeria" error={nameError} className="max-w-[calc(4*var(--space-13))]">
           <Input
             value={name}
             maxLength={FARM_GALLERY_NAME_MAX_LENGTH}

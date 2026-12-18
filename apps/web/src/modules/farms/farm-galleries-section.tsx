@@ -99,7 +99,7 @@ function NameForm({ initial, submitLabel, onSubmit, onCancel }: NameFormProps) {
       }}
       className="flex flex-wrap items-start gap-3"
     >
-      <Field label="Nome da galeria" error={error} className="min-w-64 flex-1">
+      <Field label="Nome da galeria" error={error} className="min-w-[calc(16*var(--space-6))] flex-1">
         <Input
           autoFocus
           value={name}
@@ -135,7 +135,7 @@ const GalleryMenu = forwardRef<HTMLButtonElement, GalleryMenuProps>(function Gal
       <PopoverTrigger asChild>
         <IconButton ref={ref} icon="more-horizontal" label={`Ações de ${gallery.name}`} size="sm" />
       </PopoverTrigger>
-      <PopoverContent align="end" className="flex w-auto min-w-44 flex-col gap-1 p-2">
+      <PopoverContent align="end" className="flex w-auto min-w-[calc(4*var(--space-10))] flex-col gap-1 p-2">
         <PopoverClose asChild>
           <Button variant="ghost" size="sm" onClick={onRename}>
             Renomear
@@ -222,7 +222,7 @@ function GalleryCard({
         >
           <span
             aria-hidden="true"
-            className="grid h-12 w-16 shrink-0 place-items-center overflow-hidden rounded-media bg-surface-muted px-2 text-xs text-text-muted"
+            className="grid h-[calc(3*var(--space-6))] w-[calc(4*var(--space-6))] shrink-0 place-items-center overflow-hidden rounded-media bg-surface-muted px-2 text-xs text-text-muted"
           >
             {gallery.preview ? (
               <img

@@ -31,6 +31,7 @@ import {
   useBelowBreakpoint,
 } from '@crm/ui';
 import { useId, useMemo, useRef, useState } from 'react';
+import { filterWidth as width } from '../../listing/filter-width.js';
 import type { ListQueryState } from '../../listing/list-query.js';
 import { useTenantSlug } from '../../shell/tenant-query.js';
 import { resolveMunicipalities, searchMunicipalities } from '../municipalities/municipality-source.js';
@@ -92,15 +93,6 @@ function FixedMultiSelect<TId extends string>({
     />
   );
 }
-
-// Larguras dos campos pelos tokens (`--space-10` = 40px). `w-N` fora da escala do tema não gera CSS: o campo
-// ficaria do tamanho do conteúdo e o painel mudaria de altura a cada valor escolhido. No mobile, uma coluna.
-const width = {
-  wide: 'w-[calc(6*var(--space-10))] max-mobile:w-full max-mobile:min-w-0', // 240: papéis, cultura, período
-  person: 'w-[calc(5.5*var(--space-10))] max-mobile:w-full max-mobile:min-w-0', // 220: "Pessoa física e jurídica" cabe
-  regular: 'w-[calc(5*var(--space-10))] max-mobile:w-full max-mobile:min-w-0', // 200
-  region: 'w-[calc(7*var(--space-10))] max-mobile:w-full max-mobile:min-w-0', // 280: "Goiás (UF)" e "Rio Verde — GO" na mesma altura
-};
 
 const idList = (entries: { id: string }[]) => (entries.length > 0 ? entries.map((entry) => entry.id) : undefined);
 
@@ -173,7 +165,7 @@ export function ContactFilters({ query, update, filtered, clearFilters }: ListQu
             onChange={(selected) => update({ role: selected.length > 0 ? selected.map((option) => option.id) : undefined })}
           />
         </Field>
-        <Field label={fields.person_type.label} className={width.person}>
+        <Field label={fields.person_type.label} className={width.medium}>
           <Select
             value={query.personType ?? ANY}
             onValueChange={(value) => update({ personType: value === ANY ? undefined : (value as PersonType) })}
