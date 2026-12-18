@@ -3,6 +3,7 @@ import {
   FARM_PHOTO_HEIC_MESSAGE,
   FARM_PHOTO_ORIGINAL_MAX_BYTES,
   FARM_GALLERY_NAME_MAX_LENGTH,
+  FARM_PHOTOS_PER_GALLERY_LIMIT,
   isHeicFilename,
   type FarmGallery,
   type FarmPhoto,
@@ -336,6 +337,7 @@ export function FarmGalleryGrid({
         items={items}
         accept={FARM_PHOTO_ACCEPT}
         maxSize={FARM_PHOTO_ORIGINAL_MAX_BYTES}
+        maxFiles={FARM_PHOTOS_PER_GALLERY_LIMIT}
         screen={screenPhoto}
         onOpen={onOpenPhoto && ((item) => onOpenPhoto(item.id))}
         onReorder={canEdit ? (ids) => void reorder(ids) : undefined}
@@ -350,6 +352,8 @@ export function FarmGalleryGrid({
         dropLabel={items.length > 0 ? 'Solte as fotos para enviar' : 'Arraste fotos para cá'}
         placeholder="Fotos da galeria"
         readOnly={!canEdit}
+        // a contagem do índice já é conhecida: molduras no lugar do falso vazio até a lista chegar
+        loading={gallery && photos.isPending ? gallery.photoCount : 0}
       />
       {selecting && (
         <SelectionBar

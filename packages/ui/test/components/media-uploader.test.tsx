@@ -924,11 +924,46 @@ describe('MediaUploader — envio recolhido quando já há mídia', () => {
     expect(screen.queryByText('Solte as fotos para enviar')).not.toBeInTheDocument();
   });
 
-  it('a fila de envio aparece antes da mídia enviada, logo abaixo do botão que a encheu', async () => {
+  it('carregando, molduras em areia no lugar do vazio: nada de "Área de envio" enquanto a lista não chega', () => {
+    const { rerender } = render(<MediaUploader upload={fakeUpload().upload} loading={3} header={<h3>Sede</h3>} />);
+    const status = screen.getByRole('status', { name: 'Carregando mídia' });
+    expect(status.querySelectorAll('[data-slot="media-placeholder"]')).toHaveLength(3);
+    expect(screen.queryByRole('region', { name: 'Área de envio' })).not.toBeInTheDocument();
+    // o botão de envio já fica no cabeçalho, onde ficará com a mídia
+    expect(screen.getByRole('heading', { name: 'Sede' }).closest('[data-slot="media-uploader-header"]')).toContainElement(
+      screen.getByRole('button', { name: 'Enviar fotos' }),
+    );
+
+    // a contagem é teto de 8 molduras
+    rerender(<MediaUploader upload={fakeUpload().upload} loading={40} />);
+    expect(document.querySelectorAll('[data-slot="media-placeholder"]')).toHaveLength(8);
+
+    rerender(<MediaUploader upload={fakeUpload().upload} loading={0} />);
+    expect(screen.queryByRole('status', { name: 'Carregando mídia' })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Área de envio' })).toBeInTheDocument();
+  });
+
+  it('perto do teto, o cabeçalho diz quantos ainda cabem; no teto, o envio desliga e diz por quê', () => {
+    const { rerender } = render(<MediaUploader upload={fakeUpload().upload} items={items} maxFiles={100} />);
+    expect(screen.queryByText(/^Cabe/)).not.toBeInTheDocument();
+
+    rerender(<MediaUploader upload={fakeUpload().upload} items={items} maxFiles={items.length + 2} />);
+    expect(screen.getByText('Cabem mais 2 arquivos')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enviar fotos' })).toBeEnabled();
+
+    rerender(<MediaUploader upload={fakeUpload().upload} items={items} maxFiles={items.length + 1} />);
+    expect(screen.getByText('Cabe mais 1 arquivo')).toBeInTheDocument();
+
+    rerender(<MediaUploader upload={fakeUpload().upload} items={items} maxFiles={items.length} />);
+    expect(screen.getByText(`Limite de ${items.length} arquivos atingido`)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enviar fotos' })).toBeDisabled();
+  });
+
+  it('a fila de envio vem depois da mídia enviada: o ladrilho concluído vira foto no mesmo ponto da grade', async () => {
     render(<MediaUploader upload={fakeUpload().upload} items={items} />);
     await chooseFiles(photo('pivo.jpg'));
     const queue = screen.getByRole('list', { name: 'Envios em andamento' });
-    expect(queue.compareDocumentPosition(sent())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(sent().compareDocumentPosition(queue)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it('somente leitura: sem botão, sem área de envio e sem aceitar o que é solto', () => {

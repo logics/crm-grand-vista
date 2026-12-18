@@ -3,6 +3,7 @@ import {
   Button,
   ConfirmDialog,
   Field,
+  EmptyState,
   IconButton,
   Input,
   Popover,
@@ -418,8 +419,17 @@ export function FarmGalleriesSection() {
     <GalleryMenu gallery={gallery} onRename={() => setRenamingId(gallery.id)} onDelete={() => setDeleting(gallery)} />
   );
 
-  // Sem permissão de editar e sem galeria: nada a enviar.
-  if (empty && !canEdit) return <p className="m-0 text-sm text-text-muted">Nenhuma foto cadastrada.</p>;
+  // Sem permissão de editar e sem galeria: nada a enviar, o vazio só diz que não há fotos.
+  if (empty && !canEdit) {
+    return (
+      <EmptyState
+        compact
+        icon="image"
+        title="Nenhuma foto cadastrada"
+        description="As fotos enviadas para a fazenda aparecem aqui, em galerias."
+      />
+    );
+  }
 
   return (
     <div className="flex flex-col gap-5">

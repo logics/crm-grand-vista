@@ -140,6 +140,17 @@ describe('DocumentManager — abrir', () => {
     expect(onOpen).toHaveBeenCalledWith(documents[0]);
   });
 
+  it('todo nome tem a cor do corpo; o que abre se distingue pelo sublinhado, não por outra cor', () => {
+    render(
+      <DocumentManager categories={categories} documents={documents} onOpen={vi.fn()} canOpen={({ id }) => id === 'matricula'} />,
+    );
+    const opens = open('matricula-12345.pdf')!;
+    const plain = within(screen.getByRole('listitem', { name: 'certidao-itr.pdf' })).getByText('certidao-itr.pdf');
+    expect(opens).toHaveClass('text-text-body', 'underline');
+    expect(plain).toHaveClass('text-text-body');
+    expect(plain).not.toHaveClass('underline');
+  });
+
   it('sem canOpen ou sem onOpen, nenhum nome é botão', () => {
     const { rerender } = render(<DocumentManager categories={categories} documents={documents} onOpen={vi.fn()} />);
     expect(screen.queryAllByRole('button', { name: /^Abrir / })).toEqual([]);

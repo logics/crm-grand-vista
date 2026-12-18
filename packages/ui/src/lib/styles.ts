@@ -17,6 +17,12 @@ export const textLink = `inline-flex cursor-pointer items-center gap-1 rounded-x
  */
 export const quietButton = `inline-flex cursor-pointer items-center gap-2 rounded-xs transition-control hover:text-text-body ${focusRing}`;
 
+/**
+ * Link discreto, numa lista onde só alguns itens abrem: o texto na cor do corpo, como os vizinhos que
+ * não abrem, sublinhado em cinza discreto; no hover, o sublinhado e o texto ganham a cor de link.
+ */
+export const quietLink = `inline-flex cursor-pointer items-center gap-1 rounded-xs font-medium text-text-body underline decoration-text-faint underline-offset-2 transition-control hover:text-text-link hover:decoration-text-link ${focusRing}`;
+
 /** Controle desabilitado: esmaecido e sem clique. */
 export const disabledControl =
   'disabled:cursor-not-allowed disabled:opacity-45 data-disabled:cursor-not-allowed data-disabled:opacity-45';

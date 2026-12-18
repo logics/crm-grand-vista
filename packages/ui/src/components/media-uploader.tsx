@@ -258,6 +258,11 @@ export type MediaUploaderProps<T> = Omit<ComponentProps<'div'>, 'children'> & {
   header?: ReactNode;
   /** Somente leitura (quem não pode enviar): sem botão, sem área de envio e sem aceitar o que é solto. */
   readOnly?: boolean;
+  /**
+   * A lista ainda não chegou: quantos itens são esperados (a contagem já conhecida). Mostra até 8
+   * molduras em areia no lugar do vazio, que seria falso; 0 ou ausente, sem carregamento.
+   */
+  loading?: number;
   disabled?: boolean;
 };
 
@@ -286,6 +291,7 @@ export function MediaUploader<T>({
   placeholder = 'Fotos da propriedade',
   header,
   readOnly = false,
+  loading = 0,
   disabled = false,
   id,
   'aria-describedby': ariaDescribedBy,
@@ -382,7 +388,20 @@ export function MediaUploader<T>({
     maxFiles !== undefined && `até ${maxFiles} arquivos`,
   ].filter(Boolean);
 
-  const hasMedia = items.length > 0 || queueEntries.length > 0;
+  // carregando conta como mídia: o envio já fica no cabeçalho, onde estará quando a lista chegar
+  const placeholders = items.length === 0 ? Math.min(loading, 8) : 0;
+  const hasMedia = items.length > 0 || queueEntries.length > 0 || placeholders > 0;
+  // o teto anunciado antes de escolher: perto dele, quantos ainda cabem; nele, o envio desliga
+  const remaining = maxFiles === undefined ? null : maxFiles - items.length - queueEntries.length;
+  const full = remaining !== null && remaining <= 0;
+  const capacityText =
+    remaining === null || remaining > Math.max(10, maxFiles! / 10)
+      ? null
+      : full
+        ? `Limite de ${maxFiles} arquivos atingido`
+        : remaining === 1
+          ? 'Cabe mais 1 arquivo'
+          : `Cabem mais ${remaining} arquivos`;
   const limitsText = limits.length > 0 && <span className="text-xs text-text-muted">{limits.join(' · ')}</span>;
   const uploadControls = !readOnly && (
     <>
@@ -391,7 +410,7 @@ export function MediaUploader<T>({
         variant="secondary"
         size={hasMedia ? 'sm' : 'md'}
         icon="upload"
-        disabled={disabled}
+        disabled={disabled || full}
         onClick={() => input.current?.click()}
         {...control}
       >
@@ -432,7 +451,12 @@ export function MediaUploader<T>({
       {(header || (hasMedia && uploadControls)) && (
         <div data-slot="media-uploader-header" className="flex flex-wrap items-center gap-3">
           {header}
-          {hasMedia && uploadControls && <div className="ml-auto flex items-center gap-3">{uploadControls}</div>}
+          {hasMedia && uploadControls && (
+            <div className="ml-auto flex items-center gap-3">
+              {capacityText && <span className="text-xs text-text-muted">{capacityText}</span>}
+              {uploadControls}
+            </div>
+          )}
         </div>
       )}
 
@@ -475,12 +499,15 @@ export function MediaUploader<T>({
 
       <RejectedFiles files={rejected} />
 
-      {queueEntries.length > 0 && (
-        <ul aria-label="Envios em andamento" className={tileGrid}>
-          {queueEntries.map((entry) => (
-            <QueueTile key={entry.key} entry={entry} disabled={disabled} onRemove={queue.remove} onRetry={queue.retry} />
-          ))}
-        </ul>
+      {placeholders > 0 && (
+        <div role="status" aria-label="Carregando mídia">
+          <span className="sr-only">Carregando…</span>
+          <div aria-hidden="true" className={tileGrid}>
+            {Array.from({ length: placeholders }, (_, index) => (
+              <span key={index} data-slot="media-placeholder" className={cn(mediaFrame, 'aspect-4/3')} />
+            ))}
+          </div>
+        </div>
       )}
 
       {items.length > 0 && (
@@ -542,6 +569,15 @@ export function MediaUploader<T>({
                 )
               }
             />
+          ))}
+        </ul>
+      )}
+
+      {/* depois da mídia enviada: o ladrilho concluído vira foto no mesmo ponto da grade, sem salto */}
+      {queueEntries.length > 0 && (
+        <ul aria-label="Envios em andamento" className={tileGrid}>
+          {queueEntries.map((entry) => (
+            <QueueTile key={entry.key} entry={entry} disabled={disabled} onRemove={queue.remove} onRetry={queue.retry} />
           ))}
         </ul>
       )}

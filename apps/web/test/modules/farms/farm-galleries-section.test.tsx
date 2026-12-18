@@ -19,6 +19,8 @@ vi.mock('../../../src/storage/upload-file.js', () => ({ uploadFile }));
 
 /** Quando definida, o POST de anexar foto espera por ela: a gravação fica em voo o tempo que o teste quiser. */
 let attachGate: Promise<void> | null = null;
+/** Segura a leitura da lista de fotos: o que a tela mostra enquanto a releitura não chega. */
+let photosGate: Promise<void> | null = null;
 const photoWrites: { photoId: string; caption: string | null }[] = [];
 const coverWrites: string[] = [];
 /** Quando definida, o PATCH da legenda é recusado com esta mensagem. */
@@ -88,7 +90,10 @@ function open(
       const url = new URL(request?.url ?? String(input));
       const method = request?.method ?? init?.method ?? 'GET';
       const photosPath = url.pathname.match(/\/galleries\/([^/]+)\/photos$/);
-      if (method === 'GET' && photosPath) return json({ items: photosOf[photosPath[1]!] ?? [] });
+      if (method === 'GET' && photosPath) {
+        await photosGate;
+        return json({ items: photosOf[photosPath[1]!] ?? [] });
+      }
       const photoPatch = url.pathname.match(/\/farms\/f1\/photos\/([^/]+)$/);
       if (method === 'PATCH' && photoPatch) {
         const sent = JSON.parse(request ? await request.clone().text() : String(init?.body)) as { caption: string | null };
@@ -198,6 +203,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   attachGate = null;
+  photosGate = null;
   // a fila de envio mora fora da árvore: um teste não herda a do anterior
   disposeFarmUploads('grand-vista', 'f1');
 });
@@ -490,6 +496,52 @@ describe('seção "Galerias" da ficha da fazenda', () => {
     expect(attached[0]!.galleryId).toBe('g1');
   });
 
+  it('enquanto as fotos da galeria carregam, molduras no lugar do falso vazio', async () => {
+    open([gallery('g1', 'Sede', 2), gallery('g2', 'Lavoura', 0)], undefined, undefined, {
+      g1: [photo('p1', 'IMG_1.jpg'), photo('p2', 'IMG_2.jpg')],
+    });
+    let release!: () => void;
+    photosGate = new Promise<void>((resolve) => (release = resolve));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Abrir Sede' }));
+
+    expect(await screen.findByRole('status', { name: 'Carregando mídia' })).toBeInTheDocument();
+    expect(screen.queryByText('Arraste fotos para cá')).not.toBeInTheDocument();
+    release();
+    expect(await screen.findByRole('listitem', { name: 'Sede, foto 2' })).toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: 'Carregando mídia' })).not.toBeInTheDocument();
+  });
+
+  it('o teto de 300 fotos é anunciado antes do envio; perto dele, o cabeçalho diz quantas ainda cabem', async () => {
+    const full = Array.from({ length: 295 }, (_, n) => photo(`p${n}`, `IMG_${n}.jpg`));
+    open([gallery('g1', 'Sede', 0), gallery('g2', 'Lavoura', 295)], undefined, undefined, { g2: full });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Abrir Sede' }));
+    expect(await screen.findByText(/até 300 arquivos/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Todas as galerias/ }));
+    await user.click(await screen.findByRole('button', { name: 'Abrir Lavoura' }));
+    expect(await screen.findByText('Cabem mais 5 arquivos')).toBeInTheDocument();
+  });
+
+  it('o ladrilho do envio só sai da fila quando a foto já está na grade: nada some e reaparece', async () => {
+    const { attached } = open([gallery('g1', 'Sede', 1)], undefined, undefined, { g1: [photo('p0', 'IMG_0.jpg')] });
+    const user = userEvent.setup();
+    expect(await screen.findByRole('listitem', { name: 'Sede, foto 1' })).toBeInTheDocument();
+    let release!: () => void;
+    photosGate = new Promise<void>((resolve) => (release = resolve));
+
+    await choose(user, jpeg('IMG_1.jpg'));
+    await waitFor(() => expect(attached).toHaveLength(1));
+    // gravada, mas a lista ainda não voltou: o ladrilho continua na fila
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(within(screen.getByRole('list', { name: 'Envios em andamento' })).getAllByRole('listitem')).toHaveLength(1);
+
+    release();
+    expect(await screen.findByRole('listitem', { name: 'Sede, foto 2' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('list', { name: 'Envios em andamento' })).not.toBeInTheDocument());
+  });
+
   it('vazio com ?view=index na URL (depois de apagar a última galeria): a grade não sai da tela no meio do lote', async () => {
     const { attached, router } = open([], undefined, '/e/grand-vista/farms/f1?view=index');
     const user = userEvent.setup();
@@ -557,9 +609,9 @@ describe('seção "Galerias" da ficha da fazenda', () => {
     expect(photoReads().length).toBe(before + 1);
   });
 
-  it('sem fazendas.editar e sem galeria, diz "Nenhuma foto cadastrada." e não oferece envio', async () => {
+  it('sem fazendas.editar e sem galeria, o vazio diz "Nenhuma foto cadastrada" e não oferece envio', async () => {
     open([], ['fazendas.ver']);
-    expect(await screen.findByText('Nenhuma foto cadastrada.')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Nenhuma foto cadastrada' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Adicionar fotos' })).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Nome da galeria' })).not.toBeInTheDocument();
   });

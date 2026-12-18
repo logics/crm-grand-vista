@@ -194,6 +194,17 @@ export const SomenteLeituraVazio: Story = {
   args: { readOnly: true, placeholder: 'Fotos da galeria' },
 };
 
+/** A lista ainda não chegou: molduras em areia (a contagem já conhecida) no lugar do vazio, que seria falso. */
+export const Carregando: Story = {
+  args: { loading: 5, uploadLabel: 'Adicionar fotos' },
+};
+
+/** Perto do teto, o cabeçalho diz quantos arquivos ainda cabem. */
+export const PertoDoTeto: Story = {
+  name: 'Perto do teto',
+  args: { items: gallery, maxFiles: gallery.length + 3, uploadLabel: 'Adicionar fotos' },
+};
+
 export const Desabilitado: Story = {
   args: { items: gallery, onReorder: fn(), onRemove: fn(), disabled: true },
 };

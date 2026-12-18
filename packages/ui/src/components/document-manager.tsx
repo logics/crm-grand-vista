@@ -3,7 +3,7 @@ import { cn } from '../lib/cn.js';
 import { documentKind } from '../lib/document-kind.js';
 import { formatBytes, type RejectedFile, screenFiles } from '../lib/media-files.js';
 import { matchesSearch } from '../lib/search-text.js';
-import { disabledControl, mobileTouchTarget, textLink } from '../lib/styles.js';
+import { disabledControl, mobileTouchTarget, quietLink } from '../lib/styles.js';
 import { type UploadEntry, type UploadOptions, useUploadQueue } from '../lib/upload-queue.js';
 import {
   Dialog,
@@ -503,7 +503,7 @@ function DocumentRow({ name, contentType, meta, notes, actions, onOpen, disabled
             aria-label={`Abrir ${name}`}
             disabled={disabled}
             onClick={onOpen}
-            className={cn(textLink, disabledControl, 'max-w-full justify-start text-left text-sm leading-snug')}
+            className={cn(quietLink, disabledControl, 'max-w-full justify-start text-left text-sm leading-snug')}
           >
             {/* até duas linhas no computador e inteiro no celular, quebrando em qualquer ponto: a extensão não some atrás das reticências */}
             <span className="line-clamp-2 wrap-anywhere max-mobile:line-clamp-none">{name}</span>
