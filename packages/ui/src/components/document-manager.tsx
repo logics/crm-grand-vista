@@ -134,10 +134,25 @@ export function DocumentManager<T>({
     complete: (result, { file, payload: categoryId }) => onUploaded?.(result, { file, categoryId }),
   });
 
-  const add = (category: DocumentCategory, files: File[]) => {
+  // "Adicionar documentos": os arquivos primeiro, a categoria depois (no diálogo, se houver mais de uma ativa)
+  const addInput = useRef<HTMLInputElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const [choosing, setChoosing] = useState<{ files: File[]; open: boolean } | null>(null);
+  const activeCategories = categories.filter((category) => category.active !== false);
+  const canAdd = !!upload && activeCategories.length > 0;
+
+  /** Triagem de tipo e tamanho: as recusas vão para a lista de recusados, o resto segue. */
+  const screen = (files: File[]) => {
     const screened = screenFiles(files, { accept, maxSize });
     setRejected(screened.rejected);
-    queue.add(screened.accepted, () => category.id);
+    return screened.accepted;
+  };
+  const add = (category: DocumentCategory, files: File[]) => queue.add(screen(files), () => category.id);
+  const addUncategorized = (files: File[]) => {
+    const accepted = screen(files);
+    if (accepted.length === 0) return;
+    if (activeCategories.length === 1) queue.add(accepted, () => activeCategories[0]!.id);
+    else setChoosing({ files: accepted, open: true });
   };
 
   // categoria inativa só aparece com documento (o documento nunca some da tela)
@@ -151,20 +166,59 @@ export function DocumentManager<T>({
       documents: documents.filter((item) => item.categoryId === category.id && matchesSearch(item.name, query)),
       entries: queue.entries.filter((entry) => entry.payload === category.id && matchesSearch(entry.file.name, query)),
     }))
-    // na busca, só os grupos com resultado
-    .filter((group) => !query.trim() || group.documents.length > 0 || group.entries.length > 0);
+    // só os grupos com documento ou envio: categoria vazia não repete o vazio (na busca, só os com resultado)
+    .filter((group) => group.documents.length > 0 || group.entries.length > 0);
+  const empty = documents.length === 0 && queue.entries.length === 0;
+
+  const addDocumentsButton = canAdd && (
+    <Button
+      ref={addButton}
+      variant="secondary"
+      icon="plus"
+      disabled={disabled}
+      className={cn(mobileTouchTarget.bar, 'max-mobile:w-full')}
+      onClick={() => addInput.current?.click()}
+    >
+      Adicionar documentos
+    </Button>
+  );
 
   return (
     <div data-slot="document-manager" className={cn('flex flex-col gap-7', className)} {...props}>
-      <Input
-        pill
-        icon="search"
-        type="search"
-        placeholder="Buscar documentos"
-        aria-label="Buscar documentos"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-      />
+      {/* sem documento, nada a buscar: o vazio traz o "Adicionar documentos" */}
+      {visibleCategories.length > 0 && !empty && (documents.length > 0 || addDocumentsButton) && (
+        <div className="flex flex-wrap items-center gap-4">
+          {documents.length > 0 && (
+            <Input
+              pill
+              icon="search"
+              type="search"
+              placeholder="Buscar documentos"
+              aria-label="Buscar documentos"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              className="min-w-[calc(4*var(--space-12))] flex-1"
+            />
+          )}
+          {addDocumentsButton}
+        </div>
+      )}
+      {canAdd && (
+        <input
+          ref={addInput}
+          type="file"
+          multiple
+          hidden
+          accept={accept || undefined}
+          disabled={disabled}
+          aria-label="Selecionar documentos"
+          onChange={(event) => {
+            addUncategorized(Array.from(event.target.files ?? []));
+            // limpa a seleção: escolher o mesmo arquivo de novo dispara outra vez
+            event.target.value = '';
+          }}
+        />
+      )}
 
       <RejectedFiles files={rejected} />
 
@@ -180,6 +234,14 @@ export function DocumentManager<T>({
           icon="file-text"
           title="Nenhuma categoria de documento"
           description="Cadastre as categorias da empresa para organizar os documentos."
+        />
+      ) : empty ? (
+        <EmptyState
+          compact
+          icon="file-text"
+          title="Nenhum documento"
+          description="Matrícula, CAR, laudos e mapas da propriedade ficam aqui, separados por categoria."
+          action={addDocumentsButton || undefined}
         />
       ) : groups.length === 0 ? (
         <EmptyState
@@ -265,12 +327,26 @@ export function DocumentManager<T>({
         confirmLabel="Remover"
         confirmIcon="trash-2"
         onConfirm={() => removal && onRemove?.(removal.document)}
-        // o botão que abriu o diálogo saiu da lista com o documento: o foco vai para o título da categoria
+        // o botão que abriu o diálogo saiu da lista com o documento: o foco vai para o título da categoria,
+        // ou para "Adicionar documentos" se a categoria saiu junto (era o último documento dela)
         focusAfterConfirm={() => {
           const category = categories.find((item) => item.id === removal?.document.categoryId);
-          return category && document.getElementById(headingId(category));
+          return (category && document.getElementById(headingId(category))) || addButton.current;
         }}
       />
+
+      <Dialog open={choosing?.open ?? false} onOpenChange={(open) => setChoosing((current) => current && { ...current, open })}>
+        {choosing && (
+          <ChooseCategoryDialog
+            files={choosing.files}
+            categories={activeCategories}
+            onChoose={(category) => {
+              queue.add(choosing.files, () => category.id);
+              setChoosing({ ...choosing, open: false });
+            }}
+          />
+        )}
+      </Dialog>
 
       <Dialog open={editing?.open ?? false} onOpenChange={(open) => setEditing((current) => current && { ...current, open })}>
         {editing && (
@@ -287,6 +363,51 @@ export function DocumentManager<T>({
         )}
       </Dialog>
     </div>
+  );
+}
+
+type ChooseCategoryDialogProps = {
+  files: File[];
+  /** As categorias ativas, na ordem da empresa. */
+  categories: DocumentCategory[];
+  onChoose: (category: DocumentCategory) => void;
+};
+
+/** "Até três nomes" do que vai ser enviado: "laudo.pdf" ou "5 documentos: a.pdf, b.pdf, c.pdf e mais 2". */
+function filesSummary(files: File[]) {
+  if (files.length === 1) return files[0]!.name;
+  const names = files
+    .slice(0, 3)
+    .map((file) => file.name)
+    .join(', ');
+  return `${files.length} documentos: ${names}${files.length > 3 ? ` e mais ${files.length - 3}` : ''}`;
+}
+
+/** Depois de escolher os arquivos, a categoria em que entram: um clique, sem confirmar. */
+function ChooseCategoryDialog({ files, categories, onChoose }: ChooseCategoryDialogProps) {
+  return (
+    <DialogContent>
+      <DialogHeader>
+        <DialogTitle>Em qual categoria?</DialogTitle>
+        <DialogDescription className="wrap-anywhere">{filesSummary(files)}</DialogDescription>
+      </DialogHeader>
+      <DialogBody>
+        <ul aria-label="Categorias" className="flex flex-col gap-2">
+          {categories.map((category) => (
+            <li key={category.id}>
+              <Button variant="secondary" block className="justify-start" onClick={() => onChoose(category)}>
+                {category.name}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </DialogBody>
+      <DialogFooter>
+        <DialogClose asChild>
+          <Button variant="ghost">Cancelar</Button>
+        </DialogClose>
+      </DialogFooter>
+    </DialogContent>
   );
 }
 

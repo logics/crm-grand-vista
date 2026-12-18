@@ -324,8 +324,21 @@ export function MediaUploader<T>({
     disabled: disabled || selectable,
   });
 
-  const toggleSelection = (id: string) =>
-    onSelectionChange?.(selectedIds.includes(id) ? selectedIds.filter((other) => other !== id) : [...selectedIds, id]);
+  // o último item clicado é a âncora do intervalo: Shift + clique leva o intervalo inteiro ao estado novo do clicado
+  const selectionAnchor = useRef<string | null>(null);
+  const toggleSelection = (id: string, range: boolean) => {
+    const select = !selectedIds.includes(id);
+    const ids = reorder.ordered.map((item) => item.id);
+    const from = range && selectionAnchor.current !== null ? ids.indexOf(selectionAnchor.current) : -1;
+    const to = ids.indexOf(id);
+    const span = from === -1 ? [id] : ids.slice(Math.min(from, to), Math.max(from, to) + 1);
+    selectionAnchor.current = id;
+    onSelectionChange?.(
+      select
+        ? [...selectedIds, ...span.filter((other) => !selectedIds.includes(other))]
+        : selectedIds.filter((other) => !span.includes(other)),
+    );
+  };
 
   const add = (files: File[]) => {
     const refused: RejectedFile[] = [];
@@ -481,7 +494,11 @@ export function MediaUploader<T>({
               onOpen={onOpen && (() => onOpen(item))}
               selection={
                 selectable
-                  ? { checked: selectedIds.includes(item.id), onToggle: () => toggleSelection(item.id), disabled }
+                  ? {
+                      checked: selectedIds.includes(item.id),
+                      onToggle: (range) => toggleSelection(item.id, range),
+                      disabled,
+                    }
                   : undefined
               }
               moving={reorder.movingId === item.id}
@@ -654,8 +671,8 @@ type MediaTileProps = Omit<ComponentProps<'li'>, 'children'> & {
   start?: ReactNode;
   /** Botão no canto superior direito da miniatura. */
   end?: ReactNode;
-  /** Modo de seleção: a caixa no canto superior esquerdo no lugar da alça, e o clique na miniatura alterna. */
-  selection?: { checked: boolean; onToggle: () => void; disabled: boolean };
+  /** Modo de seleção: a caixa no canto superior esquerdo no lugar da alça, e o clique na miniatura alterna (`range` com Shift). */
+  selection?: { checked: boolean; onToggle: (range: boolean) => void; disabled: boolean };
   /** Item sendo movido: anel dourado. */
   moving?: boolean;
   /** Situação sob o nome: progresso, falha. */
@@ -699,7 +716,7 @@ function MediaTile({
             aria-hidden="true"
             disabled={selection.disabled}
             className="absolute inset-0 cursor-pointer rounded-media"
-            onClick={selection.onToggle}
+            onClick={(event) => selection.onToggle(event.shiftKey)}
           />
         )}
         {onOpen && !selection && (
@@ -727,7 +744,11 @@ function MediaTile({
               checked={selection.checked}
               disabled={selection.disabled}
               className={mobileTouchTarget.square}
-              onCheckedChange={selection.onToggle}
+              // o clique (e não `onCheckedChange`) traz o Shift; Espaço chega aqui como clique também
+              onClick={(event) => {
+                event.preventDefault();
+                selection.onToggle(event.shiftKey);
+              }}
             />
           </div>
         ) : (

@@ -2,6 +2,7 @@
 import '../support/dom.js';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Field, type MediaItem, MediaUploader, createMediaUploadQueue } from '../../src/index.js';
 import { classesWithoutCss } from '../support/classes.js';
@@ -815,6 +816,44 @@ describe('MediaUploader — modo de seleção', () => {
     expect(onSelectionChange).toHaveBeenCalledExactlyOnceWith(['pivo']);
     expect(onOpen).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: /^Abrir / })).not.toBeInTheDocument();
+  });
+
+  it('Shift + clique marca o intervalo desde o último clicado, na ordem da grade', async () => {
+    const five: MediaItem[] = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, kind: 'photo', name: `${id}.jpg` }));
+    function Selectable() {
+      const [selected, setSelected] = useState<string[]>([]);
+      return <MediaUploader upload={upload} items={five} selectable selectedIds={selected} onSelectionChange={setSelected} />;
+    }
+    const user = userEvent.setup();
+    render(<Selectable />);
+    const box = (id: string) => screen.getByRole('checkbox', { name: `Selecionar ${id}.jpg` });
+    const checked = () =>
+      five.filter(({ id }) => (box(id) as HTMLButtonElement).getAttribute('data-state') === 'checked').map(({ id }) => id);
+
+    await user.click(box('b'));
+    await user.keyboard('{Shift>}');
+    await user.click(box('d'));
+    await user.keyboard('{/Shift}');
+    expect(checked()).toEqual(['b', 'c', 'd']);
+
+    // pela miniatura também, e de volta: desmarcar com Shift desmarca o intervalo
+    const area = (id: string) =>
+      within(sent())
+        .getByRole('listitem', { name: `${id}.jpg` })
+        .querySelector('button[aria-hidden="true"]')!;
+    await user.keyboard('{Shift>}');
+    await user.click(area('b'));
+    await user.keyboard('{/Shift}');
+    expect(checked()).toEqual([]);
+  });
+
+  it('Shift sem clique anterior alterna só o item', async () => {
+    const user = userEvent.setup();
+    const onSelectionChange = vi.fn();
+    render(<MediaUploader upload={upload} items={items} selectable selectedIds={[]} onSelectionChange={onSelectionChange} />);
+    await user.keyboard('{Shift>}');
+    await user.click(screen.getByRole('checkbox', { name: 'Selecionar curral.jpg' }));
+    expect(onSelectionChange).toHaveBeenCalledExactlyOnceWith(['curral']);
   });
 
   it('o "⋯" continua no modo de seleção', () => {

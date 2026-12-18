@@ -358,6 +358,8 @@ export function FarmGalleryGrid({
               ? 'Nenhuma selecionada'
               : `${selectedIds.length} ${selectedIds.length === 1 ? 'selecionada' : 'selecionadas'}`
           }
+          onSelectAll={selectedIds.length < present.size ? () => setSelection(items.map((item) => item.id)) : undefined}
+          onClear={selectedIds.length > 0 ? () => setSelection([]) : undefined}
         >
           <Button
             variant="secondary"

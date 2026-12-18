@@ -1065,6 +1065,23 @@ describe('galerias da fazenda: reordenar, mover e remover fotos', () => {
       expect(within(bar).getByRole('status')).toHaveTextContent('1 selecionada');
     });
 
+    it('"Selecionar todas" marca a galeria inteira e "Limpar" desmarca, sem sair do modo', async () => {
+      open(twoGalleries(), undefined, undefined, { g1: eight(), g2: [] });
+      const user = userEvent.setup();
+      await openSede(user);
+      await user.click(screen.getByRole('button', { name: 'Selecionar' }));
+      const bar = screen.getByRole('region', { name: 'Ações da seleção' });
+      expect(within(bar).queryByRole('button', { name: 'Limpar' })).not.toBeInTheDocument();
+
+      await user.click(within(bar).getByRole('button', { name: 'Selecionar todas' }));
+      expect(within(bar).getByRole('status')).toHaveTextContent('8 selecionadas');
+      expect(within(bar).queryByRole('button', { name: 'Selecionar todas' })).not.toBeInTheDocument();
+
+      await user.click(within(bar).getByRole('button', { name: 'Limpar' }));
+      expect(within(bar).getByRole('status')).toHaveTextContent('Nenhuma selecionada');
+      expect(screen.getAllByRole('checkbox')).toHaveLength(8);
+    });
+
     it('selecionar 8 fotos e mover: um pedido com os 8 ids, o modo termina e a grade esvazia', async () => {
       open(twoGalleries(), undefined, undefined, { g1: eight(), g2: [] });
       const user = userEvent.setup();

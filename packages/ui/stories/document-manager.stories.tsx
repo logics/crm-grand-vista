@@ -147,7 +147,7 @@ export const Vazio: Story = {};
 export const Enviando: Story = {
   args: { documents, upload: stalled([35, 80]) },
   render: (args) => (
-    <WithChosenFiles category="Fiscal">
+    <WithChosenFiles category="Fundiário">
       <DocumentManager {...args} />
     </WithChosenFiles>
   ),
@@ -157,7 +157,7 @@ export const ComErro: Story = {
   name: 'Com erro',
   args: { documents, upload: failing },
   render: (args) => (
-    <WithChosenFiles category="Fiscal">
+    <WithChosenFiles category="Fundiário">
       <DocumentManager {...args} />
     </WithChosenFiles>
   ),

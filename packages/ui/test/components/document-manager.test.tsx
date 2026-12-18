@@ -51,22 +51,40 @@ const rowsOf = (name: string) =>
 const pdf = (name = 'laudo.pdf', size = 1024) => new File([new Uint8Array(size)], name, { type: 'application/pdf' });
 const chooseFiles = (category: string, ...files: File[]) =>
   userEvent.upload(screen.getByLabelText(`Selecionar arquivos para ${category}`, { selector: 'input' }), files);
+/** "Adicionar documentos": os arquivos primeiro, a categoria depois, no diálogo. */
+const addDocuments = async (category: string, ...files: File[]) => {
+  await userEvent.upload(screen.getByLabelText('Selecionar documentos', { selector: 'input' }), files);
+  await userEvent.click(
+    within(screen.getByRole('dialog', { name: 'Em qual categoria?' })).getByRole('button', { name: category }),
+  );
+};
 
 describe('DocumentManager — agrupamento', () => {
   it('agrupa os documentos por categoria, na ordem das categorias, com a contagem de cada uma', () => {
     render(<DocumentManager categories={categories} documents={documents} />);
 
-    const headings = ['Jurídico · 2', 'Ambiental · 1', 'Fiscal · 0'];
+    const headings = ['Jurídico · 2', 'Ambiental · 1'];
     expect(screen.getAllByRole('heading').map((heading) => heading.textContent)).toEqual(headings);
     for (const name of headings) expect(screen.getByRole('heading', { name })).toBeInTheDocument();
     expect(rowsOf('Jurídico')).toEqual(['matricula-12345.pdf', 'certidao-itr.pdf']);
     expect(rowsOf('Ambiental')).toEqual(['recibo-car.xlsx']);
   });
 
-  it('categoria sem documento mostra o vazio dela', () => {
-    render(<DocumentManager categories={categories} documents={documents} />);
-    expect(within(group('Fiscal')).getByText('Nenhum documento nesta categoria.')).toBeInTheDocument();
-    expect(within(group('Jurídico')).queryByText('Nenhum documento nesta categoria.')).not.toBeInTheDocument();
+  it('categoria sem documento não aparece: não há um vazio repetido por categoria', () => {
+    render(<DocumentManager categories={categories} documents={documents} upload={fakeUpload().upload} />);
+    expect(screen.queryByRole('region', { name: 'Fiscal' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Nenhum documento nesta categoria.')).not.toBeInTheDocument();
+  });
+
+  it('sem documento nenhum, um vazio só, sem busca; quem envia tem "Adicionar documentos" nele', () => {
+    const { rerender } = render(<DocumentManager categories={categories} />);
+    expect(screen.getByText('Nenhum documento')).toBeInTheDocument();
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+    expect(screen.queryAllByRole('region')).toEqual([]);
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+
+    rerender(<DocumentManager categories={categories} upload={fakeUpload().upload} />);
+    expect(screen.getAllByRole('button', { name: 'Adicionar documentos' })).toHaveLength(1);
   });
 
   it('cada documento mostra o tipo, o nome, o tamanho e a data em pt-BR, e a nota', () => {
@@ -177,6 +195,25 @@ describe('DocumentManager — ações', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Remover certidao-itr.pdf' }));
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remover' }));
     expect(screen.getByRole('heading', { name: 'Jurídico · 1' })).toHaveFocus();
+  });
+
+  it('removido o último da categoria, ela some e o foco vai para "Adicionar documentos"', async () => {
+    function Removable() {
+      const [list, setList] = useState(documents);
+      return (
+        <DocumentManager
+          categories={categories}
+          documents={list}
+          upload={fakeUpload<DocumentUploadOptions>().upload}
+          onRemove={(removed) => setList(list.filter((item) => item.id !== removed.id))}
+        />
+      );
+    }
+    render(<Removable />);
+    await userEvent.click(screen.getByRole('button', { name: 'Remover recibo-car.xlsx' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remover' }));
+    expect(screen.queryByRole('region', { name: 'Ambiental' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Adicionar documentos' })).toHaveFocus();
   });
 
   it('renomeia só o nome-base, com a extensão fixa ao lado, e entrega o nome completo, a nota e a categoria', async () => {
@@ -362,7 +399,7 @@ describe('DocumentManager — busca', () => {
     expect(screen.getByText('Nenhum documento encontrado')).toBeInTheDocument();
 
     await userEvent.clear(search);
-    expect(screen.getAllByRole('region')).toHaveLength(3);
+    expect(screen.getAllByRole('region')).toHaveLength(2);
   });
 });
 
@@ -384,7 +421,14 @@ describe('DocumentManager — envio', () => {
 
   it('Enter em "Adicionar" abre o seletor de arquivos daquela categoria', async () => {
     const opened = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (this: HTMLInputElement) {});
-    render(<DocumentManager categories={categories} upload={fakeUpload<DocumentUploadOptions>().upload} accept=".pdf" />);
+    render(
+      <DocumentManager
+        categories={categories}
+        documents={documents}
+        upload={fakeUpload<DocumentUploadOptions>().upload}
+        accept=".pdf"
+      />,
+    );
     screen.getByRole('button', { name: 'Adicionar em Ambiental' }).focus();
     await userEvent.keyboard('{Enter}');
 
@@ -395,12 +439,56 @@ describe('DocumentManager — envio', () => {
     opened.mockRestore();
   });
 
-  it('o envio entra na categoria vazia no lugar do aviso de vazio', async () => {
-    const { upload } = fakeUpload<DocumentUploadOptions>();
+  it('"Adicionar documentos" escolhe os arquivos antes e a categoria depois; a categoria vazia aparece com o envio', async () => {
+    const { upload, calls } = fakeUpload<DocumentUploadOptions>();
     render(<DocumentManager categories={categories} documents={documents} upload={upload} />);
-    await chooseFiles('Fiscal', pdf('itr-2025.pdf'));
-    expect(within(group('Fiscal')).queryByText('Nenhum documento nesta categoria.')).not.toBeInTheDocument();
-    expect(rowsOf('Fiscal')).toEqual(['itr-2025.pdf']);
+    await userEvent.upload(screen.getByLabelText('Selecionar documentos', { selector: 'input' }), [
+      pdf('itr-2025.pdf'),
+      pdf('itr-2024.pdf'),
+    ]);
+    expect(upload).not.toHaveBeenCalled();
+    const dialog = screen.getByRole('dialog', { name: 'Em qual categoria?' });
+    expect(dialog).toHaveAccessibleDescription('2 documentos: itr-2025.pdf, itr-2024.pdf');
+    const options = within(within(dialog).getByRole('list', { name: 'Categorias' })).getAllByRole('button');
+    expect(options.map((button) => button.textContent)).toEqual(['Jurídico', 'Ambiental', 'Fiscal']);
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Fiscal' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(calls.map((call) => call.options.categoryId)).toEqual(['fiscal', 'fiscal']);
+    expect(rowsOf('Fiscal')).toEqual(['itr-2025.pdf', 'itr-2024.pdf']);
+  });
+
+  it('cancelar a escolha da categoria não envia nada', async () => {
+    const { upload } = fakeUpload<DocumentUploadOptions>();
+    render(<DocumentManager categories={categories} upload={upload} />);
+    await userEvent.upload(screen.getByLabelText('Selecionar documentos', { selector: 'input' }), [pdf('a.pdf')]);
+    const dialog = screen.getByRole('dialog', { name: 'Em qual categoria?' });
+    expect(dialog).toHaveAccessibleDescription('a.pdf');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    expect(upload).not.toHaveBeenCalled();
+    expect(screen.getByText('Nenhum documento')).toBeInTheDocument();
+  });
+
+  it('com uma categoria ativa só, envia direto nela, sem perguntar', async () => {
+    const { upload, calls } = fakeUpload<DocumentUploadOptions>();
+    render(
+      <DocumentManager
+        categories={[
+          { id: 'geral', name: 'Geral' },
+          { id: 'velha', name: 'Velha', active: false },
+        ]}
+        upload={upload}
+      />,
+    );
+    await userEvent.upload(screen.getByLabelText('Selecionar documentos', { selector: 'input' }), [pdf('a.pdf')]);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(calls[0]!.options.categoryId).toBe('geral');
+  });
+
+  it('o diálogo da categoria só usa classes com CSS', async () => {
+    render(<DocumentManager categories={categories} upload={fakeUpload().upload} />);
+    await userEvent.upload(screen.getByLabelText('Selecionar documentos', { selector: 'input' }), [pdf('a.pdf')]);
+    expect(classesWithoutCss(await compileStyles())).toEqual([]);
   });
 
   it('entrega o resultado com o arquivo e a categoria, e tira o arquivo da fila', async () => {
@@ -417,7 +505,7 @@ describe('DocumentManager — envio', () => {
   it('na falha, tenta de novo ou descarta; o envio em curso se cancela', async () => {
     const { upload, calls } = fakeUpload<DocumentUploadOptions>();
     render(<DocumentManager categories={categories} upload={upload} />);
-    await chooseFiles('Fiscal', pdf('a.pdf'), pdf('b.pdf'));
+    await addDocuments('Fiscal', pdf('a.pdf'), pdf('b.pdf'));
 
     await act(async () => calls[0]!.reject(new Error('rede')));
     expect(screen.getByRole('listitem', { name: 'a.pdf' })).toHaveTextContent('Falha no envio');
@@ -428,17 +516,22 @@ describe('DocumentManager — envio', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Descartar a.pdf' }));
     await userEvent.click(screen.getByRole('button', { name: 'Cancelar envio de b.pdf' }));
     expect(calls[1]!.options.signal.aborted).toBe(true);
-    expect(rowsOf('Fiscal')).toEqual([]);
+    // a fila esvaziou e não há documento: volta o vazio
+    expect(screen.queryByRole('region', { name: 'Fiscal' })).not.toBeInTheDocument();
+    expect(screen.getByText('Nenhum documento')).toBeInTheDocument();
   });
 
   it('recusa o que não é do tipo aceito ou passa do tamanho, dizendo o motivo', async () => {
     const { upload } = fakeUpload<DocumentUploadOptions>();
     render(<DocumentManager categories={categories} upload={upload} accept="application/pdf,.docx" maxSize={1024} />);
     await userEvent.upload(
-      screen.getByLabelText('Selecionar arquivos para Fiscal', { selector: 'input' }),
+      screen.getByLabelText('Selecionar documentos', { selector: 'input' }),
       [pdf('grande.pdf', 2048), new File([], 'foto.jpg', { type: 'image/jpeg' }), pdf('ok.pdf')],
       { applyAccept: false },
     );
+    // a categoria só é perguntada para o que passou na triagem
+    expect(screen.getByRole('dialog', { name: 'Em qual categoria?' })).toHaveAccessibleDescription('ok.pdf');
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Fiscal' }));
 
     expect(screen.getByRole('alert')).toHaveTextContent(
       '“grande.pdf” tem 2 KB e passa do limite de 1 KB por arquivo. Comprima ou divida em partes menores.',
