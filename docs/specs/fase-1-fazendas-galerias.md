@@ -181,7 +181,7 @@ com `GALLERY_BATCH_NAMESPACE` uma constante UUID do módulo. O array serializado
 - `GET /farms/:id/galleries`: `fazendas.ver` + escopo. Galerias por `display_order`, `id`, com `photoCount` e a `preview` (a `thumb` assinada da primeira foto). **Não** traz fotos: no máximo 50 URLs na primeira carga.
 - `GET /farms/:id/galleries/:galleryId/photos`: as fotos da galeria (teto de 300), por `display_order`, `id`, cada uma com as URLs de `thumb` **e** `display` (assinatura determinística, sem rede; o visualizador não pede URL ao abrir). O original é pedido ao clicar em "Baixar", pela rota de leitura (`disposition=attachment`).
 - `GET /farms` (lista) ganha `cover: { thumbUrl } | null` por item, resolvido por `LATERAL` sobre os índices acima, depois do escopo.
-- `GET /farms/:id` (`FarmDetail`) ganha `photoCount`.
+- `GET /farms/:id` (`FarmDetail`, também a resposta de `POST` e `PATCH`) ganha `photoCount` e `cover: FarmCover | null`, a mesma escolha da lista (uma consulta só serve as duas), com o que a ficha precisa para mostrá-la grande e abri-la no visualizador.
 
 ### Excluir a fazenda
 
@@ -206,7 +206,7 @@ POST   /:id/photos/move                        → 200 { moved }          { ids,
 POST   /:id/photos/remove                      → 204                    { ids }
 PUT    /:id/cover                              → 204                    { photoId }
 GET    /                                       → itens ganham cover: { thumbUrl } | null
-GET    /:id                                    → FarmDetail ganha photoCount
+GET    /:id                                    → FarmDetail ganha photoCount e cover: FarmCover | null
 GET    /:id/history                            → filhos ganham farm_galleries e farm_media
 ```
 
@@ -214,6 +214,7 @@ Todas as de escrita: `fazendas.editar` + escopo.
 
 `FarmGallery = { id, name, photoCount, preview: { thumbUrl } | null }`.
 `FarmPhoto = { id, galleryId, uploadId, filename, caption, contentType, sizeBytes, width, height, isCover, thumbUrl, displayUrl, uploadedAt }`.
+`FarmCover = { photoId, galleryId, caption, thumbUrl, displayUrl }`.
 
 Erros: 400 nome, teto de galerias, teto de fotos, margem do mover, `ids` vazios/acima de 300, lista de ordem divergente; 403 sem permissão; 404 fazenda fora do escopo, galeria ou foto inexistente ou de outra fazenda; 409 nome de galeria repetido, envio já anexado; 422 envio divergente ou expirado; 503 R2 indisponível.
 
@@ -254,6 +255,14 @@ Registrada em `farmSections` **antes** de "Documentos", com as contagens de gale
 ### Seção "Documentos" (mudança)
 
 "Abrir" de PDF, JPEG, PNG e WebP (`isBrowserViewable`) passa a abrir o `FileViewer` em vez da aba nova, com ← → entre os documentos visualizáveis **na ordem exibida e respeitando a busca** da seção, `?document=<id>` na URL. **No celular** (ponteiro grosso, `(pointer: coarse)`), PDF continua indo direto para a aba nova — o Chrome no Android não mostra PDF em `<iframe>` e o Safari no iOS mostra mal. O cabeçalho do modal tem "Baixar" e "Abrir em nova aba"; a linha continua com "Baixar". O `DocumentManager` não muda: o `onOpen` que já existe é quem abre o modal.
+
+### Resumo no topo da ficha
+
+Entre o status e a seção Dados, um cartão com a capa grande ao lado do que decide a leitura: preço (`farmPriceSummary`) e área total em destaque (`SpecItem.emphasis`), município e corretor responsável. Os quatro seguem completos em Dados.
+
+- **Com capa:** foto 3:2 no computador e 4:3 no celular (embaixo vão os dados), em `display`, recortada para preencher a moldura. O texto alternativo é a legenda; sem ela, "Foto de capa da Fazenda X". Clicar abre o `FileViewer` da galeria da capa, na própria foto (`?gallery=&media=`, a mesma escrita da seção); Fechar e o "voltar" desfazem a entrada e devolvem o foco à capa, no topo. Com mais de uma foto, "Ver as 11 fotos" leva à seção Galerias.
+- **Sem foto:** nada de moldura vazia; os quatro dados ocupam a largura. Quem edita ganha "Ir para Galerias", onde o envio acontece (o rótulo não repete o "Adicionar fotos" da seção, que faz outra coisa).
+- A ficha é relida sempre que a capa pode mudar: trocar a capa, enviar, legendar, reordenar, mover e remover fotos, criar, apagar e reordenar galerias.
 
 ### Lista de fazendas
 
@@ -315,7 +324,7 @@ A frase combinada de fotos e documentos (ver "Excluir a fazenda").
 - **HEIC no computador** por decodificador WASM (libheif) carregado sob demanda, se a recusa aparecer na homologação.
 - **JXL nas variantes**, quando houver codificação nativa no canvas.
 - pdf.js e zoom próprio no visualizador; atravessar galerias no visualizador.
-- Legenda no momento do envio; renomear foto; "deixar de ser capa" sem escolher outra; capa no cabeçalho da ficha.
+- Legenda no momento do envio; renomear foto; "deixar de ser capa" sem escolher outra.
 - Baixar a galeria inteira (zip); galeria em "nova fazenda".
 - Compartilhamento externo de fotos (Fase 2), que herda a regra: só `display`, nunca o original.
 - Multipart e retomada de envio.

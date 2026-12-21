@@ -39,6 +39,7 @@ import {
 } from './farms-api.js';
 import { FarmGalleryGrid, GalleryTitle, GalleryUploadProgress } from './farm-gallery-grid.js';
 import { FarmPhotoViewer } from './farm-photo-viewer.js';
+import { refreshFarmDetail } from './farm-detail.js';
 import { NEW_GALLERY, disposeGalleryUploads, retainFarmUploads, useFarmPendingUploads } from './gallery-uploads.js';
 
 // Seção "Galerias" da ficha da fazenda (`docs/specs/fase-1-fazendas-galerias.md`): o índice
@@ -48,8 +49,47 @@ import { NEW_GALLERY, disposeGalleryUploads, retainFarmUploads, useFarmPendingUp
 
 /** Marca da entrada de histórico que a abertura do visualizador empilhou (`location.state`). */
 const VIEWER_STATE = { viewer: true } as const;
+/** A mesma marca, quando o visualizador abriu pela capa no topo da ficha: Fechar devolve o foco à capa. */
+const COVER_VIEWER_STATE = { viewer: true, fromCover: true } as const;
 const isViewerState = (state: unknown): boolean =>
   typeof state === 'object' && state !== null && 'viewer' in state && state.viewer === true;
+const isCoverViewerState = (state: unknown): boolean =>
+  isViewerState(state) && typeof state === 'object' && state !== null && 'fromCover' in state && state.fromCover === true;
+
+/** O botão da capa no topo da ficha (`FarmSummary`), para onde o foco volta quando o visualizador abriu por ele. */
+export const FARM_COVER_TRIGGER = 'data-farm-cover-trigger';
+
+/**
+ * Os parâmetros da seção na URL, mantendo o resto dela: `gallery` e `view` (nulo tira, `undefined` deixa
+ * como está) e `media`, que sai sempre que não é pedida (trocar de galeria ou voltar ao índice fecha o
+ * visualizador). Única forma de escrevê-los, aqui e na capa do topo da ficha.
+ */
+function withGalleryParams(
+  current: URLSearchParams,
+  changes: { gallery?: string | null; view?: 'index' | null; media?: string },
+) {
+  const next = new URLSearchParams(current);
+  for (const key of ['gallery', 'view'] as const) {
+    const value = changes[key];
+    if (value === null) next.delete(key);
+    else if (value !== undefined) next.set(key, value);
+  }
+  if (changes.media === undefined) next.delete('media');
+  else next.set('media', changes.media);
+  return next;
+}
+
+/**
+ * Abre o visualizador numa foto de qualquer galeria, de fora da seção (a capa no topo da ficha): a grade da
+ * galeria fica atrás e a entrada empilhada leva a marca da capa, para Fechar desfazê-la e devolver o foco a ela.
+ */
+export function useOpenFarmPhoto() {
+  const [, setParams] = useSearchParams();
+  return (galleryId: string, photoId: string) =>
+    setParams((current) => withGalleryParams(current, { gallery: galleryId, view: null, media: photoId }), {
+      state: COVER_VIEWER_STATE,
+    });
+}
 
 const useFarmGalleries = (farmId: string) =>
   useTenantQuery(['farms', farmId, 'galleries'], (slug) => fetchFarmGalleries(slug, farmId), {
@@ -307,38 +347,36 @@ export function FarmGalleriesSection() {
   }, [creating]);
 
   const galleriesKey = tenantQueryKey(slug, 'farms', farmId, 'galleries');
-  /** A lista, as fotos e o histórico da ficha relidos depois de uma escrita (inclusive a recusada: a lista pode ter mudado em outra aba). */
+  /**
+   * A lista, as fotos, o histórico e a ficha (a capa derivada segue a ordem das galerias e some com a galeria
+   * apagada) relidos depois de uma escrita, inclusive a recusada: a lista pode ter mudado em outra aba.
+   */
   const refresh = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: galleriesKey }),
       queryClient.invalidateQueries({ queryKey: tenantQueryKey(slug, 'farms', farmId, 'history') }),
+      refreshFarmDetail(queryClient, slug, farmId),
     ]);
   };
 
-  /**
-   * Grava `gallery`, `view` e `media` na URL, mantendo o resto dela. Nulo tira o parâmetro e `undefined`
-   * o deixa como está; `media` sai sempre que não é pedida (trocar de galeria ou voltar ao índice fecha
-   * o visualizador). Empilha uma entrada no histórico, salvo `replace`.
-   */
+  /** Grava `gallery`, `view` e `media` na URL (`withGalleryParams`). Empilha uma entrada no histórico, salvo `replace`. */
   const patchParams = (
     changes: { gallery?: string | null; view?: 'index' | null; media?: string },
     options?: { replace?: boolean; state?: unknown },
-  ) =>
-    setParams((current) => {
-      const next = new URLSearchParams(current);
-      for (const key of ['gallery', 'view'] as const) {
-        const value = changes[key];
-        if (value === null) next.delete(key);
-        else if (value !== undefined) next.set(key, value);
-      }
-      if (changes.media === undefined) next.delete('media');
-      else next.set('media', changes.media);
-      return next;
-    }, options);
+  ) => setParams((current) => withGalleryParams(current, changes), options);
   // O visualizador (`?media=`): abrir empilha uma entrada marcada com `viewer`, para o "voltar" do navegador
   // fechá-lo; folhear troca a foto na mesma entrada. Fechar desfaz a entrada que a abertura empilhou; aberto
   // direto pela URL (sem a marca), tira só o parâmetro, sem sair da ficha.
   const viewerOpenedHere = isViewerState(location.state);
+  // Aberto pela capa do topo, Fechar devolve o foco a ela. A origem é guardada enquanto o visualizador está
+  // aberto: o foco se resolve no fechamento, quando a URL já voltou e a marca da entrada não existe mais.
+  const openedFromCover = useRef(false);
+  const viewing = params.get('media') !== null;
+  const fromCover = isCoverViewerState(location.state);
+  useEffect(() => {
+    if (viewing) openedFromCover.current = fromCover;
+  }, [viewing, fromCover]);
+  const coverTrigger = () => (openedFromCover.current ? document.querySelector<HTMLElement>(`[${FARM_COVER_TRIGGER}]`) : null);
   const openMedia = (photoId: string) => patchParams({ media: photoId }, { state: VIEWER_STATE });
   const moveMedia = (photoId: string) => patchParams({ media: photoId }, { replace: true, state: location.state });
   const closeMedia = () => (viewerOpenedHere ? void navigate(-1) : patchParams({}, { replace: true }));
@@ -387,7 +425,10 @@ export function FarmGalleriesSection() {
     } catch (error) {
       setFailure(messageOf(error, 'Não foi possível reordenar as galerias.'));
     } finally {
-      await queryClient.invalidateQueries({ queryKey: galleriesKey });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: galleriesKey }),
+        refreshFarmDetail(queryClient, slug, farmId),
+      ]);
     }
   };
 
@@ -457,6 +498,7 @@ export function FarmGalleriesSection() {
           onClose={closeMedia}
           onDismiss={dismissMedia}
           onCross={crossTo}
+          returnFocus={coverTrigger}
         />
       )}
       {active && renamingId === active.id && (
