@@ -30,19 +30,20 @@ function CoverPhoto({ farm, cover }: { farm: FarmDetail; cover: FarmCover }) {
   const openPhoto = useOpenFarmPhoto();
   const media = mediaId(cover.photoId, 'cover');
   return (
-    // 3:2 no computador, 4:3 no celular, como a foto sai da câmera; a moldura reserva o espaço antes da carga.
-    <div className={cn(mediaFrame, 'aspect-[3/2] max-mobile:aspect-[4/3]')}>
+    <div className="relative">
+      {/* O botão é a própria moldura (3:2; 4:3 no celular, como a foto sai da câmera), que reserva o espaço antes
+          da carga: o anel de foco é dele, e o `overflow-hidden` da moldura não o corta. */}
       <button
         type="button"
         {...{ [FARM_COVER_TRIGGER]: '' }}
         aria-label={cover.caption ? `Abrir a foto de capa: ${cover.caption}` : 'Abrir a foto de capa'}
-        className={cn('absolute inset-0 cursor-zoom-in rounded-media', focusRing)}
+        className={cn(mediaFrame, focusRing, 'aspect-[3/2] w-full cursor-zoom-in max-mobile:aspect-[4/3]')}
         onClick={() => openPhoto(cover.galleryId, cover.photoId)}
       >
         <img
           // a `display`, a mesma que o visualizador abre: a `thumb` (640) fica borrada nesta largura
           src={cover.displayUrl}
-          alt={cover.caption ?? `Foto de capa da ${farm.name}`}
+          alt={cover.caption ?? `Foto de capa: ${farm.name}`}
           className={mediaFill}
           onError={() => recoverMediaUrl(queryClient, { queryKey: farmDetailKey(slug, farm.id), media })}
           onLoad={() => mediaLoaded(queryClient, media)}
@@ -62,7 +63,8 @@ export function FarmSummary({ farm }: { farm: FarmDetail }) {
   const canEdit = useCan('fazendas.editar');
   const cover = farm.cover ?? null;
   const items = [
-    { label: 'Preço', value: farmPriceSummary(farm), emphasis: true },
+    // o rótulo da coluna da lista, que mostra o mesmo resumo (reais ou sacas)
+    { label: fields.asking_price.label, value: farmPriceSummary(farm), emphasis: true },
     { label: fields.total_area_ha.label, value: formatArea(farm.totalAreaHa), emphasis: true },
     { label: fields.municipality_ibge_code.label, value: municipalityLabel(farm.municipality) },
     { label: fields.responsible_user_id.label, value: farm.responsible.name },

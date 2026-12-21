@@ -258,9 +258,9 @@ Registrada em `farmSections` **antes** de "Documentos", com as contagens de gale
 
 ### Resumo no topo da ficha
 
-Entre o status e a seção Dados, um cartão com a capa grande ao lado do que decide a leitura: preço (`farmPriceSummary`) e área total em destaque (`SpecItem.emphasis`), município e corretor responsável. Os quatro seguem completos em Dados.
+Entre o status e a seção Dados, um cartão com a capa grande ao lado do que decide a leitura: o preço como a lista o mostra ("Preço pedido", `farmPriceSummary`) e área total em destaque (`SpecItem.emphasis`), município e corretor responsável. Os quatro seguem completos em Dados.
 
-- **Com capa:** foto 3:2 no computador e 4:3 no celular (embaixo vão os dados), em `display`, recortada para preencher a moldura. O texto alternativo é a legenda; sem ela, "Foto de capa da Fazenda X". Clicar abre o `FileViewer` da galeria da capa, na própria foto (`?gallery=&media=`, a mesma escrita da seção); Fechar e o "voltar" desfazem a entrada e devolvem o foco à capa, no topo. Com mais de uma foto, "Ver as 11 fotos" leva à seção Galerias.
+- **Com capa:** foto 3:2 no computador e 4:3 no celular (embaixo vão os dados), em `display`, recortada para preencher a moldura. O texto alternativo é a legenda; sem ela, "Foto de capa: Fazenda X". Clicar abre o `FileViewer` da galeria da capa, na própria foto (`?gallery=&media=`, a mesma escrita da seção); Fechar e o "voltar" desfazem a entrada e devolvem o foco à capa, no topo. Com mais de uma foto, "Ver as 11 fotos" leva à seção Galerias.
 - **Sem foto:** nada de moldura vazia; os quatro dados ocupam a largura. Quem edita ganha "Ir para Galerias", onde o envio acontece (o rótulo não repete o "Adicionar fotos" da seção, que faz outra coisa).
 - A ficha é relida sempre que a capa pode mudar: trocar a capa, enviar, legendar, reordenar, mover e remover fotos, criar, apagar e reordenar galerias.
 

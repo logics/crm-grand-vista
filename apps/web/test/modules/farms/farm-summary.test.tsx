@@ -99,11 +99,18 @@ describe('resumo no topo da ficha', () => {
     expect(within(region).getByRole('button', { name: 'Ver as 3 fotos' })).toBeInTheDocument();
   });
 
-  it('sem legenda, o texto alternativo diz de quem é a capa; com uma foto só, sem "Ver as fotos"', async () => {
+  it('sem legenda, o texto alternativo diz de quem é a capa, sem supor o gênero do nome; com uma foto só, sem "Ver as fotos"', async () => {
     open({ cover: coverOf(PHOTOS[0]!), photoCount: 1 });
     const region = await summary();
-    expect(within(region).getByRole('img', { name: 'Foto de capa da Fazenda Boa Vista' })).toBeInTheDocument();
+    expect(within(region).getByRole('img', { name: 'Foto de capa: Fazenda Boa Vista' })).toBeInTheDocument();
     expect(within(region).queryByRole('button', { name: /^Ver as/ })).not.toBeInTheDocument();
+  });
+
+  it('"Ver as 3 fotos" leva à seção Galerias e põe o foco no título dela', async () => {
+    open({ cover: coverOf(PHOTOS[1]!) });
+    const user = userEvent.setup();
+    await user.click(within(await summary()).getByRole('button', { name: 'Ver as 3 fotos' }));
+    expect(screen.getByRole('heading', { name: /^Galerias/ })).toHaveFocus();
   });
 
   it('clicar na capa abre o visualizador nela; Fechar volta à ficha como estava e devolve o foco à capa', async () => {
