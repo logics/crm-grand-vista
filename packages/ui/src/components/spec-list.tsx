@@ -11,6 +11,8 @@ export type SpecItem = {
   value?: ReactNode;
   /** Valor em Geist Mono: matrícula, CAR, CCIR, códigos. */
   mono?: boolean;
+  /** Valor em destaque, maior e na cor de título: o que decide a leitura (preço e área no resumo da ficha). */
+  emphasis?: boolean;
 };
 
 /** Colunas da grade: 2 em painéis, 3 ou 4 em páginas largas — que no mobile caem para 2. */
@@ -32,7 +34,14 @@ export function SpecList({ className, items, columns = 2, ...props }: SpecListPr
       {items.map((item, index) => (
         <div key={index} className="flex min-w-0 flex-col gap-1 border-b border-border-subtle pb-4">
           <dt className="gv-eyebrow">{item.label}</dt>
-          <dd className={cn('text-sm font-medium text-text-body', item.mono && 'font-mono')}>{orEmDash(item.value)}</dd>
+          <dd
+            className={cn(
+              item.emphasis ? 'text-lg font-semibold text-text-heading' : 'text-sm font-medium text-text-body',
+              item.mono && 'font-mono',
+            )}
+          >
+            {orEmDash(item.value)}
+          </dd>
         </div>
       ))}
     </dl>
