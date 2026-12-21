@@ -72,14 +72,14 @@ function fakeTab() {
 }
 
 describe('seção "Documentos" da ficha da fazenda', () => {
-  it('estado vazio: contagem 0 no título, um grupo por categoria ativa e "Adicionar" para quem edita', async () => {
+  it('estado vazio: contagem 0 no título, um vazio só (sem busca nem categorias) e "Adicionar documentos" para quem edita', async () => {
     open({ items: [], truncated: false });
 
     expect(await screen.findByRole('heading', { name: 'Documentos · 0' })).toBeInTheDocument();
-    expect(await screen.findByRole('region', { name: 'Matrículas' })).toHaveTextContent('Nenhum documento nesta categoria.');
-    expect(screen.getByRole('region', { name: 'Mapas' })).toHaveTextContent('Nenhum documento nesta categoria.');
-    expect(screen.getByRole('button', { name: 'Adicionar em Matrículas' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Adicionar em Mapas' })).toBeInTheDocument();
+    expect(await screen.findByText('Nenhum documento')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Matrículas' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Adicionar documentos' })).toBeInTheDocument();
   });
 
   it('sem fazendas.editar: lista e baixa, mas não há "Adicionar", editar nem remover', async () => {
@@ -102,7 +102,7 @@ describe('seção "Documentos" da ficha da fazenda', () => {
     const { api } = open({ items: [], truncated: false });
     const user = userEvent.setup({ applyAccept: false });
 
-    const input = await screen.findByLabelText('Selecionar arquivos para Matrículas');
+    const input = await screen.findByLabelText('Selecionar documentos');
     await user.upload(input, new File(['x'], 'programa.exe', { type: 'application/x-msdownload' }));
 
     expect(await screen.findByText(/programa\.exe/)).toBeInTheDocument();
@@ -133,10 +133,8 @@ describe('seção "Documentos" da ficha da fazenda', () => {
     const posted: { purpose: string; variants: { name: string; contentType: string; size: number }[] }[] = [];
     const user = userEvent.setup();
 
-    await user.upload(
-      await screen.findByLabelText('Selecionar arquivos para Mapas'),
-      new File(['<kml/>'], 'Perímetro.KML', { type: '' }),
-    );
+    await user.upload(await screen.findByLabelText('Selecionar documentos'), new File(['<kml/>'], 'Perímetro.KML', { type: '' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Em qual categoria?' })).getByRole('button', { name: 'Mapas' }));
 
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]).toEqual({

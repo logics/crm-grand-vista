@@ -6,7 +6,7 @@ import { messageOf } from '../../lib/error-message.js';
 import { mediaId, mediaLoaded, recoverMediaUrl } from '../../lib/media-url-recovery.js';
 import { useTenantSlug } from '../../shell/tenant-query.js';
 import { fetchDocumentUrl } from './farms-api.js';
-import { fetchGalleryPhotosCached, galleryPhotosKey, useGalleryPhotos } from './gallery-photos.js';
+import { fetchGalleryPhotosCached, galleryPhotosKey, photoLabel, useGalleryPhotos } from './gallery-photos.js';
 
 // O visualizador da galeria aberta (`docs/specs/fase-1-fazendas-galerias.md`): o `FileViewer` do DS
 // com as fotos da galeria em `display`. Mora na seção, não na grade: a grade é remontada ao trocar
@@ -30,12 +30,14 @@ interface FarmPhotoViewerProps {
   onCross: (next: FarmGallery, firstPhotoId: string | null) => void;
 }
 
-const itemOf = (photo: FarmPhoto, gallery: FarmGallery): FileViewerItem => ({
+/** O título é como a foto é chamada (a legenda ou "Sede, foto 3"); o nome do arquivo fica no subtítulo, como metadado. */
+const itemOf = (photo: FarmPhoto, index: number, gallery: FarmGallery): FileViewerItem => ({
   id: photo.id,
   kind: 'image',
   src: photo.displayUrl,
-  title: photo.filename,
-  subtitle: gallery.name,
+  title: photoLabel(photo, gallery.name, index),
+  // com legenda, o título não diz a galeria: ela vai junto do arquivo
+  subtitle: photo.caption ? `${gallery.name} · ${photo.filename}` : photo.filename,
   caption: photo.caption ?? undefined,
 });
 
@@ -59,7 +61,7 @@ export function FarmPhotoViewer({
   const [crossing, setCrossing] = useState(false);
 
   const list = photos.data?.items ?? [];
-  const items = list.map((photo) => itemOf(photo, gallery));
+  const items = list.map((photo, index) => itemOf(photo, index, gallery));
   const found = wanted ? list.findIndex((photo) => photo.id === wanted) : -1;
   const lost = wanted !== null && photos.isSuccess && found < 0;
   useEffect(() => {
@@ -127,12 +129,14 @@ export function FarmPhotoViewer({
       }}
       // Ao fechar, o foco vai à miniatura da foto que estava na tela: depois de cruzar de galeria, a grade de
       // onde o visualizador abriu já saiu da tela.
-      focusAfterClose={(item) => document.querySelector<HTMLElement>(`li[aria-label="${CSS.escape(item.title)}"] button`)}
+      focusAfterClose={(item) => document.querySelector<HTMLElement>(`li[data-media-id="${CSS.escape(item.id)}"] button`)}
       error={failure}
       end={
         next && (
+          // No lugar do "Próximo", um degrau acima de "Anterior" (branco): o dourado é o destaque do palco
+          // escuro, onde o verde some. É a única peça dourada da vista.
           <Button
-            variant="primary"
+            variant="accent"
             size="lg"
             iconRight="arrow-right"
             className="max-w-full min-w-0"

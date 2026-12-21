@@ -2,11 +2,9 @@
 // de domínio. Spec: `docs/specs/design-system.md`.
 export { BREAKPOINTS, belowQuery, useBelowBreakpoint, type Breakpoint } from './lib/breakpoints.js';
 export { cn } from './lib/cn.js';
-export {
-  type DateRangePreset,
-  type DateRangeValue,
-  defaultDateRangePresets,
-} from './lib/date-range.js';
+// receitas de aparência que o app compõe em layout próprio (moldura de foto, foco, cartão que sobe)
+export { actionMenu, dangerText, focusRing, liftOnHover, mediaFill, mediaFrame, mobileTouchTarget } from './lib/styles.js';
+export { type DateRangePreset, type DateRangeValue, defaultDateRangePresets } from './lib/date-range.js';
 export { initials } from './lib/initials.js';
 export { pageCount } from './lib/pagination.js';
 export { createBrowserPhotoEncoder } from './lib/photo-browser-encoder.js';

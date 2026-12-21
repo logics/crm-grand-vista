@@ -25,6 +25,7 @@ import {
   PopoverTrigger,
 } from '@crm/ui';
 import { useMemo } from 'react';
+import { filterWidth } from '../../listing/filter-width.js';
 import type { ListQueryState } from '../../listing/list-query.js';
 import { useCan, useDataScope } from '../../shell/tenant-access.js';
 import { useTenantSlug } from '../../shell/tenant-query.js';
@@ -131,7 +132,7 @@ export function FarmFilters({ query, update }: FarmList) {
   // Uma segunda linha, abaixo da busca: todo filtro com rótulo em cima, alinhados pela base.
   return (
     <div className="order-last flex basis-full flex-wrap items-end gap-4">
-      <Field label="Região" className="w-72">
+      <Field label="Região" className={filterWidth.region}>
         <MunicipalityPicker
           multiple
           allowUf
@@ -143,7 +144,7 @@ export function FarmFilters({ query, update }: FarmList) {
           onChange={(selected) => update({ region: selected.length > 0 ? selected.map(regionKey) : undefined })}
         />
       </Field>
-      <Field label={fields.commercial_status_id.label} className="w-56">
+      <Field label={fields.commercial_status_id.label} className={filterWidth.wide}>
         <VocabularyField
           multiple
           vocabulary="commercial-statuses"
@@ -155,7 +156,7 @@ export function FarmFilters({ query, update }: FarmList) {
           onChange={(entries) => update({ commercialStatusId: idList(entries) })}
         />
       </Field>
-      <Field label={`${fields.total_area_ha.label} mín.`} className="w-36">
+      <Field label={`${fields.total_area_ha.label} mín.`} className={filterWidth.narrow}>
         <AreaInput
           size="sm"
           unit={unit}
@@ -164,7 +165,7 @@ export function FarmFilters({ query, update }: FarmList) {
           onChange={(value) => update({ areaMin: value ?? undefined })}
         />
       </Field>
-      <Field label={`${fields.total_area_ha.label} máx.`} className="w-36">
+      <Field label={`${fields.total_area_ha.label} máx.`} className={filterWidth.narrow}>
         <AreaInput
           size="sm"
           unit={unit}
@@ -173,7 +174,7 @@ export function FarmFilters({ query, update }: FarmList) {
           onChange={(value) => update({ areaMax: value ?? undefined })}
         />
       </Field>
-      <Field label={`${fields.asking_price.label} mín.`} className="w-44">
+      <Field label={`${fields.asking_price.label} mín.`} className={filterWidth.money}>
         <MoneyInput
           size="sm"
           disabled={query.noPrice}
@@ -181,7 +182,7 @@ export function FarmFilters({ query, update }: FarmList) {
           onChange={(value) => update({ priceMin: value ?? undefined })}
         />
       </Field>
-      <Field label={`${fields.asking_price.label} máx.`} className="w-44">
+      <Field label={`${fields.asking_price.label} máx.`} className={filterWidth.money}>
         <MoneyInput
           size="sm"
           disabled={query.noPrice}

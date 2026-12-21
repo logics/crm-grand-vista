@@ -1,8 +1,18 @@
-import { type ComponentProps, type DragEvent, type ReactNode, type SyntheticEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type ComponentProps,
+  type DragEvent,
+  type ReactNode,
+  type SyntheticEvent,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { cn } from '../lib/cn.js';
-import { focusRing, mediaFill, mediaFrame, mobileTouchTarget } from '../lib/styles.js';
+import { actionMenu, dangerText, dropSurface, focusRing, mediaFill, mediaFrame, mobileTouchTarget } from '../lib/styles.js';
 import { type FieldControlProps, useFieldControl } from '../lib/field-control.js';
-import { formatBytes, type RejectedFile, screenFiles } from '../lib/media-files.js';
+import { formatBytes, hiddenFileInput, type RejectedFile, screenFiles } from '../lib/media-files.js';
+import { useFocusFollows } from '../lib/focus-follows.js';
 import { useReorder } from '../lib/reorder.js';
 import { ReorderStatus } from '../lib/reorder-status.js';
 import {
@@ -20,7 +30,7 @@ import { Icon, type IconName } from './icon.js';
 import { IconButton, type IconButtonProps } from './icon-button.js';
 import { Checkbox } from '../primitives/checkbox.js';
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '../primitives/popover.js';
-import { RejectedFiles, UploadStatus, uploadDismissLabel } from './upload-status.js';
+import { RejectedFiles, UploadStatus, removalNotice, uploadDismissLabel } from './upload-status.js';
 
 // Envio de fotos e vídeos de uma galeria. Não conhece R2 nem API: o envio é a
 // função `upload` recebida, que reporta o progresso e respeita o cancelamento;
@@ -45,9 +55,14 @@ export type UploadedMedia = {
 export type MediaItem = {
   id: string;
   kind: MediaKind;
-  /** Nome do arquivo, mostrado embaixo da miniatura. */
+  /** Nome da mídia nos rótulos ("Abrir …", "Ações de …") e, sem `caption`, embaixo da miniatura. */
   name: string;
-  /** Texto alternativo da miniatura; sem ele, o nome do arquivo. */
+  /**
+   * Legenda embaixo da miniatura, no lugar do nome. Nula: nada embaixo (a foto fala por si). Ausente: o nome,
+   * como antes. Quem usa decide se o nome do arquivo aparece: na galeria da fazenda, nunca.
+   */
+  caption?: string | null;
+  /** Texto alternativo da miniatura; sem ele, o `name`. */
   alt?: string;
   /** Endereço da miniatura; sem ele, fica o espaço em areia. */
   thumbnail?: string;
@@ -61,6 +76,8 @@ export type MediaTileAction = {
   icon?: IconName;
   onSelect: () => void;
   disabled?: boolean;
+  /** `danger`: a ação destrói (Remover), em vermelho. */
+  tone?: 'danger';
 };
 
 type Dimensions = Pick<UploadedMedia, 'width' | 'height' | 'durationSeconds'>;
@@ -130,7 +147,7 @@ const kindLabel = { photo: 'Foto', video: 'Vídeo' } as const satisfies Record<M
 /** Ladrilhos de 160px (4 × --space-10) no mínimo, quantos couberem na linha. */
 const tileGrid = 'grid grid-cols-[repeat(auto-fill,minmax(calc(4*var(--space-10)),1fr))] gap-5';
 
-/** Sem resposta da prévia nesse prazo, o resultado sai sem dimensões e a vaga se libera. */
+/** Sem resposta da prévia nesse prazo, o resultado sai sem dimensões e o arquivo sai da fila. */
 const dimensionsTimeout = 5000;
 
 /** A fila interna de quem usa uma fila de fora nunca recebe arquivo; o envio dela não existe. */
@@ -235,6 +252,18 @@ export type MediaUploaderProps<T> = Omit<ComponentProps<'div'>, 'children'> & {
   dropLabel?: string;
   /** Rótulo do espaço em areia quando não há mídia. */
   placeholder?: string;
+  /**
+   * O que fica na linha do botão de envio (título, contagem, ações da galeria). Com mídia, a área
+   * tracejada recolhe e o botão vai para o fim desta linha; sem mídia, a linha fica acima da área.
+   */
+  header?: ReactNode;
+  /** Somente leitura (quem não pode enviar): sem botão, sem área de envio e sem aceitar o que é solto. */
+  readOnly?: boolean;
+  /**
+   * A lista ainda não chegou: quantos itens são esperados (a contagem já conhecida). Mostra até 8
+   * molduras em areia no lugar do vazio, que seria falso; 0 ou ausente, sem carregamento.
+   */
+  loadingCount?: number;
   disabled?: boolean;
 };
 
@@ -261,6 +290,9 @@ export function MediaUploader<T>({
   uploadLabel = 'Enviar fotos',
   dropLabel = 'Arraste fotos e vídeos para cá',
   placeholder = 'Fotos da propriedade',
+  header,
+  readOnly = false,
+  loadingCount = 0,
   disabled = false,
   id,
   'aria-describedby': ariaDescribedBy,
@@ -291,10 +323,32 @@ export function MediaUploader<T>({
   const queue = externalQueue ?? ownQueue;
   const queueEntries = useUploadEntries(queue);
 
-  const reorder = useReorder({ items, getId: (item) => item.id, getLabel: (item) => item.name, onReorder, disabled: disabled || selectable });
+  const reorder = useReorder({
+    items,
+    getId: (item) => item.id,
+    getLabel: (item) => item.name,
+    onReorder,
+    disabled: disabled || selectable,
+  });
 
-  const toggleSelection = (id: string) =>
-    onSelectionChange?.(selectedIds.includes(id) ? selectedIds.filter((other) => other !== id) : [...selectedIds, id]);
+  // O último item clicado é a âncora do intervalo: Shift + clique leva o intervalo inteiro ao estado novo do
+  // clicado. Com a seleção vazia (Limpar, saída do modo, tudo desmarcado) a âncora não vale: o Shift não parte de um
+  // clique antigo que já não tem efeito na tela.
+  const selectionAnchor = useRef<string | null>(null);
+  const toggleSelection = (id: string, range: boolean) => {
+    const select = !selectedIds.includes(id);
+    const ids = reorder.ordered.map((item) => item.id);
+    const anchor = selectedIds.length > 0 ? selectionAnchor.current : null;
+    const from = range && anchor !== null ? ids.indexOf(anchor) : -1;
+    const to = ids.indexOf(id);
+    const span = from === -1 ? [id] : ids.slice(Math.min(from, to), Math.max(from, to) + 1);
+    selectionAnchor.current = id;
+    onSelectionChange?.(
+      select
+        ? [...selectedIds, ...span.filter((other) => !selectedIds.includes(other))]
+        : selectedIds.filter((other) => !span.includes(other)),
+    );
+  };
 
   const add = (files: File[]) => {
     const refused: RejectedFile[] = [];
@@ -315,7 +369,7 @@ export function MediaUploader<T>({
   };
 
   // só arquivos do sistema: o arrastar da grade é reordenação, não envio
-  const acceptsDrag = (event: DragEvent) => !disabled && event.dataTransfer.types.includes('Files');
+  const acceptsDrag = (event: DragEvent) => !disabled && !readOnly && event.dataTransfer.types.includes('Files');
   const dropZone = {
     onDragOver(event: DragEvent) {
       if (!acceptsDrag(event)) return;
@@ -338,73 +392,130 @@ export function MediaUploader<T>({
     maxFiles !== undefined && `até ${maxFiles} arquivos`,
   ].filter(Boolean);
 
+  // carregando conta como mídia: o envio já fica no cabeçalho, onde estará quando a lista chegar
+  const placeholders = items.length === 0 ? Math.min(loadingCount, 8) : 0;
+  const hasMedia = items.length > 0 || queueEntries.length > 0 || placeholders > 0;
+  // o botão de envio sai da área tracejada para o cabeçalho com a primeira mídia: o foco vai junto
+  useFocusFollows(uploadButton, hasMedia);
+  // o teto anunciado antes de escolher: perto dele, quantos ainda cabem; nele, o envio desliga
+  const remaining = maxFiles === undefined ? null : maxFiles - items.length - queueEntries.length;
+  const full = remaining !== null && remaining <= 0;
+  const capacityText =
+    remaining === null || remaining > Math.max(10, maxFiles! / 10)
+      ? null
+      : full
+        ? `Limite de ${maxFiles} arquivos atingido`
+        : remaining === 1
+          ? 'Cabe mais 1 arquivo'
+          : `Cabem mais ${remaining} arquivos`;
+  const limitsText = limits.length > 0 && <span className="text-xs text-text-muted">{limits.join(' · ')}</span>;
+  const uploadControls = !readOnly && (
+    <>
+      <Button
+        ref={uploadButton}
+        variant="secondary"
+        size={hasMedia ? 'sm' : 'md'}
+        icon="upload"
+        disabled={disabled || full}
+        onClick={() => input.current?.click()}
+        {...control}
+      >
+        {uploadLabel}
+      </Button>
+      <input ref={input} {...hiddenFileInput(add)} accept={accept} disabled={disabled} aria-label="Selecionar arquivos" />
+    </>
+  );
+  // o espaço em areia da foto, com o rótulo do que vai ali
+  const emptyFrame = (
+    <span className={cn(mediaFrame, 'aspect-4/3 w-[calc(4*var(--space-10))]')}>
+      <span className="gv-eyebrow">{placeholder}</span>
+    </span>
+  );
+
   return (
     <div
       data-slot="media-uploader"
       data-disabled={disabled || undefined}
-      className={cn('flex flex-col gap-6', className)}
+      className={cn('relative flex flex-col gap-6', className)}
+      // com mídia, a grade inteira recebe o que é solto (sem mídia, só a área tracejada)
+      {...(hasMedia ? dropZone : {})}
       {...props}
     >
-      <div
-        role="region"
-        aria-label="Área de envio"
-        data-dragging={dragging || undefined}
-        data-disabled={disabled || undefined}
-        // a superfície dos campos: branca com filete em repouso, contorno dourado e
-        // anel de foco ao receber arquivos, afundada quando desabilitada
-        className={cn(
-          'flex flex-col items-center gap-4 rounded-media border border-dashed border-border-default bg-surface-card px-7 py-9 text-center',
-          'transition-control data-dragging:border-brand-accent data-dragging:shadow-ring-focus',
-          'data-disabled:cursor-not-allowed data-disabled:bg-surface-sunken',
-        )}
-        {...dropZone}
-      >
-        {items.length === 0 && queueEntries.length === 0 && (
-          // sem mídia: o espaço em areia da foto, com o rótulo do que vai ali
-          <span className={cn(mediaFrame, 'aspect-4/3 w-[calc(4*var(--space-10))]')}>
-            <span className="gv-eyebrow">{placeholder}</span>
-          </span>
-        )}
-        <p className="m-0 text-sm text-text-muted">{dropLabel}</p>
-        <Button
-          ref={uploadButton}
-          variant="secondary"
-          icon="upload"
-          disabled={disabled}
-          onClick={() => input.current?.click()}
-          {...control}
+      {(header || (hasMedia && uploadControls)) && (
+        <div data-slot="media-uploader-header" className="flex flex-wrap items-center gap-3">
+          {header}
+          {hasMedia && uploadControls && (
+            <div className="ml-auto flex items-center gap-3">
+              {capacityText && <span className="text-xs text-text-muted">{capacityText}</span>}
+              {uploadControls}
+            </div>
+          )}
+        </div>
+      )}
+
+      {!hasMedia &&
+        (readOnly ? (
+          <div className="flex justify-center py-6">{emptyFrame}</div>
+        ) : (
+          <div
+            role="region"
+            aria-label="Área de envio"
+            data-dragging={dragging || undefined}
+            data-disabled={disabled || undefined}
+            className={cn(dropSurface.field, 'flex flex-col items-center gap-4 px-7 py-9 text-center')}
+            {...dropZone}
+          >
+            {emptyFrame}
+            {/* no toque não há o que arrastar: fica só o botão */}
+            <p className="m-0 text-sm text-text-muted pointer-coarse:hidden">{dropLabel}</p>
+            {uploadControls}
+            {limitsText}
+          </div>
+        ))}
+
+      {hasMedia && dragging && (
+        // o convite só durante o arrasto: contorno dourado sobre a grade, sem tirar nada do lugar
+        <div
+          aria-hidden="true"
+          className={cn(
+            dropSurface.overlay,
+            'pointer-events-none absolute -inset-3 z-10 flex flex-col items-center justify-center gap-2',
+          )}
         >
-          {uploadLabel}
-        </Button>
-        {limits.length > 0 && <span className="text-xs text-text-faint">{limits.join(' · ')}</span>}
-        <input
-          ref={input}
-          type="file"
-          multiple
-          hidden
-          accept={accept}
-          disabled={disabled}
-          aria-label="Selecionar arquivos"
-          onChange={(event) => {
-            add(Array.from(event.target.files ?? []));
-            // limpa a seleção: escolher o mesmo arquivo de novo dispara outra vez
-            event.target.value = '';
-          }}
-        />
-      </div>
+          <p className="m-0 text-sm font-medium text-text-body">{dropLabel}</p>
+          {limitsText}
+        </div>
+      )}
 
       <RejectedFiles files={rejected} />
+
+      {placeholders > 0 && (
+        <div role="status" aria-label="Carregando mídia">
+          <span className="sr-only">Carregando…</span>
+          <div aria-hidden="true" className={tileGrid}>
+            {Array.from({ length: placeholders }, (_, index) => (
+              <span key={index} data-slot="media-placeholder" className={cn(mediaFrame, 'aspect-4/3')} />
+            ))}
+          </div>
+        </div>
+      )}
 
       {items.length > 0 && (
         <ul aria-label="Mídia enviada" className={tileGrid} {...reorder.listProps}>
           {reorder.ordered.map((item) => (
             <MediaTile
               key={item.id}
+              data-media-id={item.id}
               name={item.name}
+              caption={item.caption}
               onOpen={onOpen && (() => onOpen(item))}
               selection={
                 selectable
-                  ? { checked: selectedIds.includes(item.id), onToggle: () => toggleSelection(item.id), disabled }
+                  ? {
+                      checked: selectedIds.includes(item.id),
+                      onToggle: (range) => toggleSelection(item.id, range),
+                      disabled,
+                    }
                   : undefined
               }
               moving={reorder.movingId === item.id}
@@ -424,10 +535,22 @@ export function MediaUploader<T>({
                 )
               }
               badge={item.kind === 'video' && item.thumbnail && <Icon name="video" title={kindLabel.video} />}
-              label={item.badge && <Badge size="sm" tone="gold">{item.badge}</Badge>}
+              label={
+                item.badge && (
+                  <Badge size="sm" tone="gold">
+                    {item.badge}
+                  </Badge>
+                )
+              }
               start={
                 onReorder && (
-                  <TileAction icon="grip-vertical" label={`Mover ${item.name}`} {...reorder.handleProps(item)} />
+                  // a alça é do teclado (o mouse arrasta o ladrilho inteiro): no toque, só cobriria a foto
+                  <TileAction
+                    icon="grip-vertical"
+                    label={`Mover ${item.name}`}
+                    className="pointer-coarse:hidden"
+                    {...reorder.handleProps(item)}
+                  />
                 )
               }
               end={
@@ -439,6 +562,7 @@ export function MediaUploader<T>({
                         icon="trash-2"
                         label={`Remover ${item.name}`}
                         disabled={disabled}
+                        className={mobileTouchTarget.overlay}
                         onClick={() => setRemoval({ item, open: true })}
                       />
                     )}
@@ -450,6 +574,7 @@ export function MediaUploader<T>({
         </ul>
       )}
 
+      {/* depois da mídia enviada: o ladrilho concluído vira foto no mesmo ponto da grade, sem salto */}
       {queueEntries.length > 0 && (
         <ul aria-label="Envios em andamento" className={tileGrid}>
           {queueEntries.map((entry) => (
@@ -464,7 +589,7 @@ export function MediaUploader<T>({
         open={removal?.open ?? false}
         onOpenChange={(open) => setRemoval((current) => current && { ...current, open })}
         title={`Remover ${removal?.item.name}?`}
-        description="O arquivo sai da galeria."
+        description={removalNotice(1)}
         confirmLabel="Remover"
         confirmIcon="trash-2"
         onConfirm={() => removal && onRemove?.(removal.item)}
@@ -515,7 +640,13 @@ function QueueTile({ entry, disabled, onRemove, onRetry }: QueueTileProps) {
         )
       }
       end={
-        <TileAction icon="x" label={uploadDismissLabel(entry)} disabled={disabled} onClick={() => onRemove(entry)} />
+        // `finishing`: o arquivo já subiu e está sendo gravado; cancelar agora não desfaria nada
+        <TileAction
+          icon="x"
+          label={uploadDismissLabel(entry)}
+          disabled={disabled || entry.status === 'finishing'}
+          onClick={() => onRemove(entry)}
+        />
       }
     >
       <UploadStatus entry={entry} disabled={disabled} onRetry={() => onRetry(entry)} />
@@ -540,11 +671,10 @@ function TileMenu({ item, actions, disabled }: { item: MediaItem; actions: Media
           size="sm"
           variant="outline"
           disabled={disabled}
-          className={mobileTouchTarget.square}
+          className={mobileTouchTarget.overlay}
         />
       </PopoverTrigger>
-      {/* largura mínima de 160 px (4 × espaço 10), para o rótulo mais longo não quebrar */}
-      <PopoverContent align="end" className="flex w-auto min-w-[calc(4*var(--space-10))] flex-col gap-1 p-2">
+      <PopoverContent align="end" className={actionMenu.panel}>
         {actions.map((action) => (
           <PopoverClose asChild key={action.label}>
             <Button
@@ -552,7 +682,7 @@ function TileMenu({ item, actions, disabled }: { item: MediaItem; actions: Media
               size="sm"
               icon={action.icon}
               disabled={action.disabled}
-              className={cn('justify-start', mobileTouchTarget.bar)}
+              className={cn(actionMenu.item, action.tone === 'danger' && dangerText)}
               onClick={action.onSelect}
             >
               {action.label}
@@ -571,6 +701,8 @@ function KindPlaceholder({ kind }: { kind: MediaKind }) {
 
 type MediaTileProps = Omit<ComponentProps<'li'>, 'children'> & {
   name: string;
+  /** Texto embaixo da miniatura; nulo, nenhum. Sem a prop, o nome. */
+  caption?: string | null;
   /** Clique na miniatura: um botão sobre ela, abaixo dos botões dos cantos. */
   onOpen?: () => void;
   thumbnail: ReactNode;
@@ -582,8 +714,8 @@ type MediaTileProps = Omit<ComponentProps<'li'>, 'children'> & {
   start?: ReactNode;
   /** Botão no canto superior direito da miniatura. */
   end?: ReactNode;
-  /** Modo de seleção: a caixa no canto superior esquerdo no lugar da alça, e o clique na miniatura alterna. */
-  selection?: { checked: boolean; onToggle: () => void; disabled: boolean };
+  /** Modo de seleção: a caixa no canto superior esquerdo no lugar da alça, e o clique na miniatura alterna (`range` com Shift). */
+  selection?: { checked: boolean; onToggle: (range: boolean) => void; disabled: boolean };
   /** Item sendo movido: anel dourado. */
   moving?: boolean;
   /** Situação sob o nome: progresso, falha. */
@@ -594,6 +726,7 @@ type MediaTileProps = Omit<ComponentProps<'li'>, 'children'> & {
 function MediaTile({
   className,
   name,
+  caption = name,
   onOpen,
   thumbnail,
   badge,
@@ -626,7 +759,7 @@ function MediaTile({
             aria-hidden="true"
             disabled={selection.disabled}
             className="absolute inset-0 cursor-pointer rounded-media"
-            onClick={selection.onToggle}
+            onClick={(event) => selection.onToggle(event.shiftKey)}
           />
         )}
         {onOpen && !selection && (
@@ -653,8 +786,12 @@ function MediaTile({
               aria-label={`Selecionar ${name}`}
               checked={selection.checked}
               disabled={selection.disabled}
-              className={mobileTouchTarget.square}
-              onCheckedChange={selection.onToggle}
+              className={mobileTouchTarget.overlay}
+              // o clique (e não `onCheckedChange`) traz o Shift; Espaço chega aqui como clique também
+              onClick={(event) => {
+                event.preventDefault();
+                selection.onToggle(event.shiftKey);
+              }}
             />
           </div>
         ) : (
@@ -662,7 +799,7 @@ function MediaTile({
         )}
         {end && <div className="absolute top-3 right-3">{end}</div>}
       </div>
-      <span className="truncate text-xs text-text-muted">{name}</span>
+      {caption && <span className="truncate text-xs text-text-muted">{caption}</span>}
       {children}
     </li>
   );

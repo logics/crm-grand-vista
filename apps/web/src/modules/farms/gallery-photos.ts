@@ -1,4 +1,4 @@
-import type { FarmPhotoList } from '@crm/shared';
+import type { FarmPhoto, FarmPhotoList } from '@crm/shared';
 import type { QueryClient } from '@tanstack/react-query';
 import { MEDIA_URL_STALE_TIME_MS } from '../../lib/media-url-recovery.js';
 import { tenantQueryKey, useTenantQuery } from '../../shell/tenant-query.js';
@@ -34,3 +34,11 @@ export const fetchGalleryPhotosCached = (
     queryFn: () => fetchGalleryPhotos(slug, farmId, galleryId),
     staleTime: MEDIA_URL_STALE_TIME_MS,
   });
+
+/**
+ * Como a foto é chamada na tela (texto alternativo, título do visualizador, rótulos e confirmações): a legenda,
+ * ou a galeria e a posição ("Sede, foto 3"). O nome do arquivo não é rótulo: é metadado, no subtítulo do
+ * visualizador.
+ */
+export const photoLabel = (photo: Pick<FarmPhoto, 'caption'>, galleryName: string, index: number) =>
+  photo.caption ?? `${galleryName}, foto ${index + 1}`;

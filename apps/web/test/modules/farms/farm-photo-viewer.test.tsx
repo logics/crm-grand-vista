@@ -79,8 +79,9 @@ describe('visualizador da galeria (?media=)', () => {
     open({ path: `${FARM}?gallery=g1&media=g1-p2` });
 
     const dialog = await viewer();
-    expect(dialog).toHaveAccessibleName('g1-IMG_2.jpg');
-    expect(dialog).toHaveAccessibleDescription('Sede');
+    // a foto é chamada pela legenda; a galeria e o arquivo ficam no subtítulo, como metadado
+    expect(dialog).toHaveAccessibleName('Curral novo');
+    expect(dialog).toHaveAccessibleDescription('Sede · g1-IMG_2.jpg');
     expect(within(dialog).getByText('2 de 3')).toBeInTheDocument();
     expect(within(dialog).getByRole('img', { name: 'Curral novo' })).toHaveAttribute('src', 'https://silo.exemplo/g1-u2/display');
     expect(within(dialog).getByText('Curral novo', { selector: 'figcaption' })).toBeInTheDocument();
@@ -90,9 +91,9 @@ describe('visualizador da galeria (?media=)', () => {
     const { router, search } = open();
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole('button', { name: 'Abrir g1-IMG_1.jpg' }));
+    await user.click(await screen.findByRole('button', { name: 'Abrir Sede, foto 1' }));
     const dialog = await viewer();
-    expect(dialog).toHaveAccessibleName('g1-IMG_1.jpg');
+    expect(dialog).toHaveAccessibleName('Sede, foto 1');
     expect(search()).toContain('media=g1-p1');
     expect(search()).toContain('gallery=g1');
 
@@ -105,7 +106,7 @@ describe('visualizador da galeria (?media=)', () => {
     const { router, search } = open();
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole('button', { name: 'Abrir g1-IMG_1.jpg' }));
+    await user.click(await screen.findByRole('button', { name: 'Abrir Sede, foto 1' }));
     await viewer();
     await user.keyboard('{ArrowRight}');
     expect(search()).toContain('media=g1-p2');
@@ -116,7 +117,7 @@ describe('visualizador da galeria (?media=)', () => {
     expect(search()).toBe('?gallery=g1');
     expect(router.state.historyAction).toBe('POP');
     // o foco vai à miniatura da foto que estava na tela (a 2), não à que abriu
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Abrir g1-IMG_2.jpg' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Abrir Curral novo' })).toHaveFocus());
   });
 
   it('aberto direto pela URL, Fechar tira ?media= sem sair da ficha', async () => {
@@ -132,7 +133,7 @@ describe('visualizador da galeria (?media=)', () => {
 
   it('?media= de uma foto que não existe na galeria é removido e nada abre', async () => {
     const { search } = open({ path: `${FARM}?gallery=g1&media=nao-existe` });
-    await screen.findByRole('button', { name: 'Abrir g1-IMG_1.jpg' });
+    await screen.findByRole('button', { name: 'Abrir Sede, foto 1' });
     await waitFor(() => expect(search()).toBe('?gallery=g1'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
@@ -170,8 +171,9 @@ describe('visualizador da galeria (?media=)', () => {
     expect(screen.queryByRole('button', { name: 'Próximo' })).not.toBeInTheDocument();
     await user.click(next);
 
-    await waitFor(() => expect(screen.getByRole('dialog')).toHaveAccessibleName('g2-IMG_1.jpg'));
-    expect(screen.getByRole('dialog')).toHaveAccessibleDescription('Lavoura');
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveAccessibleName('Lavoura, foto 1'));
+    // sem legenda, o título já diz a galeria: o subtítulo é só o arquivo
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription('g2-IMG_1.jpg');
     expect(within(screen.getByRole('dialog')).getByText('1 de 2')).toBeInTheDocument();
     expect(search()).toContain('gallery=g2');
     expect(search()).toContain('media=g2-p1');
@@ -187,14 +189,14 @@ describe('visualizador da galeria (?media=)', () => {
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole('button', { name: 'Próxima galeria: Lavoura' }));
-    await waitFor(() => expect(screen.getByRole('dialog')).toHaveAccessibleName('g2-IMG_1.jpg'));
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveAccessibleName('Lavoura, foto 1'));
     await user.click(screen.getByRole('button', { name: 'Fechar' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(search()).toBe('?gallery=g2');
-    expect(await screen.findByRole('button', { name: 'Abrir g2-IMG_1.jpg' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Abrir Lavoura, foto 1' })).toBeInTheDocument();
 
     // o "voltar" de um novo ciclo: abre, cruza e volta com o navegador
-    await user.click(screen.getByRole('button', { name: 'Abrir g2-IMG_2.jpg' }));
+    await user.click(screen.getByRole('button', { name: 'Abrir Lavoura, foto 2' }));
     await viewer();
     await act(() => router.navigate(-1));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -206,10 +208,10 @@ describe('visualizador da galeria (?media=)', () => {
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole('button', { name: 'Próxima galeria: Lavoura' }));
-    await waitFor(() => expect(screen.getByRole('dialog')).toHaveAccessibleName('g2-IMG_1.jpg'));
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveAccessibleName('Lavoura, foto 1'));
     await user.click(screen.getByRole('button', { name: 'Fechar' }));
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Abrir g2-IMG_1.jpg' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Abrir Lavoura, foto 1' })).toHaveFocus());
   });
 
   it('o "voltar" depois de cruzar de galeria fecha o visualizador e deixa a grade da Lavoura', async () => {
@@ -226,7 +228,7 @@ describe('visualizador da galeria (?media=)', () => {
 
   it('a última galeria não oferece "Próxima galeria"', async () => {
     open({ path: `${FARM}?gallery=g2&media=g2-p2` });
-    expect(await viewer()).toHaveAccessibleName('g2-IMG_2.jpg');
+    expect(await viewer()).toHaveAccessibleName('Lavoura, foto 2');
     expect(screen.queryByRole('button', { name: /Próxima galeria/ })).not.toBeInTheDocument();
   });
 
@@ -250,9 +252,9 @@ describe('visualizador da galeria (?media=)', () => {
     const dialog = await viewer();
     const before = reads();
 
-    fireEvent.error(within(dialog).getByRole('img', { name: 'g1-IMG_1.jpg' }));
+    fireEvent.error(within(dialog).getByRole('img', { name: 'Sede, foto 1' }));
     await waitFor(() => expect(reads()).toBe(before + 1));
-    fireEvent.error(await within(await viewer()).findByRole('img', { name: 'g1-IMG_1.jpg' }));
+    fireEvent.error(await within(await viewer()).findByRole('img', { name: 'Sede, foto 1' }));
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(reads()).toBe(before + 1);
   });
