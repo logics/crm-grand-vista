@@ -205,6 +205,7 @@ export {
   FARM_DUPLICATE_REASONS,
   FARM_DUPLICATE_REASON_LABELS,
   createFarmSchema,
+  farmCoverSchema,
   farmDetailSchema,
   farmListItemSchema,
   farmDuplicateSchema,
@@ -237,6 +238,7 @@ export type {
   DocumentStatus,
   Farm,
   FarmListItem,
+  FarmCover,
   FarmDetail,
   FarmDuplicate,
   FarmDuplicateReason,
@@ -418,12 +420,7 @@ export {
   fileExtensionOf,
   updateFarmDocumentSchema,
 } from './farm-document.js';
-export type {
-  AttachFarmDocumentInput,
-  FarmDocument,
-  FarmDocumentList,
-  UpdateFarmDocumentInput,
-} from './farm-document.js';
+export type { AttachFarmDocumentInput, FarmDocument, FarmDocumentList, UpdateFarmDocumentInput } from './farm-document.js';
 export { isBrowserViewable } from './browser-viewable.js';
 export {
   FARM_GALLERIES_LIMIT,

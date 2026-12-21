@@ -357,5 +357,55 @@ describe('legenda e capa das fotos da fazenda', () => {
       await seedPhoto(farm, lavoura, 'C.jpg', 0);
       expect(await read()).toBe(3);
     });
+
+    it('traz a capa com a foto, a galeria, a legenda e as duas variantes; a mesma regra da lista', async () => {
+      const farm = await createFarm('Capa na ficha');
+      const read = async () => {
+        const response = await app.request(farmUrl(farm), { headers: { cookie: managerCookie } });
+        expect(response.status).toBe(200);
+        return (await json<{ cover: Record<string, string | null> | null }>(response)).cover;
+      };
+      expect(await read()).toBeNull();
+
+      const sede = await createGallery(farm, 'Sede');
+      const lavoura = await createGallery(farm, 'Lavoura');
+      const late = await seedPhoto(farm, sede, 'TARDE.jpg', 5);
+      const early = await seedPhoto(farm, sede, 'CEDO.jpg', 1);
+      const crop = await seedPhoto(farm, lavoura, 'LAVOURA.jpg', 0);
+      expect(late).toBeDefined();
+
+      // Derivada: a primeira foto da primeira galeria, sem legenda.
+      const derived = await read();
+      expect(derived).toMatchObject({ photoId: early.id, galleryId: sede, caption: null });
+      expect(new URL(derived!.thumbUrl!).pathname).toContain(early.uploadId);
+      expect(new URL(derived!.displayUrl!).pathname).toContain(early.uploadId);
+      expect(derived!.displayUrl).not.toBe(derived!.thumbUrl);
+      // É a mesma foto que a lista mostra.
+      expect(uploadOf((await covers()).get(farm))).toContain(early.uploadId);
+
+      // Escolhida, com a legenda.
+      expect((await patchPhoto(farm, crop.id, { caption: 'Pivô central' })).status).toBe(200);
+      expect((await putCover(farm, crop.id)).status).toBe(204);
+      expect(await read()).toMatchObject({ photoId: crop.id, galleryId: lavoura, caption: 'Pivô central' });
+
+      // A capa removida deixa a derivada.
+      expect(
+        (await app.request(farmUrl(farm, '/photos/remove'), jsonRequest('POST', { ids: [crop.id] }, managerCookie))).status,
+      ).toBe(204);
+      expect(await read()).toMatchObject({ photoId: early.id, galleryId: sede });
+    });
+
+    it('POST e PATCH devolvem a mesma ficha, com a capa', async () => {
+      const created = await app.request(
+        `/e/${tenant.slug}/farms`,
+        jsonRequest('POST', { name: 'Capa no save', municipalityIbgeCode: RIO_VERDE, totalAreaHa: '100' }, managerCookie),
+      );
+      const farm = await json<{ id: string; cover: unknown }>(created);
+      expect(farm.cover).toBeNull();
+      const photo = await seedPhoto(farm.id, await createGallery(farm.id, 'Sede'), 'A.jpg', 0);
+      const patched = await app.request(farmUrl(farm.id), jsonRequest('PATCH', { name: 'Capa no save 2' }, managerCookie));
+      expect(patched.status).toBe(200);
+      expect((await json<{ cover: { photoId: string } }>(patched)).cover.photoId).toBe(photo.id);
+    });
   });
 });

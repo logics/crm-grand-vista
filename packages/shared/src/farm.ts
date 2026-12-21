@@ -520,12 +520,28 @@ export const farmSchema = z.object({
 });
 export type Farm = z.infer<typeof farmSchema>;
 
-/** A fazenda com a cadeia de indicação e a contagem de documentos: `GET /:id`, `POST` e `PATCH`; a lista não os carrega. */
+/**
+ * A capa na ficha: a escolhida, senão a primeira foto da primeira galeria que tem foto (a mesma regra da
+ * capa da lista). Traz a foto e a galeria, para abrir o visualizador nela, a legenda (o texto alternativo)
+ * e as duas variantes assinadas.
+ */
+export const farmCoverSchema = z.object({
+  photoId: z.string(),
+  galleryId: z.string(),
+  caption: z.string().nullable(),
+  thumbUrl: z.string(),
+  displayUrl: z.string(),
+});
+export type FarmCover = z.infer<typeof farmCoverSchema>;
+
+/** A fazenda com a cadeia de indicação, as contagens e a capa: `GET /:id`, `POST` e `PATCH`; a lista não os carrega. */
 export const farmDetailSchema = farmSchema.extend({
   referralChain: referralChainOutputSchema,
   documentCount: z.number().int().min(0),
   /** Fotos da fazenda, em todas as galerias. */
   photoCount: z.number().int().min(0),
+  /** Nula sem foto nenhuma. */
+  cover: farmCoverSchema.nullable(),
 });
 export type FarmDetail = z.infer<typeof farmDetailSchema>;
 
