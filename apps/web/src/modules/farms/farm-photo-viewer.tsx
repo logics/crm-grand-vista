@@ -28,6 +28,8 @@ interface FarmPhotoViewerProps {
   onDismiss: () => void;
   /** Cruzou para a seguinte: a lista dela já está no cache; sem foto nenhuma, `firstPhotoId` é nulo. */
   onCross: (next: FarmGallery, firstPhotoId: string | null) => void;
+  /** Para onde o foco vai ao fechar, quando não é a miniatura da grade (aberto pela capa no topo da ficha). */
+  returnFocus?: (() => HTMLElement | null) | undefined;
 }
 
 /** O título é como a foto é chamada (a legenda ou "Sede, foto 3"); o nome do arquivo fica no subtítulo, como metadado. */
@@ -50,6 +52,7 @@ export function FarmPhotoViewer({
   onClose,
   onDismiss,
   onCross,
+  returnFocus,
 }: FarmPhotoViewerProps) {
   const slug = useTenantSlug();
   const queryClient = useQueryClient();
@@ -128,8 +131,10 @@ export function FarmPhotoViewer({
         if (photo) mediaLoaded(queryClient, mediaId(photo.uploadId, 'display'));
       }}
       // Ao fechar, o foco vai à miniatura da foto que estava na tela: depois de cruzar de galeria, a grade de
-      // onde o visualizador abriu já saiu da tela.
-      focusAfterClose={(item) => document.querySelector<HTMLElement>(`li[data-media-id="${CSS.escape(item.id)}"] button`)}
+      // onde o visualizador abriu já saiu da tela. Aberto pela capa, volta à capa.
+      focusAfterClose={(item) =>
+        returnFocus?.() ?? document.querySelector<HTMLElement>(`li[data-media-id="${CSS.escape(item.id)}"] button`)
+      }
       error={failure}
       end={
         next && (

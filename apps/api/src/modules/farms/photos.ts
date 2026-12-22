@@ -25,6 +25,7 @@ import {
   farmGalleryRoomMessage,
   farmPhotoMatchesType,
   type AttachFarmPhotoInput,
+  type FarmCover,
   type FarmPhoto,
   type FarmPhotoList,
   type MoveFarmPhotosInput,
@@ -443,39 +444,52 @@ export async function setFarmCover(
   return 'ok';
 }
 
+type CoverRow = {
+  farm_id: string;
+  photo_id: string | null;
+  gallery_id: string;
+  caption: string | null;
+  filename: string;
+  upload_id: string;
+};
+
+/** Linha da capa: a foto, a galeria dela, a legenda e o envio de onde saem as URLs. */
+interface ResolvedCover {
+  row: CoverRow;
+  upload: UploadRow;
+}
+
 /**
- * A capa de cada fazenda dada (a página da lista, já recortada pelo escopo): a foto marcada; senão a
- * primeira foto da primeira galeria que tem foto, por `(display_order, id)` de cada uma; sem foto,
- * nada. Uma consulta com `LATERAL ... LIMIT 1` por fazenda, que anda pelo índice da capa e pelo
- * `(gallery_id, display_order, id)`, em vez de ordenar todas as fotos.
+ * A capa de cada fazenda dada (já recortada pelo escopo): a foto marcada; senão a primeira foto da
+ * primeira galeria que tem foto, por `(display_order, id)` de cada uma; sem foto, nada. Uma consulta
+ * com `LATERAL ... LIMIT 1` por fazenda, que anda pelo índice da capa e pelo
+ * `(gallery_id, display_order, id)`, em vez de ordenar todas as fotos. A lista e a ficha leem daqui.
  */
-export async function farmCovers(
-  tx: Transaction,
-  storage: StorageBucket,
-  farmIds: readonly string[],
-): Promise<Map<string, { thumbUrl: string }>> {
-  const covers = new Map<string, { thumbUrl: string }>();
-  if (farmIds.length === 0) return covers;
+async function resolveCovers(tx: Transaction, farmIds: readonly string[]): Promise<ResolvedCover[]> {
+  if (farmIds.length === 0) return [];
   const ids = sql.join(
     farmIds.map((id) => sql`(${id}::uuid)`),
     sql`, `,
   );
-  const rows = await tx.execute<{ farm_id: string; filename: string; upload_id: string }>(sql`
+  const rows = await tx.execute<CoverRow>(sql`
     select f.id as farm_id,
+           coalesce(chosen.id, derived.id) as photo_id,
+           coalesce(chosen.gallery_id, derived.gallery_id) as gallery_id,
+           coalesce(chosen.caption, derived.caption) as caption,
            coalesce(chosen.filename, derived.filename) as filename,
            coalesce(chosen.upload_id, derived.upload_id) as upload_id
     from (values ${ids}) as f(id)
     left join lateral (
-      select media.filename, media.upload_id
+      select media.id, media.gallery_id, media.caption, media.filename, media.upload_id
       from farm_media media
       where media.farm_id = f.id and media.is_cover
       limit 1
     ) chosen on true
     left join lateral (
-      select first.filename, first.upload_id
+      select first.id, first.gallery_id, first.caption, first.filename, first.upload_id
       from farm_galleries gallery
       cross join lateral (
-        select media.filename, media.upload_id
+        select media.id, media.gallery_id, media.caption, media.filename, media.upload_id
         from farm_media media
         where media.gallery_id = gallery.id and media.kind = 'photo'
         order by media.display_order, media.id
@@ -486,8 +500,8 @@ export async function farmCovers(
       limit 1
     ) derived on true
   `);
-  const found = rows.rows.filter((row) => row.upload_id !== null);
-  if (found.length === 0) return covers;
+  const found = rows.rows.filter((row) => row.photo_id !== null);
+  if (found.length === 0) return [];
   const uploads = await tx
     .select()
     .from(storageUploads)
@@ -498,12 +512,40 @@ export async function farmCovers(
       ),
     );
   const uploadById = new Map(uploads.map((upload) => [upload.id, upload]));
+  return found.flatMap((row) => {
+    const upload = uploadById.get(row.upload_id);
+    return upload ? [{ row, upload }] : [];
+  });
+}
+
+/** A capa de cada fazenda da página da lista, só com a `thumb` assinada. */
+export async function farmCovers(
+  tx: Transaction,
+  storage: StorageBucket,
+  farmIds: readonly string[],
+): Promise<Map<string, { thumbUrl: string }>> {
+  const covers = new Map<string, { thumbUrl: string }>();
   await Promise.all(
-    found.map(async (row) => {
-      const upload = uploadById.get(row.upload_id);
-      const thumbUrl = upload ? await variantUrl(storage, upload, 'thumb', row.filename) : '';
+    (await resolveCovers(tx, farmIds)).map(async ({ row, upload }) => {
+      const thumbUrl = await variantUrl(storage, upload, 'thumb', row.filename);
       if (thumbUrl) covers.set(row.farm_id, { thumbUrl });
     }),
   );
   return covers;
+}
+
+/**
+ * A capa na ficha: a mesma escolha da lista, com o que a ficha precisa para mostrá-la grande e abri-la no
+ * visualizador (a foto, a galeria, a legenda, `thumb` e `display`). Nula sem foto, ou se a URL não assina.
+ */
+export async function farmCoverDetail(tx: Transaction, storage: StorageBucket, farmId: string): Promise<FarmCover | null> {
+  const [cover] = await resolveCovers(tx, [farmId]);
+  if (!cover) return null;
+  const { row, upload } = cover;
+  const [thumbUrl, displayUrl] = await Promise.all([
+    variantUrl(storage, upload, 'thumb', row.filename),
+    variantUrl(storage, upload, 'display', row.filename),
+  ]);
+  if (!thumbUrl || !displayUrl) return null;
+  return { photoId: row.photo_id!, galleryId: row.gallery_id, caption: row.caption, thumbUrl, displayUrl };
 }

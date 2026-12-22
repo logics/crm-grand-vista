@@ -90,7 +90,6 @@ declareRoleUsage('owner', {
   visibleCount: visibleFarmsOwnedBy,
 });
 
-
 const notFound = { error: { code: 'not_found', message: FARM_NOT_FOUND_MESSAGE } } as const;
 const idSchema = z.uuid();
 
@@ -161,338 +160,354 @@ async function attachVerified<T extends object>(c: Context<TenantEnv>, storage: 
 const canView = () => requirePermission('fazendas.ver');
 
 export function createFarmsRoutes({ storage }: { storage: StorageBucket }) {
-  return new Hono<TenantEnv>()
-    .get('/', canView(), zValidator('query', farmListQuerySchema), async (c) => {
-      const query = c.req.valid('query');
-      return c.json(await c.var.withTenant((tx) => listFarms(tx, storage, c.var.access, query)), 200);
-    })
-    .post('/', requirePermission('fazendas.criar'), zValidator('json', createFarmSchema), async (c) => {
-      const { tenant, userId, access, withTenant } = c.var;
-      let result;
-      try {
-        result = await withTenant((tx) => createFarm(tx, { tenantId: tenant.id, userId }, access, c.req.valid('json')));
-      } catch (error) {
-        const refused = referralRefusal(c, error);
-        if (refused) return refused;
-        return c.json(ownersConflict(error), 409);
-      }
-      if (isForbidden(result)) return c.json(forbidden(result.forbidden), 403);
-      if (isRejection(result)) return c.json(rejection(result.rejected, result.field), 400);
-      return c.json(result, 201);
-    })
-    .get('/by-owner/:contactId', canView(), zValidator('query', farmListQuerySchema), async (c) => {
-      const contactId = c.req.param('contactId');
-      const query = c.req.valid('query');
-      // Contato malformado, inexistente ou de outra empresa: lista vazia, sem revelar.
-      if (!idSchema.safeParse(contactId).success) return c.json({ items: [], total: 0, page: query.page, pageSize: query.pageSize }, 200);
-      return c.json(await c.var.withTenant((tx) => listFarmsOfOwner(tx, c.var.access, contactId, query)), 200);
-    })
-    // Antes de `/:id`, senão "options" seria lido como id.
-    .get('/options', canView(), zValidator('query', farmOptionsQuerySchema), async (c) => {
-      const query = c.req.valid('query');
-      return c.json(await c.var.withTenant((tx) => listFarmOptions(tx, c.var.access, query)), 200);
-    })
-    // Antes de `/:id`, senão "duplicates" seria lido como id.
-    .get('/duplicates', canView(), zValidator('query', farmDuplicatesQuerySchema), async (c) => {
-      const query = c.req.valid('query');
-      return c.json({ items: await c.var.withTenant((tx) => findFarmDuplicates(tx, c.var.access, query)) }, 200);
-    })
-    .get('/:id', canView(), async (c) => {
-      if (!isId(c)) return c.json(notFound, 404);
-      const farm = await c.var.withTenant((tx) => getFarm(tx, c.var.tenant.id, c.var.access, c.req.param('id')));
-      return farm ? c.json(farm, 200) : c.json(notFound, 404);
-    })
-    .get('/:id/galleries', canView(), async (c) => {
-      if (!isId(c)) return c.json(notFound, 404);
-      const { access, withTenant } = c.var;
-      const id = c.req.param('id');
-      const list = await withTenant(async (tx) => ((await farmVisible(tx, access, id)) ? listFarmGalleries(tx, storage, id) : null));
-      return list ? c.json(list, 200) : c.json(notFound, 404);
-    })
-    .post('/:id/galleries', requirePermission('fazendas.editar'), zValidator('json', farmGalleryInputSchema), async (c) => {
-      if (!isId(c)) return c.json(notFound, 404);
-      const { tenant, userId, access, withTenant } = c.var;
-      let result;
-      try {
-        result = await withTenant((tx) =>
-          createFarmGallery(tx, { tenantId: tenant.id, userId }, access, c.req.param('id'), c.req.valid('json').name),
-        );
-      } catch (error) {
-        return c.json(galleryNameConflict(error), 409);
-      }
-      if (result === 'not-found') return c.json(notFound, 404);
-      if (isRejection(result)) return c.json(rejection(result.rejected, result.field), 400);
-      return c.json(result, 201);
-    })
-    // Antes de `/:galleryId`, senão "order" seria lido como id da galeria.
-    .put('/:id/galleries/order', requirePermission('fazendas.editar'), zValidator('json', reorderFarmGalleriesSchema), async (c) => {
-      if (!isId(c)) return c.json(notFound, 404);
-      const { tenant, userId, access, withTenant } = c.var;
-      const result = await withTenant((tx) =>
-        reorderFarmGalleries(tx, { tenantId: tenant.id, userId }, access, c.req.param('id'), c.req.valid('json').ids),
-      );
-      if (result === 'not-found') return c.json(notFound, 404);
-      if (isRejection(result)) return c.json(rejection(result.rejected, result.field), 400);
-      return c.body(null, 204);
-    })
-    .patch(
-      '/:id/galleries/:galleryId',
-      requirePermission('fazendas.editar'),
-      zValidator('json', farmGalleryInputSchema),
-      async (c) => {
-        if (!isId(c) || !idSchema.safeParse(c.req.param('galleryId')).success) return c.json(notFound, 404);
+  return (
+    new Hono<TenantEnv>()
+      .get('/', canView(), zValidator('query', farmListQuerySchema), async (c) => {
+        const query = c.req.valid('query');
+        return c.json(await c.var.withTenant((tx) => listFarms(tx, storage, c.var.access, query)), 200);
+      })
+      .post('/', requirePermission('fazendas.criar'), zValidator('json', createFarmSchema), async (c) => {
         const { tenant, userId, access, withTenant } = c.var;
         let result;
         try {
           result = await withTenant((tx) =>
-            renameFarmGallery(
+            createFarm(tx, storage, { tenantId: tenant.id, userId }, access, c.req.valid('json')),
+          );
+        } catch (error) {
+          const refused = referralRefusal(c, error);
+          if (refused) return refused;
+          return c.json(ownersConflict(error), 409);
+        }
+        if (isForbidden(result)) return c.json(forbidden(result.forbidden), 403);
+        if (isRejection(result)) return c.json(rejection(result.rejected, result.field), 400);
+        return c.json(result, 201);
+      })
+      .get('/by-owner/:contactId', canView(), zValidator('query', farmListQuerySchema), async (c) => {
+        const contactId = c.req.param('contactId');
+        const query = c.req.valid('query');
+        // Contato malformado, inexistente ou de outra empresa: lista vazia, sem revelar.
+        if (!idSchema.safeParse(contactId).success)
+          return c.json({ items: [], total: 0, page: query.page, pageSize: query.pageSize }, 200);
+        return c.json(await c.var.withTenant((tx) => listFarmsOfOwner(tx, c.var.access, contactId, query)), 200);
+      })
+      // Antes de `/:id`, senão "options" seria lido como id.
+      .get('/options', canView(), zValidator('query', farmOptionsQuerySchema), async (c) => {
+        const query = c.req.valid('query');
+        return c.json(await c.var.withTenant((tx) => listFarmOptions(tx, c.var.access, query)), 200);
+      })
+      // Antes de `/:id`, senão "duplicates" seria lido como id.
+      .get('/duplicates', canView(), zValidator('query', farmDuplicatesQuerySchema), async (c) => {
+        const query = c.req.valid('query');
+        return c.json({ items: await c.var.withTenant((tx) => findFarmDuplicates(tx, c.var.access, query)) }, 200);
+      })
+      .get('/:id', canView(), async (c) => {
+        if (!isId(c)) return c.json(notFound, 404);
+        const farm = await c.var.withTenant((tx) => getFarm(tx, storage, c.var.tenant.id, c.var.access, c.req.param('id')));
+        return farm ? c.json(farm, 200) : c.json(notFound, 404);
+      })
+      .get('/:id/galleries', canView(), async (c) => {
+        if (!isId(c)) return c.json(notFound, 404);
+        const { access, withTenant } = c.var;
+        const id = c.req.param('id');
+        const list = await withTenant(async (tx) =>
+          (await farmVisible(tx, access, id)) ? listFarmGalleries(tx, storage, id) : null,
+        );
+        return list ? c.json(list, 200) : c.json(notFound, 404);
+      })
+      .post('/:id/galleries', requirePermission('fazendas.editar'), zValidator('json', farmGalleryInputSchema), async (c) => {
+        if (!isId(c)) return c.json(notFound, 404);
+        const { tenant, userId, access, withTenant } = c.var;
+        let result;
+        try {
+          result = await withTenant((tx) =>
+            createFarmGallery(tx, { tenantId: tenant.id, userId }, access, c.req.param('id'), c.req.valid('json').name),
+          );
+        } catch (error) {
+          return c.json(galleryNameConflict(error), 409);
+        }
+        if (result === 'not-found') return c.json(notFound, 404);
+        if (isRejection(result)) return c.json(rejection(result.rejected, result.field), 400);
+        return c.json(result, 201);
+      })
+      // Antes de `/:galleryId`, senão "order" seria lido como id da galeria.
+      .put(
+        '/:id/galleries/order',
+        requirePermission('fazendas.editar'),
+        zValidator('json', reorderFarmGalleriesSchema),
+        async (c) => {
+          if (!isId(c)) return c.json(notFound, 404);
+          const { tenant, userId, access, withTenant } = c.var;
+          const result = await withTenant((tx) =>
+            reorderFarmGalleries(tx, { tenantId: tenant.id, userId }, access, c.req.param('id'), c.req.valid('json').ids),
+          );
+          if (result === 'not-found') return c.json(notFound, 404);
+          if (isRejection(result)) return c.json(rejection(result.rejected, result.field), 400);
+          return c.body(null, 204);
+        },
+      )
+      .patch(
+        '/:id/galleries/:galleryId',
+        requirePermission('fazendas.editar'),
+        zValidator('json', farmGalleryInputSchema),
+        async (c) => {
+          if (!isId(c) || !idSchema.safeParse(c.req.param('galleryId')).success) return c.json(notFound, 404);
+          const { tenant, userId, access, withTenant } = c.var;
+          let result;
+          try {
+            result = await withTenant((tx) =>
+              renameFarmGallery(
+                tx,
+                { tenantId: tenant.id, userId },
+                access,
+                storage,
+                c.req.param('id'),
+                c.req.param('galleryId'),
+                c.req.valid('json').name,
+              ),
+            );
+          } catch (error) {
+            return c.json(galleryNameConflict(error), 409);
+          }
+          return result === 'not-found' ? c.json(notFound, 404) : c.json(result, 200);
+        },
+      )
+      .delete('/:id/galleries/:galleryId', requirePermission('fazendas.editar'), async (c) => {
+        if (!isId(c) || !idSchema.safeParse(c.req.param('galleryId')).success) return c.json(notFound, 404);
+        const { tenant, userId, access, withTenant } = c.var;
+        const result = await withTenant((tx) =>
+          removeFarmGallery(tx, { tenantId: tenant.id, userId }, access, c.req.param('id'), c.req.param('galleryId')),
+        );
+        return result === 'deleted' ? c.body(null, 204) : c.json(notFound, 404);
+      })
+      .get('/:id/galleries/:galleryId/photos', canView(), async (c) => {
+        if (!isId(c) || !idSchema.safeParse(c.req.param('galleryId')).success) return c.json(notFound, 404);
+        const { access, withTenant } = c.var;
+        const id = c.req.param('id');
+        const list = await withTenant(async (tx) =>
+          (await farmVisible(tx, access, id))
+            ? listGalleryPhotos(tx, storage, { farmId: id, galleryId: c.req.param('galleryId') })
+            : null,
+        );
+        return list ? c.json(list, 200) : c.json(notFound, 404);
+      })
+      .post(
+        '/:id/galleries/:galleryId/photos',
+        requirePermission('fazendas.editar'),
+        zValidator('json', attachFarmPhotoSchema),
+        async (c) => {
+          if (!isId(c) || !idSchema.safeParse(c.req.param('galleryId')).success) return c.json(notFound, 404);
+          const { tenant, userId, access, withTenant } = c.var;
+          const gallery = { farmId: c.req.param('id'), galleryId: c.req.param('galleryId') };
+          const input = c.req.valid('json');
+
+          // Fazenda e galeria antes de tocar o R2: o que a API recusa não custa uma ida ao bucket.
+          if (!(await withTenant((tx) => photoAttachable(tx, access, gallery)))) return c.json(notFound, 404);
+
+          return attachVerified(c, storage, {
+            uploadId: input.uploadId,
+            filename: input.filename,
+            purpose: FARM_PHOTO_PURPOSE,
+            typeMismatch: photoTypeMismatch,
+            uniqueConstraint: 'farm_media_upload_id_unique',
+            alreadyAttachedMessage: FARM_PHOTO_ALREADY_ATTACHED_MESSAGE,
+            attach: (verified) =>
+              withTenant((tx) => attachFarmPhoto(tx, { tenantId: tenant.id, userId }, access, storage, gallery, input, verified)),
+          });
+        },
+      )
+      .put(
+        '/:id/galleries/:galleryId/photos/order',
+        requirePermission('fazendas.editar'),
+        zValidator('json', reorderFarmPhotosSchema),
+        async (c) => {
+          if (!isId(c) || !idSchema.safeParse(c.req.param('galleryId')).success) return c.json(notFound, 404);
+          const { access, withTenant } = c.var;
+          const gallery = { farmId: c.req.param('id'), galleryId: c.req.param('galleryId') };
+          const result = await withTenant((tx) => reorderFarmPhotos(tx, access, gallery, c.req.valid('json').ids));
+          if (result === 'not-found') return c.json(notFound, 404);
+          if (isRejection(result)) return c.json(rejection(result.rejected, result.field), 400);
+          return c.body(null, 204);
+        },
+      )
+      .post('/:id/photos/move', requirePermission('fazendas.editar'), zValidator('json', moveFarmPhotosSchema), async (c) => {
+        if (!isId(c)) return c.json(notFound, 404);
+        const { tenant, userId, access, withTenant } = c.var;
+        const result = await withTenant((tx) =>
+          movePhotos(tx, { tenantId: tenant.id, userId }, access, c.req.param('id'), c.req.valid('json')),
+        );
+        if (result === 'not-found') return c.json(notFound, 404);
+        if (isRejection(result)) return c.json(rejection(result.rejected, result.field), 400);
+        return c.json(result, 200);
+      })
+      .post('/:id/photos/remove', requirePermission('fazendas.editar'), zValidator('json', removeFarmPhotosSchema), async (c) => {
+        if (!isId(c)) return c.json(notFound, 404);
+        const { tenant, userId, access, withTenant } = c.var;
+        const result = await withTenant((tx) =>
+          removePhotos(tx, { tenantId: tenant.id, userId }, access, c.req.param('id'), c.req.valid('json').ids),
+        );
+        return result === 'ok' ? c.body(null, 204) : c.json(notFound, 404);
+      })
+      .patch(
+        '/:id/photos/:photoId',
+        requirePermission('fazendas.editar'),
+        zValidator('json', updateFarmPhotoSchema),
+        async (c) => {
+          if (!isId(c) || !idSchema.safeParse(c.req.param('photoId')).success) return c.json(notFound, 404);
+          const { tenant, userId, access, withTenant } = c.var;
+          const result = await withTenant((tx) =>
+            updateFarmPhoto(
               tx,
               { tenantId: tenant.id, userId },
               access,
               storage,
               c.req.param('id'),
-              c.req.param('galleryId'),
-              c.req.valid('json').name,
+              c.req.param('photoId'),
+              c.req.valid('json'),
             ),
           );
-        } catch (error) {
-          return c.json(galleryNameConflict(error), 409);
-        }
-        return result === 'not-found' ? c.json(notFound, 404) : c.json(result, 200);
-      },
-    )
-    .delete('/:id/galleries/:galleryId', requirePermission('fazendas.editar'), async (c) => {
-      if (!isId(c) || !idSchema.safeParse(c.req.param('galleryId')).success) return c.json(notFound, 404);
-      const { tenant, userId, access, withTenant } = c.var;
-      const result = await withTenant((tx) =>
-        removeFarmGallery(tx, { tenantId: tenant.id, userId }, access, c.req.param('id'), c.req.param('galleryId')),
-      );
-      return result === 'deleted' ? c.body(null, 204) : c.json(notFound, 404);
-    })
-    .get('/:id/galleries/:galleryId/photos', canView(), async (c) => {
-      if (!isId(c) || !idSchema.safeParse(c.req.param('galleryId')).success) return c.json(notFound, 404);
-      const { access, withTenant } = c.var;
-      const id = c.req.param('id');
-      const list = await withTenant(async (tx) =>
-        (await farmVisible(tx, access, id))
-          ? listGalleryPhotos(tx, storage, { farmId: id, galleryId: c.req.param('galleryId') })
-          : null,
-      );
-      return list ? c.json(list, 200) : c.json(notFound, 404);
-    })
-    .post(
-      '/:id/galleries/:galleryId/photos',
-      requirePermission('fazendas.editar'),
-      zValidator('json', attachFarmPhotoSchema),
-      async (c) => {
-        if (!isId(c) || !idSchema.safeParse(c.req.param('galleryId')).success) return c.json(notFound, 404);
+          return result === 'not-found' ? c.json(notFound, 404) : c.json(result, 200);
+        },
+      )
+      .put('/:id/cover', requirePermission('fazendas.editar'), zValidator('json', setFarmCoverSchema), async (c) => {
+        if (!isId(c)) return c.json(notFound, 404);
+        const { access, withTenant } = c.var;
+        const result = await withTenant((tx) => setFarmCover(tx, access, c.req.param('id'), c.req.valid('json').photoId));
+        return result === 'ok' ? c.body(null, 204) : c.json(notFound, 404);
+      })
+      .get('/:id/documents', canView(), async (c) => {
+        if (!isId(c)) return c.json(notFound, 404);
+        const { access, withTenant } = c.var;
+        const id = c.req.param('id');
+        const list = await withTenant(async (tx) => ((await farmVisible(tx, access, id)) ? listFarmDocuments(tx, id) : null));
+        return list ? c.json(list, 200) : c.json(notFound, 404);
+      })
+      .post('/:id/documents', requirePermission('fazendas.editar'), zValidator('json', attachFarmDocumentSchema), async (c) => {
+        if (!isId(c)) return c.json(notFound, 404);
         const { tenant, userId, access, withTenant } = c.var;
-        const gallery = { farmId: c.req.param('id'), galleryId: c.req.param('galleryId') };
+        const id = c.req.param('id');
         const input = c.req.valid('json');
 
-        // Fazenda e galeria antes de tocar o R2: o que a API recusa não custa uma ida ao bucket.
-        if (!(await withTenant((tx) => photoAttachable(tx, access, gallery)))) return c.json(notFound, 404);
+        // Fazenda e categoria antes de tocar o R2: o que a API recusa não custa uma ida ao bucket.
+        const attachable = await withTenant((tx) => checkAttachable(tx, access, id, input.categoryId));
+        if (attachable === 'not-found') return c.json(notFound, 404);
+        if (isRejection(attachable)) return c.json(rejection(attachable.rejected, attachable.field), 400);
 
         return attachVerified(c, storage, {
           uploadId: input.uploadId,
           filename: input.filename,
-          purpose: FARM_PHOTO_PURPOSE,
-          typeMismatch: photoTypeMismatch,
-          uniqueConstraint: 'farm_media_upload_id_unique',
-          alreadyAttachedMessage: FARM_PHOTO_ALREADY_ATTACHED_MESSAGE,
+          purpose: FARM_DOCUMENT_PURPOSE,
+          typeMismatch,
+          uniqueConstraint: 'farm_documents_upload_id_unique',
+          alreadyAttachedMessage: FARM_DOCUMENT_ALREADY_ATTACHED_MESSAGE,
           attach: (verified) =>
-            withTenant((tx) =>
-              attachFarmPhoto(tx, { tenantId: tenant.id, userId }, access, storage, gallery, input, verified),
-            ),
+            withTenant((tx) => attachFarmDocument(tx, { tenantId: tenant.id, userId }, access, id, input, verified)),
         });
-      },
-    )
-    .put(
-      '/:id/galleries/:galleryId/photos/order',
-      requirePermission('fazendas.editar'),
-      zValidator('json', reorderFarmPhotosSchema),
-      async (c) => {
-        if (!isId(c) || !idSchema.safeParse(c.req.param('galleryId')).success) return c.json(notFound, 404);
-        const { access, withTenant } = c.var;
-        const gallery = { farmId: c.req.param('id'), galleryId: c.req.param('galleryId') };
-        const result = await withTenant((tx) => reorderFarmPhotos(tx, access, gallery, c.req.valid('json').ids));
-        if (result === 'not-found') return c.json(notFound, 404);
-        if (isRejection(result)) return c.json(rejection(result.rejected, result.field), 400);
-        return c.body(null, 204);
-      },
-    )
-    .post('/:id/photos/move', requirePermission('fazendas.editar'), zValidator('json', moveFarmPhotosSchema), async (c) => {
-      if (!isId(c)) return c.json(notFound, 404);
-      const { tenant, userId, access, withTenant } = c.var;
-      const result = await withTenant((tx) =>
-        movePhotos(tx, { tenantId: tenant.id, userId }, access, c.req.param('id'), c.req.valid('json')),
-      );
-      if (result === 'not-found') return c.json(notFound, 404);
-      if (isRejection(result)) return c.json(rejection(result.rejected, result.field), 400);
-      return c.json(result, 200);
-    })
-    .post('/:id/photos/remove', requirePermission('fazendas.editar'), zValidator('json', removeFarmPhotosSchema), async (c) => {
-      if (!isId(c)) return c.json(notFound, 404);
-      const { tenant, userId, access, withTenant } = c.var;
-      const result = await withTenant((tx) =>
-        removePhotos(tx, { tenantId: tenant.id, userId }, access, c.req.param('id'), c.req.valid('json').ids),
-      );
-      return result === 'ok' ? c.body(null, 204) : c.json(notFound, 404);
-    })
-    .patch(
-      '/:id/photos/:photoId',
-      requirePermission('fazendas.editar'),
-      zValidator('json', updateFarmPhotoSchema),
-      async (c) => {
-        if (!isId(c) || !idSchema.safeParse(c.req.param('photoId')).success) return c.json(notFound, 404);
-        const { tenant, userId, access, withTenant } = c.var;
-        const result = await withTenant((tx) =>
-          updateFarmPhoto(
-            tx,
-            { tenantId: tenant.id, userId },
-            access,
-            storage,
-            c.req.param('id'),
-            c.req.param('photoId'),
-            c.req.valid('json'),
-          ),
-        );
-        return result === 'not-found' ? c.json(notFound, 404) : c.json(result, 200);
-      },
-    )
-    .put('/:id/cover', requirePermission('fazendas.editar'), zValidator('json', setFarmCoverSchema), async (c) => {
-      if (!isId(c)) return c.json(notFound, 404);
-      const { access, withTenant } = c.var;
-      const result = await withTenant((tx) => setFarmCover(tx, access, c.req.param('id'), c.req.valid('json').photoId));
-      return result === 'ok' ? c.body(null, 204) : c.json(notFound, 404);
-    })
-    .get('/:id/documents', canView(), async (c) => {
-      if (!isId(c)) return c.json(notFound, 404);
-      const { access, withTenant } = c.var;
-      const id = c.req.param('id');
-      const list = await withTenant(async (tx) => ((await farmVisible(tx, access, id)) ? listFarmDocuments(tx, id) : null));
-      return list ? c.json(list, 200) : c.json(notFound, 404);
-    })
-    .post('/:id/documents', requirePermission('fazendas.editar'), zValidator('json', attachFarmDocumentSchema), async (c) => {
-      if (!isId(c)) return c.json(notFound, 404);
-      const { tenant, userId, access, withTenant } = c.var;
-      const id = c.req.param('id');
-      const input = c.req.valid('json');
-
-      // Fazenda e categoria antes de tocar o R2: o que a API recusa não custa uma ida ao bucket.
-      const attachable = await withTenant((tx) => checkAttachable(tx, access, id, input.categoryId));
-      if (attachable === 'not-found') return c.json(notFound, 404);
-      if (isRejection(attachable)) return c.json(rejection(attachable.rejected, attachable.field), 400);
-
-      return attachVerified(c, storage, {
-        uploadId: input.uploadId,
-        filename: input.filename,
-        purpose: FARM_DOCUMENT_PURPOSE,
-        typeMismatch,
-        uniqueConstraint: 'farm_documents_upload_id_unique',
-        alreadyAttachedMessage: FARM_DOCUMENT_ALREADY_ATTACHED_MESSAGE,
-        attach: (verified) =>
-          withTenant((tx) => attachFarmDocument(tx, { tenantId: tenant.id, userId }, access, id, input, verified)),
-      });
-    })
-    .patch(
-      '/:id/documents/:documentId',
-      requirePermission('fazendas.editar'),
-      zValidator('json', updateFarmDocumentSchema),
-      async (c) => {
+      })
+      .patch(
+        '/:id/documents/:documentId',
+        requirePermission('fazendas.editar'),
+        zValidator('json', updateFarmDocumentSchema),
+        async (c) => {
+          if (!isId(c) || !idSchema.safeParse(c.req.param('documentId')).success) return c.json(notFound, 404);
+          const { tenant, userId, access, withTenant } = c.var;
+          const result = await withTenant((tx) =>
+            updateFarmDocument(
+              tx,
+              { tenantId: tenant.id, userId },
+              access,
+              c.req.param('id'),
+              c.req.param('documentId'),
+              c.req.valid('json'),
+            ),
+          );
+          if (result === 'not-found') return c.json(notFound, 404);
+          if (isRejection(result)) return c.json(rejection(result.rejected, result.field), 400);
+          return c.json(result, 200);
+        },
+      )
+      .delete('/:id/documents/:documentId', requirePermission('fazendas.editar'), async (c) => {
         if (!isId(c) || !idSchema.safeParse(c.req.param('documentId')).success) return c.json(notFound, 404);
         const { tenant, userId, access, withTenant } = c.var;
         const result = await withTenant((tx) =>
-          updateFarmDocument(
-            tx,
-            { tenantId: tenant.id, userId },
-            access,
-            c.req.param('id'),
-            c.req.param('documentId'),
-            c.req.valid('json'),
-          ),
+          removeFarmDocument(tx, { tenantId: tenant.id, userId }, access, c.req.param('id'), c.req.param('documentId')),
         );
-        if (result === 'not-found') return c.json(notFound, 404);
+        return result === 'deleted' ? c.body(null, 204) : c.json(notFound, 404);
+      })
+      .patch('/:id', requirePermission('fazendas.editar'), zValidator('json', updateFarmSchema), async (c) => {
+        if (!isId(c)) return c.json(notFound, 404);
+        const { tenant, userId, access, withTenant } = c.var;
+        let result;
+        try {
+          result = await withTenant((tx) =>
+            updateFarm(tx, storage, { tenantId: tenant.id, userId }, access, c.req.param('id'), c.req.valid('json')),
+          );
+        } catch (error) {
+          const refused = referralRefusal(c, error);
+          if (refused) return refused;
+          return c.json(ownersConflict(error), 409);
+        }
+        if (result === null) return c.json(notFound, 404);
+        if (isForbidden(result)) return c.json(forbidden(result.forbidden), 403);
         if (isRejection(result)) return c.json(rejection(result.rejected, result.field), 400);
         return c.json(result, 200);
-      },
-    )
-    .delete('/:id/documents/:documentId', requirePermission('fazendas.editar'), async (c) => {
-      if (!isId(c) || !idSchema.safeParse(c.req.param('documentId')).success) return c.json(notFound, 404);
-      const { tenant, userId, access, withTenant } = c.var;
-      const result = await withTenant((tx) =>
-        removeFarmDocument(tx, { tenantId: tenant.id, userId }, access, c.req.param('id'), c.req.param('documentId')),
-      );
-      return result === 'deleted' ? c.body(null, 204) : c.json(notFound, 404);
-    })
-    .patch('/:id', requirePermission('fazendas.editar'), zValidator('json', updateFarmSchema), async (c) => {
-      if (!isId(c)) return c.json(notFound, 404);
-      const { tenant, userId, access, withTenant } = c.var;
-      let result;
-      try {
-        result = await withTenant((tx) =>
-          updateFarm(tx, { tenantId: tenant.id, userId }, access, c.req.param('id'), c.req.valid('json')),
-        );
-      } catch (error) {
-        const refused = referralRefusal(c, error);
-        if (refused) return refused;
-        return c.json(ownersConflict(error), 409);
-      }
-      if (result === null) return c.json(notFound, 404);
-      if (isForbidden(result)) return c.json(forbidden(result.forbidden), 403);
-      if (isRejection(result)) return c.json(rejection(result.rejected, result.field), 400);
-      return c.json(result, 200);
-    })
-    .delete('/:id', requirePermission('fazendas.excluir'), async (c) => {
-      if (!isId(c)) return c.json(notFound, 404);
-      const { tenant, userId, access, withTenant } = c.var;
-      const result = await withTenant((tx) => deleteFarm(tx, { tenantId: tenant.id, userId }, access, c.req.param('id')));
-      if (result === null) return c.json(notFound, 404);
-      if (isDeleteRefused(result)) return c.json({ error: { code: 'conflict', message: result.conflict } }, 409);
-      return c.body(null, 204);
-    })
-    .route(
-      '/',
-      createHistoryRoutes({
-        entity: 'farms',
-        children: [
-          { entity: 'farm_aptitudes', parentColumn: 'farm_id', nameColumn: 'aptitude_id' },
-          { entity: 'farm_crops', parentColumn: 'farm_id', nameColumn: 'crop_id' },
-          {
-            entity: 'farm_owners',
-            parentColumn: 'farm_id',
-            nameColumn: 'contact_id',
-            primaryFlag: { column: 'is_primary', label: 'Proprietário principal' },
-          },
-          farmReferralHistoryChild,
-          {
-            entity: 'farm_documents',
-            parentColumn: 'farm_id',
-            nameColumn: 'filename',
-            verbs: { created: 'anexado' },
-            qualifier: { column: 'document_category_id', kinds: ['created'], format: (category) => category },
-          },
-          {
-            entity: 'farm_media',
-            parentColumn: 'farm_id',
-            nameColumn: 'filename',
-            // As fotos de um mesmo lote e galeria viram uma linha só: "12 fotos adicionadas em Sede"; as movidas, por origem e destino.
-            collapse: { by: 'gallery_id', moved: true },
-            // A foto só tem a legenda visível para alterar: "Legenda alterada: IMG_4821.jpg".
-            titleFromChangedField: true,
-            // Foto é feminino: "Foto adicionada em Sede: IMG_4821.jpg", "Foto removida de Sede: …".
-            qualifier: { column: 'gallery_id', kinds: ['created', 'deleted'], format: (gallery) => gallery, placement: 'prefix', prepositions: { created: 'em', deleted: 'de' } },
-          },
-          {
-            entity: 'farm_galleries',
-            parentColumn: 'farm_id',
-            nameColumn: 'name',
-            // Galeria é feminino: "Galeria criada", "Galeria renomeada", "Galeria apagada".
-            verbs: { created: 'criado', updated: 'renomeado', deleted: 'apagado' },
-          },
-        ],
-        access: canView(),
-        isVisible: (tx, c, id) => farmVisible(tx, c.var.access, id),
-      }),
-    );
+      })
+      .delete('/:id', requirePermission('fazendas.excluir'), async (c) => {
+        if (!isId(c)) return c.json(notFound, 404);
+        const { tenant, userId, access, withTenant } = c.var;
+        const result = await withTenant((tx) => deleteFarm(tx, { tenantId: tenant.id, userId }, access, c.req.param('id')));
+        if (result === null) return c.json(notFound, 404);
+        if (isDeleteRefused(result)) return c.json({ error: { code: 'conflict', message: result.conflict } }, 409);
+        return c.body(null, 204);
+      })
+      .route(
+        '/',
+        createHistoryRoutes({
+          entity: 'farms',
+          children: [
+            { entity: 'farm_aptitudes', parentColumn: 'farm_id', nameColumn: 'aptitude_id' },
+            { entity: 'farm_crops', parentColumn: 'farm_id', nameColumn: 'crop_id' },
+            {
+              entity: 'farm_owners',
+              parentColumn: 'farm_id',
+              nameColumn: 'contact_id',
+              primaryFlag: { column: 'is_primary', label: 'Proprietário principal' },
+            },
+            farmReferralHistoryChild,
+            {
+              entity: 'farm_documents',
+              parentColumn: 'farm_id',
+              nameColumn: 'filename',
+              verbs: { created: 'anexado' },
+              qualifier: { column: 'document_category_id', kinds: ['created'], format: (category) => category },
+            },
+            {
+              entity: 'farm_media',
+              parentColumn: 'farm_id',
+              nameColumn: 'filename',
+              // As fotos de um mesmo lote e galeria viram uma linha só: "12 fotos adicionadas em Sede"; as movidas, por origem e destino.
+              collapse: { by: 'gallery_id', moved: true },
+              // A foto só tem a legenda visível para alterar: "Legenda alterada: IMG_4821.jpg".
+              titleFromChangedField: true,
+              // Foto é feminino: "Foto adicionada em Sede: IMG_4821.jpg", "Foto removida de Sede: …".
+              qualifier: {
+                column: 'gallery_id',
+                kinds: ['created', 'deleted'],
+                format: (gallery) => gallery,
+                placement: 'prefix',
+                prepositions: { created: 'em', deleted: 'de' },
+              },
+            },
+            {
+              entity: 'farm_galleries',
+              parentColumn: 'farm_id',
+              nameColumn: 'name',
+              // Galeria é feminino: "Galeria criada", "Galeria renomeada", "Galeria apagada".
+              verbs: { created: 'criado', updated: 'renomeado', deleted: 'apagado' },
+            },
+          ],
+          access: canView(),
+          isVisible: (tx, c, id) => farmVisible(tx, c.var.access, id),
+        }),
+      )
+  );
 }

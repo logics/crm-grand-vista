@@ -21,9 +21,11 @@ import { LoadFailedState, LoadingState } from '../../shell/page-state.js';
 import { PageHeader } from '../../shell/page-header.js';
 import { useCan } from '../../shell/tenant-access.js';
 import { tenantPath } from '../../shell/tenant-path.js';
-import { tenantQueryKey, useTenantQuery, useTenantSlug } from '../../shell/tenant-query.js';
+import { tenantQueryKey, useTenantSlug } from '../../shell/tenant-query.js';
+import { useFarmDetail } from './farm-detail.js';
 import { farmSections } from './farm-sections.js';
-import { deleteFarm, fetchFarm, fetchFarmHistory } from './farms-api.js';
+import { FarmSummary } from './farm-summary.js';
+import { deleteFarm, fetchFarmHistory } from './farms-api.js';
 
 /**
  * Aviso do diálogo de exclusão: as fotos e os documentos saem junto e os arquivos não voltam. Junta numa frase só as
@@ -47,7 +49,7 @@ function deletionWarning(photoCount: number, documentCount: number): string | nu
   return `${subject.charAt(0).toUpperCase()}${subject.slice(1)} da fazenda também ${verb}, sem possibilidade de recuperação.`;
 }
 
-/** Ficha da fazenda: cabeçalho e as seções registradas. */
+/** Ficha da fazenda: cabeçalho, o resumo com a capa e as seções registradas. */
 export function FarmPage() {
   const slug = useTenantSlug();
   const id = useParams().id ?? '';
@@ -65,7 +67,7 @@ export function FarmPage() {
       navigate(tenantPath(slug, 'farms'));
     },
   });
-  const farm = useTenantQuery(['farms', id], (tenant) => fetchFarm(tenant, id));
+  const farm = useFarmDetail(id);
 
   if (farm.isPending) return <LoadingState />;
   if (!farm.data)
@@ -136,6 +138,7 @@ export function FarmPage() {
       <div className="flex flex-wrap items-center gap-2">
         <Badge>{record.commercialStatus.name}</Badge>
       </div>
+      <FarmSummary farm={record} />
       <RecordSections registry={farmSections} record={record} />
     </div>
   );

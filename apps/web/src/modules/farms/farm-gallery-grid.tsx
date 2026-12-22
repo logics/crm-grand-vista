@@ -33,6 +33,7 @@ import { moveFarmPhotos, removeFarmPhotos, reorderFarmPhotos, setFarmCover, upda
 import { FarmPhotoCaptionDialog } from './farm-photo-caption-dialog.js';
 import { FarmPhotoMoveDialog } from './farm-photo-move-dialog.js';
 import { galleryPhotosKey, photoLabel, useGalleryPhotos } from './gallery-photos.js';
+import { refreshFarmDetail } from './farm-detail.js';
 import { NEW_GALLERY, galleryUploads, useGalleryUploadStatus, useGalleryUploadsState } from './gallery-uploads.js';
 
 // A grade de uma galeria (`docs/specs/fase-1-fazendas-galerias.md`): as fotos da galeria no
@@ -152,7 +153,7 @@ export function FarmGalleryGrid({
     document.querySelector<HTMLElement>(`li[data-media-id="${photo.id}"] button[aria-label^="Ações de "]`);
   const photoOf = (item: MediaItem) => photos.data?.items.find((photo) => photo.id === item.id);
 
-  /** A legenda grava, e a grade, o visualizador (mesma consulta) e o histórico da ficha releem. */
+  /** A legenda grava, e a grade, o visualizador (mesma consulta), a capa do topo (o texto alternativo) e o histórico releem. */
   const saveCaption = async (photo: FarmPhoto, caption: string | null) => {
     await updateFarmPhoto(slug, farmId, photo.id, { caption });
     setCaptioning(null);
@@ -160,6 +161,7 @@ export function FarmGalleryGrid({
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: photosKey }),
       queryClient.invalidateQueries({ queryKey: tenantQueryKey(slug, 'farms', farmId, 'history') }),
+      refreshFarmDetail(queryClient, slug, farmId),
     ]);
   };
 

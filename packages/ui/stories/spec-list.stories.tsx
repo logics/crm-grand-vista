@@ -33,3 +33,16 @@ export const Colunas: Story = {
     </Stack>
   ),
 };
+
+/** O que decide a leitura (preço e área no resumo da ficha) vem maior e na cor de título; o resto segue igual. */
+export const Destaque: Story = {
+  args: {
+    columns: 1,
+    items: [
+      { label: 'Preço', value: 'R$ 42.000.000,00', emphasis: true },
+      { label: 'Área total', value: '1.480 ha', emphasis: true },
+      { label: 'Município', value: 'Cristalina — GO' },
+      { label: 'Corretor responsável', value: 'Marina Duarte' },
+    ],
+  },
+};

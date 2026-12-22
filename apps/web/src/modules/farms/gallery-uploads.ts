@@ -7,6 +7,7 @@ import { tenantQueryKey } from '../../shell/tenant-query.js';
 import { uploadFile } from '../../storage/upload-file.js';
 import { attachFarmPhoto, createFarmGallery } from './farms-api.js';
 import { galleryPhotosKey } from './gallery-photos.js';
+import { refreshFarmDetail } from './farm-detail.js';
 import { generatePhotoVariants } from './photo-variants.js';
 
 // O envio de fotos de cada galeria, fora da árvore de componentes (`docs/specs/fase-1-fazendas-galerias.md`,
@@ -106,6 +107,8 @@ function createGalleryUploads(context: GalleryUploadsContext, key: string, notif
     Promise.all([
       queryClient.invalidateQueries({ queryKey: tenantQueryKey(slug, 'farms', farmId, 'galleries') }),
       queryClient.invalidateQueries({ queryKey: tenantQueryKey(slug, 'farms', farmId, 'history') }),
+      // A primeira foto da fazenda vira a capa derivada, e a contagem da ficha muda.
+      refreshFarmDetail(queryClient, slug, farmId),
     ]);
 
   const record: GalleryUploads = {

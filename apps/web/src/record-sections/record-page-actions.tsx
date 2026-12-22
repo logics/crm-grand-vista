@@ -22,7 +22,7 @@ export function RecordPageActions({ history, editPath, onDelete }: RecordPageAct
   const slug = useTenantSlug();
   const navigate = useNavigate();
   return (
-    <div className="flex gap-2">
+    <div className="flex flex-wrap gap-2">
       <RecordHistoryButton {...history} />
       {editPath && (
         <Button icon="pencil" onClick={() => navigate(tenantPath(slug, editPath))}>

@@ -39,6 +39,7 @@ export const farmDetail = (referralChain: unknown[] = [], overrides: Record<stri
   referralChain,
   documentCount: 0,
   photoCount: 0,
+  cover: null,
   createdAt: '2026-01-02T10:00:00.000Z',
   ...overrides,
 });
