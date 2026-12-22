@@ -33,7 +33,9 @@ test('avaliação em sacas por alqueire, troca para reais e a mudança no histó
   await page.getByRole('button', { name: 'Cadastrar fazenda' }).click();
 
   await expect(page.getByRole('heading', { name: 'Fazenda Precificada' })).toBeVisible();
-  await expect(page.getByText('7.000 sacas por alqueire goiano')).toBeVisible();
+  // O resumo no topo repete o preço; o que se prova aqui é o bloco Precificação de Dados.
+  const pricing = page.getByRole('region', { name: 'Precificação' });
+  await expect(pricing.getByText('7.000 sacas por alqueire goiano')).toBeVisible();
   await expect(page.getByText('Sacas por hectare')).toBeVisible();
   await expect(page.getByText('1.446,28 sacas')).toBeVisible();
 
@@ -44,7 +46,7 @@ test('avaliação em sacas por alqueire, troca para reais e a mudança no histó
   await page.getByRole('textbox', { name: /Preço pedido/ }).fill('8000000000');
   await page.getByRole('button', { name: 'Salvar alterações' }).click();
 
-  await expect(page.getByRole('definition').filter({ hasText: 'R$ 80.000.000,00' })).toBeVisible();
+  await expect(pricing.getByRole('definition').filter({ hasText: 'R$ 80.000.000,00' })).toBeVisible();
   await expect(page.getByText('Valor por hectare', { exact: true })).toBeVisible();
   // a troca de modo fica no histórico, que abre pelo botão
   await page.getByRole('button', { name: 'Histórico' }).click();
@@ -62,7 +64,7 @@ test('abrir e salvar sem tocar em nada não gera entrada nova no histórico', as
   await page.getByRole('textbox', { name: /Área total/ }).fill('48,4');
   await page.getByRole('button', { name: 'Cadastrar fazenda' }).click();
   await expect(page.getByRole('heading', { name: 'Fazenda Sem Deriva' })).toBeVisible();
-  await expect(page.getByText('Preço não informado')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Precificação' }).getByText('Preço não informado')).toBeVisible();
 
   await page.getByRole('button', { name: 'Editar' }).click();
   await page.getByRole('button', { name: 'Salvar alterações' }).click();
