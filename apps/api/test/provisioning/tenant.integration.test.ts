@@ -225,7 +225,7 @@ describe('provisionamento de empresa', () => {
         .from(commercialStatuses)
         .orderBy(asc(commercialStatuses.displayOrder)),
       categories: await tx.select({ name: documentCategories.name }).from(documentCategories),
-      crops: await tx.select({ name: crops.name }).from(crops),
+      crops: await tx.select({ name: crops.name, tradedInBags: crops.tradedInBags }).from(crops),
       leadSources: await tx.select({ name: leadSources.name }).from(leadSources),
       classifications: await tx.select({ name: contactClassifications.name }).from(contactClassifications),
       purchaseProfiles: await tx.select({ name: purchaseProfiles.name }).from(purchaseProfiles),
@@ -236,7 +236,15 @@ describe('provisionamento de empresa', () => {
     expect(seeded.statuses).toEqual(TENANT_SEED.commercialStatuses);
     expect(seeded.statuses.at(-1)).toEqual({ name: 'Desativada', systemMeaning: 'inactive' });
     expect(seeded.categories.map((row) => row.name).sort()).toEqual([...TENANT_SEED.documentCategories].sort());
-    expect(seeded.crops.map((row) => row.name).sort()).toEqual([...TENANT_SEED.crops].sort());
+    // Pecuária, cana e algodão não se negociam em saca de 60 kg.
+    expect(Object.fromEntries(seeded.crops.map((row) => [row.name, row.tradedInBags]))).toEqual({
+      Soja: true,
+      Milho: true,
+      Café: true,
+      Pecuária: false,
+      'Cana-de-açúcar': false,
+      Algodão: false,
+    });
     expect(seeded.leadSources.map((row) => row.name).sort()).toEqual([...TENANT_SEED.leadSources].sort());
     expect(seeded.classifications.map((row) => row.name).sort()).toEqual([...TENANT_SEED.contactClassifications].sort());
     expect(seeded.purchaseProfiles.map((row) => row.name).sort()).toEqual([...TENANT_SEED.purchaseProfiles].sort());

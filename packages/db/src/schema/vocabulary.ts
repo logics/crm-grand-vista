@@ -38,4 +38,6 @@ export type VocabularyTable = PgTable & {
   displayOrder: AnyPgColumn;
   /** Só nos cadastros com significado de sistema. */
   systemMeaning?: AnyPgColumn;
+  /** Só em cultura. */
+  tradedInBags?: AnyPgColumn;
 };

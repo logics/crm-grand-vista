@@ -39,6 +39,10 @@ export interface VocabularyDefinition {
    * traz os municípios e grava-os junto com o nome, num save só.
    */
   servedMunicipalities?: true;
+  /** Campo extra "Negociada em saca de 60 kg": o campo `tradedInBags` da entrada e o filtro das opções. */
+  tradedInBags?: true;
+  /** Orientação do campo Nome no diálogo da entrada. */
+  nameHint?: string;
 }
 
 /** Significados de sistema do status comercial e o rótulo de exibição de cada um. */
@@ -101,6 +105,7 @@ export const VOCABULARIES = {
     orderMode: 'alphabetical',
     extraFieldTables: ['trading_post_municipalities'],
     servedMunicipalities: true,
+    nameHint: 'Inclua a UF, como em Sorriso — MT. Há nomes repetidos entre estados.',
   },
   crops: {
     key: 'crops',
@@ -108,6 +113,7 @@ export const VOCABULARIES = {
     label: { singular: 'Cultura', plural: 'Culturas' },
     gender: 'f',
     orderMode: 'alphabetical',
+    tradedInBags: true,
   },
   'commercial-statuses': {
     key: 'commercial-statuses',
@@ -157,11 +163,13 @@ export const servedMunicipalitiesSchema = z
   .max(VOCABULARY_MUNICIPALITIES_MAX, `Uma praça atende até ${VOCABULARY_MUNICIPALITIES_MAX} municípios.`)
   .transform((codes) => [...new Set(codes)]);
 
-/** Corpo do `POST`. O significado e os municípios valem só em cadastro que os tem: a rota confere contra o registro. */
+/** Corpo do `POST`. O significado, os municípios e a marcação de saca valem só em cadastro que os tem: a rota confere contra o registro. */
 export const createVocabularyEntrySchema = z.object({
   name: vocabularyNameSchema,
   systemMeaning: z.string().optional(),
   municipalities: servedMunicipalitiesSchema.optional(),
+  // Ausente nasce marcada (o default da coluna).
+  tradedInBags: z.boolean().optional(),
 });
 
 export type CreateVocabularyEntryInput = z.infer<typeof createVocabularyEntrySchema>;
@@ -173,6 +181,7 @@ export const updateVocabularyEntrySchema = z
     active: z.boolean(),
     // Ausente preserva os municípios; a lista (mesmo vazia) os substitui.
     municipalities: servedMunicipalitiesSchema,
+    tradedInBags: z.boolean(),
     // O significado é escolhido só na criação: qualquer valor aqui é 400.
     systemMeaning: z.never('O significado não pode ser alterado depois de criado.'),
   })
@@ -217,6 +226,8 @@ export const vocabularyEntrySchema = z.object({
   systemMeaning: z.string().optional(),
   /** Só nos cadastros com municípios atendidos (a praça), nas respostas de entrada. */
   municipalities: z.array(servedMunicipalitySchema).optional(),
+  /** Só em cultura. */
+  tradedInBags: z.boolean().optional(),
 });
 
 export type VocabularyEntry = z.infer<typeof vocabularyEntrySchema>;
@@ -254,6 +265,8 @@ export const vocabularyOptionsQuerySchema = z.object({
     .optional()
     .transform((value) => (value ? value.split(',').filter((id) => id !== '') : []))
     .pipe(z.array(z.uuid()).max(VOCABULARY_OPTIONS_MAX_PAGE_SIZE)),
+  /** Só as culturas negociadas em saca; vale só em cultura (a rota confere). */
+  tradedInBags: z.literal('true').optional(),
 });
 
 export type VocabularyOptionsQuery = z.output<typeof vocabularyOptionsQuerySchema>;
@@ -275,6 +288,7 @@ export function serializeVocabularyEntry(entry: {
   active: boolean;
   systemMeaning?: string | null;
   municipalities?: ServedMunicipality[];
+  tradedInBags?: boolean;
 }): VocabularyEntry {
   return vocabularyEntrySchema.parse({
     id: entry.id,
@@ -282,6 +296,7 @@ export function serializeVocabularyEntry(entry: {
     active: entry.active,
     ...(entry.systemMeaning ? { systemMeaning: entry.systemMeaning } : {}),
     ...(entry.municipalities ? { municipalities: entry.municipalities } : {}),
+    ...(entry.tradedInBags === undefined ? {} : { tradedInBags: entry.tradedInBags }),
   });
 }
 
@@ -310,6 +325,7 @@ export const VOCABULARY_IN_USE_MESSAGE =
   'Esta entrada está em uso. Desative-a para que não apareça em novos cadastros.';
 
 export const VOCABULARY_MUNICIPALITIES_UNEXPECTED_MESSAGE = 'Este cadastro não tem municípios atendidos.';
+export const VOCABULARY_TRADED_IN_BAGS_UNEXPECTED_MESSAGE = 'Este cadastro não tem marcação de saca.';
 export const VOCABULARY_MUNICIPALITY_UNKNOWN_MESSAGE = 'Há município que não existe na lista do IBGE.';
 export const VOCABULARY_MUNICIPALITY_TAKEN_MESSAGE = 'Há município já atendido por outra praça.';
 

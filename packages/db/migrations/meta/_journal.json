@@ -225,6 +225,13 @@
       "when": 1797284879738,
       "tag": "0033_farm_media",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798576789245,
+      "tag": "0034_crop_traded_in_bags",
+      "breakpoints": true
     }
   ]
 }

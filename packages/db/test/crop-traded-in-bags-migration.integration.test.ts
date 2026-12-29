@@ -1,0 +1,55 @@
+// A desmarcação das culturas contra o Postgres real: a empresa que já existia
+// fica igual à nova, a cultura que ela criou segue marcada, e reaplicar não muda
+// nada.
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { loadMigrationEnv } from '@crm/shared/env';
+import pg from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { MIGRATIONS_FOLDER } from '../src/migrate.js';
+
+const owner = new pg.Client({ connectionString: loadMigrationEnv().MIGRATION_DATABASE_URL });
+const file = readdirSync(MIGRATIONS_FOLDER).find((name) => name.endsWith('_crop_traded_in_bags.sql'))!;
+// A coluna já existe no banco de teste, migrado do zero: roda aqui só o bloco de dados.
+const dataSql = readFileSync(join(MIGRATIONS_FOLDER, file), 'utf8').split('--> statement-breakpoint')[1]!;
+
+describe('migration da marcação de saca em empresa existente', () => {
+  const tenantId = '0197c000-0000-7000-8000-000000000034';
+  const asTenant = () => owner.query(`select set_config('app.tenant_id', $1, false)`, [tenantId]);
+
+  beforeAll(async () => {
+    await owner.connect();
+    await owner.query(`insert into tenants (id, slug, name) values ($1, 'antiga-culturas', 'Antiga') on conflict do nothing`, [
+      tenantId,
+    ]);
+    await asTenant();
+    // Como estavam antes da coluna: todas no default, algumas com outra caixa ou sem acento, e uma criada pela empresa.
+    for (const name of ['Soja', 'Milho', 'Café', 'pecuaria', 'CANA-DE-AÇÚCAR', 'Algodão', 'Sorgo']) {
+      await owner.query(`insert into crops (id, tenant_id, name) values (uuidv7(), $1, $2)`, [tenantId, name]);
+    }
+  });
+
+  afterAll(async () => {
+    await asTenant();
+    await owner.query(`delete from crops`);
+    await owner.query(`delete from tenants where id = $1`, [tenantId]);
+    await owner.end();
+  });
+
+  it('desmarca pecuária, cana e algodão e mantém as demais, inclusive a criada pela empresa', async () => {
+    await owner.query(dataSql);
+    await owner.query(dataSql);
+
+    await asTenant();
+    const { rows } = await owner.query<{ name: string; traded_in_bags: boolean }>(`select name, traded_in_bags from crops`);
+    expect(Object.fromEntries(rows.map((row) => [row.name, row.traded_in_bags]))).toEqual({
+      Soja: true,
+      Milho: true,
+      Café: true,
+      Sorgo: true,
+      pecuaria: false,
+      'CANA-DE-AÇÚCAR': false,
+      Algodão: false,
+    });
+  });
+});

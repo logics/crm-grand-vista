@@ -93,7 +93,9 @@ export const FIELD_REGISTRY = {
   },
   aptitudes: vocabularyEntity('Aptidão', 'f'),
   contact_classifications: vocabularyEntity('Classificação do cliente', 'f'),
-  crops: vocabularyEntity('Cultura', 'f'),
+  crops: vocabularyEntity('Cultura', 'f', {
+    traded_in_bags: { type: 'boolean', label: 'Negociada em saca', gender: 'f' },
+  }),
   document_categories: vocabularyEntity('Categoria de documento', 'f'),
   lead_sources: vocabularyEntity('Origem do lead', 'f'),
   payment_methods: vocabularyEntity('Forma de pagamento', 'f'),
