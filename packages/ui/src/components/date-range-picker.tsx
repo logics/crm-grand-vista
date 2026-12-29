@@ -126,7 +126,7 @@ export function DateRangePicker({
 
   const inputs = useRef<Record<Side, HTMLInputElement | null>>({ from: null, to: null });
   // fechar descarta o que não foi confirmado: texto solto e início sem fim
-  const { open, setOpen, close, toggle, fieldRef, onKeyDown, onFieldBlur, contentProps } = useCalendarPopover({
+  const { open, setOpen, close, toggle, fieldRef, onKeyDown, onFieldBlur, onFrameMouseDown, contentProps } = useCalendarPopover({
     defaultOpen,
     disabled,
     onBlur,
@@ -243,6 +243,7 @@ export function DateRangePicker({
           aria-label={ariaLabel}
           aria-labelledby={ariaLabelledBy ?? (ariaLabel ? undefined : labelId)}
           onClick={() => !disabled && setOpen(true)}
+          onMouseDown={onFrameMouseDown}
           onBlur={onFieldBlur}
           className={cn(fieldFrameSurface, fieldSize[size], frameWithActions, className)}
         >

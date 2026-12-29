@@ -201,7 +201,7 @@ export function DateInput({
     setText(textOf(value));
     setDelivered(value);
   };
-  const { open, setOpen, close, toggle, fieldRef, onKeyDown, onFieldBlur, contentProps } = useCalendarPopover({
+  const { open, setOpen, close, toggle, fieldRef, onKeyDown, onFieldBlur, onFrameMouseDown, contentProps } = useCalendarPopover({
     defaultOpen,
     disabled,
     onBlur: () => {
@@ -291,6 +291,7 @@ export function DateInput({
           ref={fieldRef}
           data-slot="date-input"
           onClick={() => !disabled && setOpen(true)}
+          onMouseDown={onFrameMouseDown}
           onBlur={onFieldBlur}
           className={cn(fieldFrameSurface, fieldSize[size], frameWithActions, className)}
         >

@@ -893,6 +893,22 @@ describe('DateInput: calendário e botões', () => {
     expect(screen.getByRole('textbox', { name: 'Fazenda' })).toHaveFocus();
   });
 
+  it('clique na área vazia da moldura foca o campo, sem sair dele', async () => {
+    const user = userEvent.setup();
+    const onBlur = vi.fn();
+    const onInvalid = vi.fn();
+    const { container } = render(<DateInput aria-label="Data" onBlur={onBlur} onInvalid={onInvalid} />);
+    const frame = container.querySelector('[data-slot="date-input"]')!;
+    await user.click(frame);
+    expect(field()).toHaveFocus();
+    await user.keyboard('05/1');
+    await user.click(frame);
+    expect(field()).toHaveFocus();
+    expect(onBlur).not.toHaveBeenCalled();
+    expect(onInvalid).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Escolher data' })).toBeInTheDocument();
+  });
+
   it('a navegação do calendário para nos meses dos limites', async () => {
     const user = userEvent.setup();
     render(<DateInput aria-label="Data" today="2026-10-15" min="2026-10-05" max="2026-10-20" />);

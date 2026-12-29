@@ -78,6 +78,19 @@ describe('DateRangePicker', () => {
     expect(screen.getByRole('button', { name: 'Abrir calendário' })).toHaveClass('disabled:opacity-100');
   });
 
+  it('clique na área vazia da moldura foca o campo em que se estava, sem sair dele', async () => {
+    const user = userEvent.setup();
+    const onBlur = vi.fn();
+    render(<DateRangePicker aria-label="Período" onBlur={onBlur} />);
+    const frame = screen.getByRole('group', { name: 'Período' });
+    await user.click(frame);
+    expect(from()).toHaveFocus();
+    await user.click(to());
+    await user.click(frame);
+    expect(to()).toHaveFocus();
+    expect(onBlur).not.toHaveBeenCalled();
+  });
+
   it('mostra início → fim no formato dd/mm/aaaa', () => {
     render(<DateRangePicker aria-label="Período" defaultValue={{ from: '2026-10-05', to: '2026-10-09' }} />);
     expect(from()).toHaveValue('05/10/2026');
