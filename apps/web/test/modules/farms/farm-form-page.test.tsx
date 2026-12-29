@@ -448,6 +448,25 @@ describe('formulário de fazenda: precificação', () => {
     });
   });
 
+  it('a cultura de referência pede só as negociadas em saca; as culturas da fazenda, todas', async () => {
+    const api = openWithWrites('/e/grand-vista/farms/f1/edit', { areaDisplayUnit: 'hectare' }, inBags);
+    const user = userEvent.setup();
+    const asked = () =>
+      api.requests
+        .filter((request) => request.path.endsWith('/vocabularies/crops/options') && !request.search?.includes('ids='))
+        .map((request) => request.search ?? '');
+
+    await user.click(await screen.findByRole('combobox', { name: /Cultura de referência/ }));
+    await waitFor(() => expect(asked()).not.toHaveLength(0));
+    expect(asked().every((url) => url.includes('tradedInBags=true'))).toBe(true);
+
+    await user.keyboard('{Escape}');
+    const before = asked().length;
+    await user.click(screen.getByRole('combobox', { name: 'Culturas' }));
+    await waitFor(() => expect(asked().length).toBeGreaterThan(before));
+    expect(asked().at(-1)!).not.toContain('tradedInBags');
+  });
+
   it('por alqueire pede o tipo, pré-preenchido com o padrão da empresa e editável', async () => {
     openWithWrites('/e/grand-vista/farms/new', { areaDisplayUnit: 'hectare' });
     const user = userEvent.setup();

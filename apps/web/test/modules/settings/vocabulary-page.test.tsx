@@ -153,3 +153,86 @@ describe('cadastro auxiliar de status comercial', () => {
     expect(await screen.findByText('Escolha o significado.')).toBeInTheDocument();
   });
 });
+
+describe('marcação de cultura negociada em saca', () => {
+  /** A lista com uma cultura marcada e outra não, guardando o corpo de cada escrita. */
+  function stubMarking() {
+    const writes: { method: string; body: unknown }[] = [];
+    stubFakeApi({
+      session: session(),
+      permissions: ['configuracoes.gerenciar'],
+      records: {
+        [LIST_PATH]: page([
+          { id: '1', name: 'Soja', active: true, tradedInBags: true },
+          { id: '2', name: 'Pecuária', active: true, tradedInBags: false },
+        ] as never),
+      },
+    });
+    const fallback = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const method = init?.method ?? 'GET';
+        if (method !== 'POST' && method !== 'PATCH') return fallback(input, init);
+        writes.push({ method, body: JSON.parse(String(init?.body)) });
+        return json({ id: '3', name: 'Sorgo', active: true, tradedInBags: false }, method === 'POST' ? 201 : 200);
+      }),
+    );
+    return writes;
+  }
+
+  const bags = () => screen.getByRole('checkbox', { name: 'Negociada em saca de 60 kg' });
+
+  it('mostra a coluna na tabela', async () => {
+    stubMarking();
+    renderApp(LIST_PATH);
+
+    expect(await screen.findByRole('columnheader', { name: 'Negociada em saca' })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /Soja/ })).toHaveTextContent('Sim');
+    expect(screen.getByRole('row', { name: /Pecuária/ })).toHaveTextContent('Não');
+  });
+
+  it('a cultura nova nasce marcada no diálogo e grava o que ficar', async () => {
+    const writes = stubMarking();
+    renderApp(LIST_PATH);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Nova cultura' }));
+    await user.type(await screen.findByRole('textbox', { name: /Nome/ }), 'Sorgo');
+    expect(bags()).toBeChecked();
+    await user.click(bags());
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() => expect(writes).toEqual([{ method: 'POST', body: { name: 'Sorgo', tradedInBags: false } }]));
+  });
+
+  it('a edição abre com a marcação gravada e a envia no PATCH', async () => {
+    const writes = stubMarking();
+    renderApp(LIST_PATH);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Renomear Pecuária' }));
+    expect(bags()).not.toBeChecked();
+    await user.click(bags());
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() => expect(writes).toEqual([{ method: 'PATCH', body: { name: 'Pecuária', tradedInBags: true } }]));
+  });
+});
+
+describe('cadastro auxiliar de praças', () => {
+  const POSTS_PATH = '/e/grand-vista/settings/vocabularies/trading-posts';
+
+  it('o diálogo orienta a incluir a UF no nome (P29)', async () => {
+    stubFakeApi({ session: session(), permissions: ['configuracoes.gerenciar'], records: { [POSTS_PATH]: page([]) } });
+    renderApp(POSTS_PATH);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Nova praça' }));
+
+    expect(await screen.findByRole('textbox', { name: /Nome/ })).toHaveAccessibleDescription(
+      'Inclua a UF, como em Sorriso — MT. Há nomes repetidos entre estados.',
+    );
+    expect(screen.queryByRole('checkbox', { name: 'Negociada em saca de 60 kg' })).not.toBeInTheDocument();
+  });
+});

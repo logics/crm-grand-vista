@@ -5,7 +5,7 @@ import {
   type VocabularyEntry,
   vocabularyMeaningRequiredMessage,
 } from '@crm/shared';
-import { Button, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, Input, MunicipalityPicker, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@crm/ui';
+import { Button, Checkbox, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, Input, MunicipalityPicker, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@crm/ui';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm, type Control } from 'react-hook-form';
 import { useTenantSlug } from '../../shell/tenant-query.js';
@@ -62,6 +62,8 @@ export function VocabularyEntryDialog({ entry, vocabulary, title, onClose, onSub
     defaultValues: {
       name: entry?.name ?? '',
       systemMeaning: entry?.systemMeaning,
+      // Cultura nova nasce marcada, como na API.
+      ...(vocabulary.tradedInBags ? { tradedInBags: entry?.tradedInBags ?? true } : {}),
       ...(vocabulary.servedMunicipalities
         ? { municipalities: entry?.municipalities?.map((municipality) => municipality.ibgeCode) ?? [] }
         : {}),
@@ -77,7 +79,9 @@ export function VocabularyEntryDialog({ entry, vocabulary, title, onClose, onSub
     }
     try {
       // O significado só vai na criação: no PATCH ele é recusado.
-      await onSubmit(entry ? { name: input.name, municipalities: input.municipalities } : input);
+      await onSubmit(
+        entry ? { name: input.name, municipalities: input.municipalities, tradedInBags: input.tradedInBags } : input,
+      );
     } catch (failure) {
       setError('name', {
         message: failure instanceof Error ? failure.message : 'Não foi possível salvar. Tente de novo.',
@@ -94,7 +98,7 @@ export function VocabularyEntryDialog({ entry, vocabulary, title, onClose, onSub
             <DialogDescription className="sr-only">Informe o nome da entrada.</DialogDescription>
           </DialogHeader>
           <DialogBody>
-            <Field label="Nome" required error={errors.name?.message}>
+            <Field label="Nome" required hint={vocabulary.nameHint} error={errors.name?.message}>
               <Input autoFocus {...register('name')} />
             </Field>
             {meanings && (
@@ -127,6 +131,23 @@ export function VocabularyEntryDialog({ entry, vocabulary, title, onClose, onSub
                   />
                 )}
               </Field>
+            )}
+            {vocabulary.tradedInBags && (
+              <Controller
+                control={control}
+                name="tradedInBags"
+                render={({ field }) => (
+                  <label className="flex items-center gap-2 text-sm text-text-body">
+                    <Checkbox
+                      ref={field.ref}
+                      onBlur={field.onBlur}
+                      checked={field.value ?? false}
+                      onCheckedChange={(checked) => field.onChange(checked === true)}
+                    />
+                    Negociada em saca de 60 kg
+                  </label>
+                )}
+              />
             )}
             {vocabulary.servedMunicipalities && (
               <ServedMunicipalitiesField control={control} error={errors.municipalities?.message} />

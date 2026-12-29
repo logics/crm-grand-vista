@@ -1,5 +1,7 @@
 import {
+  FIELD_REGISTRY,
   findVocabulary,
+  formatFieldValue,
   type CreateVocabularyEntryInput,
   VOCABULARY_STATUSES,
   vocabularyListQuerySchema,
@@ -70,7 +72,8 @@ function VocabularyList({ vocabulary }: { vocabulary: VocabularyDefinition & { k
 
   const save = async (input: CreateVocabularyEntryInput) => {
     if (editing?.kind === 'rename') {
-      await updateEntry(slug, key, editing.entry.id, { name: input.name, municipalities: input.municipalities });
+      const { name, municipalities, tradedInBags } = input;
+      await updateEntry(slug, key, editing.entry.id, { name, municipalities, tradedInBags });
     }
     else await createEntry(slug, key, input);
     setEditing(undefined);
@@ -78,6 +81,9 @@ function VocabularyList({ vocabulary }: { vocabulary: VocabularyDefinition & { k
   };
 
   const newLabel = `${byGender(vocabulary, 'Nova', 'Novo')} ${label.singular.toLowerCase()}`;
+
+  const bagsField = FIELD_REGISTRY.crops.fields.traded_in_bags;
+  const tradedInBags = (entry: VocabularyEntry) => formatFieldValue(bagsField, String(entry.tradedInBags ?? false));
 
   const situation = (entry: VocabularyEntry) =>
     entry.active ? <Badge tone="success">Ativa</Badge> : <Badge>Inativa</Badge>;
@@ -139,11 +145,25 @@ function VocabularyList({ vocabulary }: { vocabulary: VocabularyDefinition & { k
                   },
                 ]
               : []),
+            ...(vocabulary.tradedInBags ? [{ key: 'tradedInBags', label: bagsField.label, render: tradedInBags }] : []),
             { key: 'active', label: 'Situação', render: situation },
             { key: 'actions', label: <span className="sr-only">Ações</span>, align: 'right', render: actions },
           ]}
           renderCard={(entry) => (
-            <Card title={entry.name} subtitle={situation(entry)} action={actions(entry)} />
+            <Card
+              title={entry.name}
+              subtitle={
+                vocabulary.tradedInBags ? (
+                  <span className="flex flex-wrap items-center gap-2">
+                    {situation(entry)}
+                    {bagsField.label}: {tradedInBags(entry)}
+                  </span>
+                ) : (
+                  situation(entry)
+                )
+              }
+              action={actions(entry)}
+            />
           )}
           empty={{
             icon: 'inbox',

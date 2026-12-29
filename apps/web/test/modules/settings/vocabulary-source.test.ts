@@ -42,6 +42,14 @@ describe('searchVocabularyOptions', () => {
     expect(lastUrl().searchParams.get('includeInactive')).toBe('true');
   });
 
+  it('pede só as negociadas em saca quando o seletor é o da cultura de referência', async () => {
+    const lastUrl = stubFetch({ items: [] });
+
+    await searchVocabularyOptions('grand-vista', 'crops', 'form', { tradedInBags: true })('', { signal });
+
+    expect(lastUrl().searchParams.get('tradedInBags')).toBe('true');
+  });
+
   it('falha quando a rota falha', async () => {
     stubFetch({ error: { code: 'internal', message: 'Erro interno.' } }, 500);
 
