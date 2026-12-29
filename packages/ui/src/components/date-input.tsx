@@ -156,6 +156,12 @@ export function DateInput({
       setSettled(true);
     }
   }
+  // desabilitado não guarda texto recusado nem por confirmar: ninguém o corrigiria
+  if (disabled && text !== textOf(value)) {
+    setDelivered(value);
+    setText(textOf(value));
+    setSettled(true);
+  }
 
   const today = useMemo(() => parseIsoDate(todayProp) ?? currentDay(), [todayProp]);
   const selected = parseIsoDate(value ?? undefined);
@@ -169,7 +175,8 @@ export function DateInput({
   // texto que serve sem nada entregue: um `min`/`max` novo passou a aceitá-lo (só eles
   // desfazem uma recusa sem edição), e a marca fica até a pessoa confirmar ou editar
   const pending = shownDate !== null && delivered === null;
-  const reported = pending ? 'out-of-range' : problem === 'incomplete' && !settled ? null : problem;
+  const refusal = pending ? 'out-of-range' : problem === 'incomplete' && !settled ? null : problem;
+  const reported = disabled ? null : refusal;
   const lastReported = useRef<DateInputProblem | null>(null);
   const report = (next: DateInputProblem | null) => {
     if (next === lastReported.current) return;
@@ -229,7 +236,7 @@ export function DateInput({
       deliver(shownDate);
     }
     // no próprio evento: o clique em salvar vem logo atrás, antes de um efeito chegar ao formulário
-    report(problem);
+    report(disabled ? null : problem);
   };
 
   const type = (next: string) => {

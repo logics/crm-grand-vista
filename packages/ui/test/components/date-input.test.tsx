@@ -532,6 +532,34 @@ describe('DateInput: o valor entregue é o que está à vista', () => {
     expect(onSubmit).toHaveBeenCalledOnce();
   });
 
+  it('desabilitar tira o texto recusado e o motivo, que não voltam ao reabilitar', async () => {
+    const user = userEvent.setup();
+    const onInvalid = vi.fn();
+    const at = (disabled: boolean) => <DateInput aria-label="Data" disabled={disabled} onInvalid={onInvalid} />;
+    const { rerender } = render(at(false));
+    await user.type(field(), '31022026');
+    rerender(at(true));
+    expect(onInvalid).toHaveBeenLastCalledWith(null);
+    expect(field()).toHaveValue('');
+    expect(field()).not.toHaveAttribute('aria-invalid', 'true');
+    rerender(at(false));
+    expect(field()).toHaveValue('');
+    expect(onInvalid).toHaveBeenLastCalledWith(null);
+  });
+
+  it('desabilitado, o valor de fora que não serve aparece sem motivo nem marca', () => {
+    const onInvalid = vi.fn();
+    const at = (disabled: boolean) => (
+      <DateInput aria-label="Data" value="2026-10-25" max="2026-10-20" disabled={disabled} onInvalid={onInvalid} />
+    );
+    const { rerender } = render(at(true));
+    expect(onInvalid).not.toHaveBeenCalled();
+    expect(field()).toHaveValue('25/10/2026');
+    expect(field()).not.toHaveAttribute('aria-invalid', 'true');
+    rerender(at(false));
+    expect(onInvalid).toHaveBeenLastCalledWith('out-of-range');
+  });
+
   it('o formulário que demora recebe de novo a data apagada e redigitada', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
