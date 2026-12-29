@@ -31,7 +31,7 @@ describe('DateInput', () => {
     expect(field()).toHaveAttribute('placeholder', 'dd/mm/aaaa');
   });
 
-  it('digitar com máscara entrega o dia em aaaa-mm-dd só quando completo', async () => {
+  it('digitar só os dígitos entrega o dia em aaaa-mm-dd só quando completo', async () => {
     const user = userEvent.setup();
     render(<Controlled />);
     await user.type(field(), '0510202');
@@ -594,7 +594,60 @@ describe('DateInput: o valor entregue é o que está à vista', () => {
   });
 });
 
-describe('DateInput: editar e colar', () => {
+describe('DateInput: digitar, editar e colar', () => {
+  it.each([
+    ['05102026', '05/10/2026', '"2026-10-05"'],
+    ['05/10/2026', '05/10/2026', '"2026-10-05"'],
+    ['05/102026', '05/10/2026', '"2026-10-05"'],
+    ['5/1/2026', '5/1/2026', '"2026-01-05"'],
+    ['5/10/2026', '5/10/2026', '"2026-10-05"'],
+    ['05/', '05/', 'null'],
+    ['05a.-10', '05/10', 'null'],
+  ])('digitar "%s" mostra "%s"', async (typed, shown, delivered) => {
+    const user = userEvent.setup();
+    render(<Watched />);
+    await user.type(field(), typed);
+    expect(field()).toHaveValue(shown);
+    expect(value()).toBe(delivered);
+  });
+
+  it.each([
+    ['Enter', (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Enter}')],
+    [
+      'sair do campo',
+      async (user: ReturnType<typeof userEvent.setup>) => {
+        await user.keyboard('{Escape}');
+        await leave(user);
+      },
+    ],
+  ])('%s reescreve com zeros a data válida de um dígito', async (_, confirmIt) => {
+    const user = userEvent.setup();
+    render(<Watched />);
+    await user.type(field(), '5/1/2026');
+    await confirmIt(user);
+    expect(field()).toHaveValue('05/01/2026');
+    expect(value()).toBe('"2026-01-05"');
+  });
+
+  it('a barra não entra quando o dígito vai no meio do texto', async () => {
+    const user = userEvent.setup();
+    render(<Watched />);
+    await user.type(field(), '05');
+    select(0);
+    await user.keyboard('1');
+    expect(field()).toHaveValue('105');
+    expect(caret()).toBe(1);
+  });
+
+  it('letra digitada no meio é ignorada, sem mover o cursor', async () => {
+    const user = userEvent.setup();
+    render(<Watched initial="2026-10-05" />);
+    select(3);
+    await user.keyboard('a');
+    expect(field()).toHaveValue('05/10/2026');
+    expect(caret()).toBe(3);
+  });
+
   it('trocar um dígito do mês não move os outros trechos nem o cursor', async () => {
     const user = userEvent.setup();
     render(<Watched initial="2026-10-05" />);
@@ -619,55 +672,40 @@ describe('DateInput: editar e colar', () => {
     expect(value()).toBe('"2026-10-17"');
   });
 
-  it('dígito que não cabe no trecho é recusado, com o cursor no lugar', async () => {
+  // o que se apaga ou troca fica como o navegador deixou: nenhum dígito muda de trecho
+  it.each([
+    ['trocar "05/10" por 1', 0, 5, '1', '1/2026', 1],
+    ['apagar "05/10/"', 0, 6, '{Backspace}', '2026', 0],
+    ['apagar uma barra', 3, 3, '{Backspace}', '0510/2026', 2],
+    ['Delete sobre a barra', 2, 2, '{Delete}', '0510/2026', 2],
+  ])('%s deixa o texto como o navegador fez', async (_, start, end, keys, shown, at) => {
     const user = userEvent.setup();
     render(<Watched initial="2026-10-05" />);
-    select(0);
-    await user.keyboard('1');
-    expect(field()).toHaveValue('05/10/2026');
-    expect(caret()).toBe(0);
-    expect(value()).toBe('"2026-10-05"');
+    select(start, end);
+    await user.keyboard(keys);
+    expect(field()).toHaveValue(shown);
+    expect(caret()).toBe(at);
+    expect(value()).toBe('null');
   });
 
-  // cada tecla tira um dígito do trecho onde está o cursor; a barra fica e o cursor a atravessa
-  it.each([
-    ['05/10/2026', ['05/10/202', '05/10/20', '05/10/2', '05/10', '05/1', '05', '0', '']],
-    ['31/12/1999', ['31/12/199', '31/12/19', '31/12/1', '31/12', '31/1', '31', '3', '']],
-    ['5/10/2026', ['5/10/202', '5/10/20', '5/10/2', '5/10', '5/1', '5', '']],
-    ['/10/2026', ['/10/202', '/10/20', '/10/2', '/10', '/1', '']],
-    ['05//2026', ['05//202', '05//20', '05//2', '05', '0', '']],
-    ['05/1', ['05', '0', '']],
-  ])('Backspace do fim de "%s" até o começo', async (start, steps) => {
+  it('Backspace do fim até o começo tira um caractere por vez: a barra não volta', async () => {
     const user = userEvent.setup();
-    render(<Watched />);
-    fireEvent.change(field(), { target: { value: start } });
-    select(start.length);
-    const seen: string[] = [];
-    for (const _ of steps) {
+    render(<Watched initial="2026-10-05" />);
+    select(10);
+    for (const shown of ['05/10/202', '05/10/20', '05/10/2', '05/10/', '05/10', '05/1', '05/', '05', '0', '']) {
       await user.keyboard('{Backspace}');
-      seen.push((field() as HTMLInputElement).value);
+      expect(field()).toHaveValue(shown);
     }
-    expect(seen).toEqual(steps);
   });
 
-  it.each([
-    ['05/10/2026', ['5/10/2026', '/10/2026', '/10/2026', '/0/2026', '//2026', '//2026', '//026', '//26', '//6', '']],
-    ['31/12/1999', ['1/12/1999', '/12/1999', '/12/1999', '/2/1999', '//1999', '//1999', '//999', '//99', '//9', '']],
-    ['5/10/2026', ['/10/2026', '/10/2026', '/0/2026', '//2026', '//2026', '//026', '//26', '//6', '']],
-    ['/10/2026', ['/10/2026', '/0/2026', '//2026', '//2026', '//026', '//26', '//6', '']],
-    ['05//2026', ['5//2026', '//2026', '//2026', '//2026', '//026', '//26', '//6', '']],
-    ['05/1', ['5/1', '/1', '/1', '']],
-  ])('Delete do começo de "%s" até o fim', async (start, steps) => {
+  it.each([0, 6])('a data completa não recebe mais dígito (cursor em %i)', async (at) => {
     const user = userEvent.setup();
-    render(<Watched />);
-    fireEvent.change(field(), { target: { value: start } });
-    select(0);
-    const seen: string[] = [];
-    for (const _ of steps) {
-      await user.keyboard('{Delete}');
-      seen.push((field() as HTMLInputElement).value);
-    }
-    expect(seen).toEqual(steps);
+    render(<Watched initial="2026-10-05" />);
+    select(at);
+    await user.keyboard('2');
+    expect(field()).toHaveValue('05/10/2026');
+    expect(caret()).toBe(at);
+    expect(value()).toBe('"2026-10-05"');
   });
 
   it.each([

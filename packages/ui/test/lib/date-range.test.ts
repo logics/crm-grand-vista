@@ -3,7 +3,7 @@ import {
   defaultDateRangePresets,
   formatDisplayDate,
   maskDateInput,
-  pastedDateText,
+  fullDateText,
   parseDisplayDate,
   parseIsoDate,
   toIsoDate,
@@ -61,47 +61,20 @@ describe('maskDateInput', () => {
   it('apagar um dígito comum só o tira', () => {
     expect(maskDateInput('05/10/202', '05/10/2026')).toBe('05/10/202');
   });
-
-  it('editar um trecho não puxa nem empurra dígitos dos outros', () => {
-    expect(maskDateInput('05/1/2026', '05/10/2026')).toBe('05/1/2026');
-    expect(maskDateInput('/10/2026', '05/10/2026')).toBe('/10/2026');
-    expect(maskDateInput('05//2026', '05/10/2026')).toBe('05//2026');
-  });
-
-  it('recusa o dígito que não cabe no dia ou no mês', () => {
-    expect(maskDateInput('105/10/2026', '05/10/2026')).toBe('05/10/2026');
-    expect(maskDateInput('05/110/2026', '05/10/2026')).toBe('05/10/2026');
-  });
-
-  it('apagar uma barra do meio não junta os trechos: o texto fica', () => {
-    expect(maskDateInput('05/2026', '05//2026')).toBe('05//2026');
-    expect(maskDateInput('10/2026', '/10/2026')).toBe('/10/2026');
-    expect(maskDateInput('05/102026', '05/10/2026')).toBe('05/10/2026');
-  });
-
-  it('apagar o último trecho não muda os anteriores de lugar', () => {
-    expect(maskDateInput('/10/', '/10/2')).toBe('/10');
-    expect(maskDateInput('05//', '05//2')).toBe('05');
-  });
-
-  it('sem nenhum dígito, fica vazio', () => {
-    expect(maskDateInput('//', '//6')).toBe('');
-  });
-
-  it('digitando em sequência, o que passa do trecho segue para o próximo', () => {
-    expect(maskDateInput('05/102', '05/10')).toBe('05/10/2');
-  });
 });
 
-describe('pastedDateText', () => {
-  it('reconhece aaaa-mm-dd e d/m/aaaa', () => {
-    expect(pastedDateText('2012-10-05')).toBe('05/10/2012');
-    expect(pastedDateText(' 5/1/2026 ')).toBe('05/01/2026');
+describe('fullDateText', () => {
+  it('reconhece aaaa-mm-dd, d/m/aaaa e dd/mm/aaaa', () => {
+    expect(fullDateText('2012-10-05')).toBe('05/10/2012');
+    expect(fullDateText(' 5/1/2026 ')).toBe('05/01/2026');
+    expect(fullDateText('05/10/2026')).toBe('05/10/2026');
   });
 
-  it('deixa o resto para a máscara', () => {
-    expect(pastedDateText('05102026')).toBeUndefined();
-    expect(pastedDateText('10/2026')).toBeUndefined();
+  it('não lê o que não é uma data inteira', () => {
+    expect(fullDateText('05102026')).toBeUndefined();
+    expect(fullDateText('10/2026')).toBeUndefined();
+    expect(fullDateText('5/1/26')).toBeUndefined();
+    expect(fullDateText('05/10/22026')).toBeUndefined();
   });
 });
 

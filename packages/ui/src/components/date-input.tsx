@@ -16,11 +16,10 @@ import { cn } from '../lib/cn.js';
 import {
   currentDay,
   formatDisplayDate,
+  fullDateText,
   isSelectableDay,
-  maskDateInput,
   parseDisplayDate,
   parseIsoDate,
-  pastedDateText,
   toIsoDate,
 } from '../lib/date-range.js';
 import { useFieldControl } from '../lib/field-control.js';
@@ -37,9 +36,13 @@ import { Calendar } from '../primitives/calendar.js';
 import { Popover, PopoverAnchor, PopoverContent } from '../primitives/popover.js';
 import { IconButton } from './icon-button.js';
 
-// Campo de uma data só (Calendar + Popover), a mesma base do `DateRangePicker`:
-// digita-se com a máscara dd/mm/aaaa, cola-se (também em aaaa-mm-dd ou
-// d/m/aaaa) ou escolhe-se no calendário.
+// Campo de uma data só (Calendar + Popover), sobre a base do `DateRangePicker`:
+// digita-se, cola-se (em aaaa-mm-dd ou d/m/aaaa) ou escolhe-se no calendário.
+//
+// A digitação é simples, sem máscara que redistribua dígitos: só dígitos e
+// barras, até 10 caracteres. A barra entra sozinha quando se digita um dígito no
+// fim de `dd` ou de `dd/mm`; qualquer outra edição fica como o navegador fez.
+// `d/m/aaaa` vale, e ao confirmar (Enter ou sair do campo) é reescrito com zeros.
 //
 // O valor é o dia civil em `aaaa-mm-dd`, sem hora nem fuso, ou `null`: o dia
 // escolhido é o dia entregue, em qualquer fuso do aparelho. O campo não decide o
@@ -98,28 +101,15 @@ const emptyToNull = (value: string | null) => (value === '' ? null : value);
 const textOf = (value: string | null) => formatDisplayDate(value ?? undefined);
 const firstDay = new Date(1900, 0, 1);
 
-function problemOf(text: string, outOfBounds: Matcher[]): DateInputProblem | null {
-  if (!text) return null;
-  if (!/^\d{2}\/\d{2}\/\d{4}$/.test(text)) return 'incomplete';
-  const date = parseDisplayDate(text);
-  if (!date) return 'nonexistent';
-  return isSelectableDay(date, outOfBounds) ? null : 'out-of-range';
-}
-
-/** O dia do texto, se ele serve; `null` enquanto não serve. */
-const usableDate = (text: string, outOfBounds: Matcher[]) =>
-  problemOf(text, outOfBounds) ? null : (parseDisplayDate(text) ?? null);
-
-/** Onde o cursor fica quando a máscara reescreve o que se editou no meio do texto. */
-function caretAfterMask(raw: string, caret: number, previous: string, next: string, forward: boolean): number {
-  // recusado: o cursor volta para antes do que se tentou pôr; a barra apagada com Delete, ele atravessa
-  if (next === previous) return forward ? caret + 1 : caret - Math.max(0, raw.length - previous.length);
-  const digits = raw.slice(0, caret).replace(/\D/g, '').length;
-  let position = 0;
-  for (let seen = 0; seen < digits && position < next.length; position++) {
-    if (/\d/.test(next[position]!)) seen++;
-  }
-  return position;
+/** O dia que o texto diz, se ele serve; senão, o motivo. */
+function readText(text: string, outOfBounds: Matcher[]): { date: string | null; problem: DateInputProblem | null } {
+  const refused = (problem: DateInputProblem) => ({ date: null, problem });
+  if (!text) return { date: null, problem: null };
+  const full = fullDateText(text);
+  if (!full) return refused('incomplete');
+  const date = parseDisplayDate(full);
+  if (!date) return refused('nonexistent');
+  return isSelectableDay(date, outOfBounds) ? { date, problem: null } : refused('out-of-range');
 }
 
 export function DateInput({
@@ -175,7 +165,7 @@ export function DateInput({
   // vazio, abre no mês de hoje, trazido para dentro dos limites: um mês sem dia escolhível não serve
   const emptyMonth = today < first ? first : last && today > last ? last : today;
 
-  const problem = problemOf(text, outOfBounds);
+  const { date: shownDate, problem } = readText(text, outOfBounds);
   const reported = problem === 'incomplete' && !settled ? null : problem;
   const lastReported = useRef<DateInputProblem | null>(null);
   const report = (next: DateInputProblem | null) => {
@@ -205,9 +195,7 @@ export function DateInput({
     defaultOpen,
     disabled,
     onBlur: () => {
-      setSettled(true);
-      // no próprio evento: o clique em salvar vem logo atrás, antes de um efeito chegar ao formulário
-      report(problem);
+      confirmText();
       onBlur?.();
     },
     discard,
@@ -230,8 +218,16 @@ export function DateInput({
     deliver(date);
   };
 
+  /** Enter ou saída do campo: o texto que serve é reescrito com zeros. */
+  const confirmText = () => {
+    setSettled(true);
+    if (shownDate) setText(textOf(shownDate));
+    // no próprio evento: o clique em salvar vem logo atrás, antes de um efeito chegar ao formulário
+    report(problem);
+  };
+
   const type = (next: string) => {
-    const date = usableDate(next, outOfBounds);
+    const { date } = readText(next, outOfBounds);
     setText(next);
     setOpen(true);
     setSettled(false);
@@ -242,21 +238,22 @@ export function DateInput({
 
   const onTyped = (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.target;
-    const raw = input.value;
-    const caret = input.selectionStart ?? raw.length;
-    const next = maskDateInput(raw, text);
-    if (next !== raw && caret < raw.length) {
-      // reescrever o campo jogaria o cursor para o fim; aqui ele é reposto antes da renderização
-      const forward = (event.nativeEvent as InputEvent).inputType === 'deleteContentForward';
-      const position = caretAfterMask(raw, caret, text, next, forward);
+    const caret = input.selectionStart ?? input.value.length;
+    let next = input.value.replace(/[^\d/]/g, '');
+    if (next !== input.value) {
+      // o que não é dígito nem barra sai sem tirar o cursor do lugar
+      const position = input.value.slice(0, caret).replace(/[^\d/]/g, '').length;
       input.value = next;
       input.setSelectionRange(position, position);
+    } else if (/^\d{2}(\/\d{2})?$/.test(text) && next.slice(0, -1) === text && /\d$/.test(next) && caret === next.length) {
+      // um dígito digitado no fim de `dd` ou `dd/mm`: a barra entra antes dele
+      next = `${text}/${next.slice(-1)}`;
     }
     if (next !== text) type(next);
   };
 
   const onPaste = (event: ClipboardEvent<HTMLInputElement>) => {
-    const pasted = pastedDateText(event.clipboardData.getData('text'));
+    const pasted = fullDateText(event.clipboardData.getData('text'));
     if (pasted === undefined) return;
     event.preventDefault();
     type(pasted);
@@ -266,7 +263,7 @@ export function DateInput({
     if (event.key !== 'Enter') return onKeyDown(event);
     // o texto recusado não vai no envio: o formulário nem chega a ser enviado
     if (problem) event.preventDefault();
-    setSettled(true);
+    confirmText();
     setOpen(false);
     setMonth(undefined);
   };
@@ -291,6 +288,7 @@ export function DateInput({
             type="text"
             inputMode="numeric"
             autoComplete="off"
+            maxLength={10}
             placeholder={placeholder}
             aria-invalid={reported !== null || control['aria-invalid']}
             disabled={disabled}
