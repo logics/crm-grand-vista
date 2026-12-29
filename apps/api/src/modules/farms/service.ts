@@ -488,8 +488,11 @@ async function referenceRejection(
   }
   if (valuationCropId && valuationCropId !== current?.valuationCropId) {
     // A FK de `crops` não passa pelo RLS: sem esta consulta (que passa), cultura de outra empresa seria aceita.
-    const [row] = await tx.select({ active: crops.active }).from(crops).where(eq(crops.id, valuationCropId));
-    if (!row?.active) return { rejected: FARM_VALUATION_CROP_UNKNOWN_MESSAGE, field: 'valuationCropId' };
+    const [row] = await tx
+      .select({ active: crops.active, tradedInBags: crops.tradedInBags })
+      .from(crops)
+      .where(eq(crops.id, valuationCropId));
+    if (!row?.active || !row.tradedInBags) return { rejected: FARM_VALUATION_CROP_UNKNOWN_MESSAGE, field: 'valuationCropId' };
   }
   return null;
 }

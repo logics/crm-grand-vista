@@ -320,6 +320,24 @@ describe('fazendas', () => {
       }
     });
 
+    it('cultura de referência não negociada em saca é 400 quando muda, e salvar sem tocar na gravada passa (P26)', async () => {
+      const farm = await created(validBody(bagsPricing()));
+      const other = await created();
+      await db.withTenant(tenant.id, (tx) => tx.update(crops).set({ tradedInBags: false }).where(eq(crops.id, soy)));
+      try {
+        const response = await create(validBody(bagsPricing()));
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({ error: { field: 'valuationCropId' } });
+        expect((await patch(other.id, bagsPricing())).status).toBe(400);
+
+        const same = await patch(farm.id, { name: 'Outro nome', ...bagsPricing() });
+        expect(same.status).toBe(200);
+        expect(await same.json()).toMatchObject({ valuationCrop: { id: soy, name: 'Soja' } });
+      } finally {
+        await db.withTenant(tenant.id, (tx) => tx.update(crops).set({ tradedInBags: true }).where(eq(crops.id, soy)));
+      }
+    });
+
     it('troca de status e de município ativos é aceita', async () => {
       const farm = await created();
 
