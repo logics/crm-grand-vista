@@ -1,3 +1,5 @@
+import { type Matcher, dateMatchModifiers } from 'react-day-picker';
+
 // Datas do `DateRangePicker` e do `DateInput`. O valor trafega como string ISO `aaaa-mm-dd` (a
 // mesma que o Zod valida na borda e o Postgres guarda em `date`), nunca como
 // `Date`: a string não tem fuso, então o dia não anda uma casa para trás
@@ -28,6 +30,12 @@ export function parseIsoDate(iso: string | undefined): Date | undefined {
   date.setFullYear(year); // anos abaixo de 100 não viram 19xx
   const real = date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
   return real ? date : undefined;
+}
+
+/** `aaaa-mm-dd` de um dia que existe e que os `disabled` do Calendar deixam escolher. */
+export function isSelectableDay(iso: string, disabled?: Matcher | Matcher[]): boolean {
+  const date = parseIsoDate(iso);
+  return date !== undefined && (disabled === undefined || !dateMatchModifiers(date, disabled));
 }
 
 /** `aaaa-mm-dd` → `dd/mm/aaaa`; vazio se não houver data. */

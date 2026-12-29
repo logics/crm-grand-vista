@@ -56,6 +56,8 @@ export function useCalendarPopover({ defaultOpen, onBlur, discard, focusField }:
     /** Para o `PopoverContent` do calendário. */
     contentProps: {
       ref: contentRef,
+      // o calendário é um portal: o foco que sai de dentro dele não passa pela moldura
+      onBlur: onFieldBlur,
       onOpenAutoFocus: (event: Event) => {
         event.preventDefault();
         if (focusCalendarOnOpen.current) focusCalendar();

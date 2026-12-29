@@ -248,6 +248,22 @@ describe('DateRangePicker', () => {
     expect(onBlur).toHaveBeenCalledOnce();
   });
 
+  it('o foco que sai de dentro do calendário também avisa o onBlur', async () => {
+    const user = userEvent.setup();
+    const onBlur = vi.fn();
+    render(
+      <>
+        <DateRangePicker aria-label="Período" today={today} onBlur={onBlur} />
+        <button type="button">fora</button>
+      </>,
+    );
+    from().focus();
+    await user.keyboard('{ArrowDown}');
+    expect(onBlur).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'fora' }));
+    expect(onBlur).toHaveBeenCalledOnce();
+  });
+
   it('desabilitado: não abre nem se digita', async () => {
     const user = userEvent.setup();
     render(<DateRangePicker aria-label="Período" disabled defaultValue={{ from: '2026-10-05', to: '2026-10-09' }} />);

@@ -1,10 +1,18 @@
-import { type Matcher, dateMatchModifiers } from 'react-day-picker';
-import { type ComponentProps, type Ref, useImperativeHandle, useRef, useState } from 'react';
+import type { Matcher } from 'react-day-picker';
+import { type ComponentProps, type KeyboardEvent, type Ref, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { useCalendarPopover } from '../lib/calendar-popover.js';
 import { cn } from '../lib/cn.js';
-import { formatDisplayDate, maskDateInput, parseDisplayDate, parseIsoDate, toIsoDate } from '../lib/date-range.js';
+import {
+  currentDay,
+  formatDisplayDate,
+  isSelectableDay,
+  maskDateInput,
+  parseDisplayDate,
+  parseIsoDate,
+  toIsoDate,
+} from '../lib/date-range.js';
 import { useFieldControl } from '../lib/field-control.js';
-import { type FieldSize, fieldFrameSurface, fieldSize, frameInput } from '../lib/styles.js';
+import { type FieldSize, fieldFrameSurface, fieldSize, frameInput, frameWithActions } from '../lib/styles.js';
 import { Calendar } from '../primitives/calendar.js';
 import { Popover, PopoverAnchor, PopoverContent } from '../primitives/popover.js';
 import { IconButton } from './icon-button.js';
@@ -18,7 +26,8 @@ import { IconButton } from './icon-button.js';
 //
 // O valor só muda com uma data completa, real e dentro de `min`/`max`, ou
 // quando o campo é esvaziado; digitação que não chega a isso não o altera, e o
-// texto volta ao valor quando o foco sai. Valor de fora que não serve aparece
+// texto volta ao valor quando o foco sai. Enter com o texto diferente do valor
+// só volta o texto, sem enviar o formulário. Valor de fora que não serve aparece
 // marcado como inválido.
 
 export type DateInputProps = Pick<
@@ -82,13 +91,14 @@ export function DateInput({
   const inputRef = useRef<HTMLInputElement>(null);
   useImperativeHandle(ref, () => inputRef.current!, []);
   const focusInput = () => inputRef.current?.focus();
+  const discard = () => {
+    setText(textOf(value));
+    setMonth(undefined);
+  };
   const { open, setOpen, close, fieldRef, onKeyDown, onFieldBlur, contentProps } = useCalendarPopover({
     defaultOpen,
     onBlur,
-    discard: () => {
-      setText(textOf(value));
-      setMonth(undefined);
-    },
+    discard,
     focusField: focusInput,
   });
 
@@ -99,16 +109,13 @@ export function DateInput({
     setMonth(undefined);
   }
 
-  const today = parseIsoDate(todayProp);
+  const today = useMemo(() => parseIsoDate(todayProp) ?? currentDay(), [todayProp]);
   const selected = parseIsoDate(value ?? undefined);
   const first = parseIsoDate(min);
   const last = parseIsoDate(max);
   const outOfBounds: Matcher[] = [...(first ? [{ before: first }] : []), ...(last ? [{ after: last }] : [])];
-
-  const allowed = (iso: string) => {
-    const date = parseIsoDate(iso);
-    return Boolean(date) && !dateMatchModifiers(date!, outOfBounds);
-  };
+  // vazio, abre no mês de hoje, trazido para dentro dos limites: um mês sem dia escolhível não serve
+  const emptyMonth = first && today < first ? first : last && today > last ? last : today;
 
   const commit = (date: string | null) => {
     if (date !== value) {
@@ -124,11 +131,20 @@ export function DateInput({
     setOpen(true);
     if (!next) return commit(null);
     const date = parseDisplayDate(next);
-    if (date && allowed(date)) commit(date);
+    if (date && isSelectableDay(date, outOfBounds)) commit(date);
+  };
+
+  const onInputKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    // Enter com texto que não virou valor enviaria um dia diferente do que está à vista
+    if (event.key === 'Enter' && text !== textOf(value)) {
+      event.preventDefault();
+      return discard();
+    }
+    onKeyDown(event);
   };
 
   const typed = parseDisplayDate(text);
-  const unusable = text.length === 10 && (!typed || !allowed(typed));
+  const unusable = text.length === 10 && (!typed || !isSelectableDay(typed, outOfBounds));
 
   return (
     <Popover open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
@@ -138,7 +154,7 @@ export function DateInput({
           data-slot="date-input"
           onClick={() => !disabled && setOpen(true)}
           onBlur={onFieldBlur}
-          className={cn(fieldFrameSurface, fieldSize[size], 'flex items-center gap-4 rounded-input pl-5 pr-2', className)}
+          className={cn(fieldFrameSurface, fieldSize[size], frameWithActions, className)}
         >
           <input
             {...control}
@@ -152,7 +168,7 @@ export function DateInput({
             disabled={disabled}
             value={text}
             onChange={(event) => type(event.target.value)}
-            onKeyDown={onKeyDown}
+            onKeyDown={onInputKeyDown}
             className={frameInput}
           />
           {text !== '' && !disabled && (
@@ -193,7 +209,7 @@ export function DateInput({
             commit(toIsoDate(day));
             setOpen(false);
           }}
-          month={shownMonth ?? selected ?? today}
+          month={shownMonth ?? selected ?? emptyMonth}
           onMonthChange={setMonth}
           disabled={outOfBounds}
           today={today}

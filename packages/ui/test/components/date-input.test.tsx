@@ -189,6 +189,59 @@ describe('DateInput', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('o foco que sai de dentro do calendário também avisa o onBlur, e escolher o dia não', async () => {
+    const user = userEvent.setup();
+    const onBlur = vi.fn();
+    render(
+      <>
+        <DateInput aria-label="Data" defaultValue="2026-10-14" onBlur={onBlur} />
+        <button type="button">fora</button>
+      </>,
+    );
+    await user.click(field());
+    await user.click(day(/9 de outubro de 2026/));
+    expect(onBlur).not.toHaveBeenCalled();
+    await user.keyboard('{ArrowDown}');
+    await user.click(screen.getByRole('button', { name: 'Ir para o próximo mês' }));
+    expect(onBlur).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'fora' }));
+    expect(onBlur).toHaveBeenCalledOnce();
+  });
+
+  it.each(['31022027', '21012027', '3'])(
+    'Enter com "%s" no campo não envia o formulário: o texto volta ao valor à vista',
+    async (typed) => {
+      const user = userEvent.setup();
+      const onSubmit = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+      render(
+        <form onSubmit={onSubmit}>
+          <DateInput aria-label="Data" defaultValue="2026-12-29" max="2027-01-20" />
+          <button type="submit">Salvar</button>
+        </form>,
+      );
+      await user.clear(field());
+      // apagar esvazia o valor; o que se testa é o texto por cima de um dia válido
+      await user.type(field(), '29122026');
+      await user.tripleClick(field());
+      await user.keyboard(typed);
+      await user.keyboard('{Enter}');
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(field()).toHaveValue('29/12/2026');
+      await user.keyboard('{Enter}');
+      expect(onSubmit).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each([
+    ['min', { min: '2027-03-10' }, /março.*2027/i],
+    ['max', { max: '2026-08-20' }, /agosto.*2026/i],
+  ])('vazio e com `%s` longe de hoje, abre num mês com dia escolhível', async (_, limits, month) => {
+    const user = userEvent.setup();
+    render(<DateInput aria-label="Data" today="2026-10-15" {...limits} />);
+    await user.click(field());
+    expect(screen.getByRole('grid', { name: month })).toBeInTheDocument();
+  });
+
   it('desabilitado: não abre, não se digita e não se limpa', async () => {
     const user = userEvent.setup();
     render(<DateInput aria-label="Data" disabled defaultValue="2026-10-05" />);
@@ -286,7 +339,7 @@ describe('DateInput em qualquer fuso do aparelho', () => {
   afterEach(() => vi.unstubAllEnvs());
 
   /** Troca o fuso do processo e confere que trocou: sem isso o teste passaria à toa. */
-  const useTimeZone = (zone: string, offsetOn: string, minutes: number) => {
+  const stubTimeZone = (zone: string, offsetOn: string, minutes: number) => {
     vi.stubEnv('TZ', zone);
     expect(new Date(`${offsetOn}T12:00:00`).getTimezoneOffset()).toBe(minutes);
   };
@@ -299,7 +352,7 @@ describe('DateInput em qualquer fuso do aparelho', () => {
     ['Asia/Tokyo', -540],
     ['Pacific/Kiritimati', -840],
   ])('%s: mostra, destaca, clica e digita o mesmo dia', async (zone, minutes) => {
-    useTimeZone(zone, '2027-01-01', minutes);
+    stubTimeZone(zone, '2027-01-01', minutes);
     const user = userEvent.setup();
     render(<Controlled initial="2027-01-01" />);
     expect(field()).toHaveValue('01/01/2027');
@@ -318,7 +371,7 @@ describe('DateInput em qualquer fuso do aparelho', () => {
     ['America/Santiago', '2026-09-06', /6 de setembro de 2026/, '06092026', 180],
     ['America/Havana', '2026-03-08', /8 de março de 2026/, '08032026', 240],
   ])('%s: o dia %s, sem meia-noite, se clica e se digita', async (zone, iso, label, typed, minutes) => {
-    useTimeZone(zone, iso, minutes);
+    stubTimeZone(zone, iso, minutes);
     const user = userEvent.setup();
     const onChange = vi.fn();
     const { unmount } = render(<DateInput aria-label="Data" today={iso} onChange={onChange} />);

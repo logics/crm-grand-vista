@@ -1,4 +1,4 @@
-import { type Matcher, dateMatchModifiers } from 'react-day-picker';
+import type { Matcher } from 'react-day-picker';
 import { type ComponentProps, useMemo, useRef, useState } from 'react';
 import { useBelowBreakpoint } from '../lib/breakpoints.js';
 import { useCalendarPopover } from '../lib/calendar-popover.js';
@@ -9,13 +9,14 @@ import {
   currentDay,
   defaultDateRangePresets,
   formatDisplayDate,
+  isSelectableDay,
   maskDateInput,
   parseDisplayDate,
   parseIsoDate,
   toIsoDate,
 } from '../lib/date-range.js';
 import { useFieldControl, useFieldLabelId } from '../lib/field-control.js';
-import { type FieldSize, fieldFrameSurface, fieldSize, focusRing, frameInput } from '../lib/styles.js';
+import { type FieldSize, fieldFrameSurface, fieldSize, focusRing, frameInput, frameWithActions } from '../lib/styles.js';
 import { Calendar } from '../primitives/calendar.js';
 import { Popover, PopoverAnchor, PopoverContent } from '../primitives/popover.js';
 import { Icon } from './icon.js';
@@ -130,10 +131,7 @@ export function DateRangePicker({
   const month = shownMonth ?? parseIsoDate(value.from) ?? today;
   const shortcuts = useMemo(() => presets ?? defaultDateRangePresets(today), [presets, today]);
 
-  const isDisabledDate = (iso: string) => {
-    const date = parseIsoDate(iso);
-    return !date || (disabledDates !== undefined && dateMatchModifiers(date, disabledDates));
-  };
+  const isDisabledDate = (iso: string) => !isSelectableDay(iso, disabledDates);
 
   // O valor mudou (clique, atalho, digitação aceita ou o formulário o trocou):
 // o texto e o calendário o seguem.
@@ -236,7 +234,7 @@ export function DateRangePicker({
           aria-labelledby={ariaLabelledBy ?? (ariaLabel ? undefined : labelId)}
           onClick={() => !disabled && setOpen(true)}
           onBlur={onFieldBlur}
-          className={cn(fieldFrameSurface, fieldSize[size], 'flex items-center gap-4 rounded-input pl-5 pr-2', className)}
+          className={cn(fieldFrameSurface, fieldSize[size], frameWithActions, className)}
         >
           {input('from')}
           <Icon name="arrow-right" size="sm" className="shrink-0 text-text-faint" />
