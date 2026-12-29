@@ -77,7 +77,7 @@ describe('cadastros auxiliares — Culturas', () => {
   describe('ciclo de vida', () => {
     it('cria, renomeia, desativa, reativa e exclui uma cultura', async () => {
       const created = await createOk('  Feijão  ');
-      expect(created).toEqual({ id: expect.any(String), name: 'Feijão', active: true });
+      expect(created).toEqual({ id: expect.any(String), name: 'Feijão', active: true, tradedInBags: true });
 
       const renamed = await send('PATCH', `/crops/${created.id}`, { name: 'Feijão-carioca' });
       expect(renamed.status).toBe(200);
@@ -302,6 +302,65 @@ describe('cadastros auxiliares — Culturas', () => {
       expect((await send('GET', '/crops?sort=active')).status).toBe(400);
       expect((await send('GET', '/crops?pageSize=7')).status).toBe(400);
       expect((await send('GET', '/crops?status=x')).status).toBe(400);
+    });
+  });
+
+  describe('negociada em saca (só em Cultura)', () => {
+    type Crop = Entry & { tradedInBags: boolean };
+    const createCrop = async (body: Record<string, unknown>): Promise<Crop> => {
+      const response = await send('POST', '/crops', body);
+      expect(response.status).toBe(201);
+      return (await response.json()) as Crop;
+    };
+    const optionNames = async (query: string) =>
+      ((await (await send('GET', `/crops/options${query}`)).json()) as { items: Crop[] }).items.map((item) => item.name);
+
+    it('nasce marcada quando omitida, aceita desmarcada e é editada pelo PATCH', async () => {
+      expect((await createCrop({ name: 'Trigo' })).tradedInBags).toBe(true);
+      const pasture = await createCrop({ name: 'Capim', tradedInBags: false });
+      expect(pasture.tradedInBags).toBe(false);
+
+      const marked = await send('PATCH', `/crops/${pasture.id}`, { tradedInBags: true });
+      expect(marked.status).toBe(200);
+      expect(((await marked.json()) as Crop).tradedInBags).toBe(true);
+      // renomear sem o campo não mexe na marcação
+      await send('PATCH', `/crops/${pasture.id}`, { tradedInBags: false });
+      const renamed = await send('PATCH', `/crops/${pasture.id}`, { name: 'Capim-elefante' });
+      expect(((await renamed.json()) as Crop).tradedInBags).toBe(false);
+      expect((await list('?q=capim')).items).toMatchObject([{ name: 'Capim-elefante', tradedInBags: false }]);
+    });
+
+    it('é 400 em outro cadastro, na criação, na edição e nas opções, sem gravar nada', async () => {
+      const refused = await send('POST', '/aptitudes', { name: 'Lavoura', tradedInBags: true });
+      expect(refused.status).toBe(400);
+      expect(await refused.json()).toMatchObject({ error: { message: 'Este cadastro não tem marcação de saca.' } });
+      expect(((await (await send('GET', '/aptitudes')).json()) as { total: number }).total).toBe(0);
+
+      const aptitude = (await (await send('POST', '/aptitudes', { name: 'Lavoura' })).json()) as Entry;
+      expect(aptitude).not.toHaveProperty('tradedInBags');
+      expect((await send('PATCH', `/aptitudes/${aptitude.id}`, { name: 'Outra', tradedInBags: false })).status).toBe(400);
+      expect(((await (await send('GET', '/aptitudes')).json()) as { items: Entry[] }).items).toMatchObject([{ name: 'Lavoura' }]);
+      expect((await send('GET', '/aptitudes/options?tradedInBags=true')).status).toBe(400);
+      expect((await send('POST', '/crops', { name: 'Aveia', tradedInBags: 'sim' })).status).toBe(400);
+    });
+
+    it('o filtro das opções traz só as marcadas, e `ids` hidrata a desmarcada', async () => {
+      const marked = await createCrop({ name: 'Girassol' });
+      const unmarked = await createCrop({ name: 'Girolando', tradedInBags: false });
+
+      expect(await optionNames('?q=gir')).toEqual(['Girassol', 'Girolando']);
+      expect(await optionNames('?q=gir&tradedInBags=true')).toEqual(['Girassol']);
+      expect(await optionNames(`?tradedInBags=true&ids=${unmarked.id},${marked.id}`)).toEqual(['Girassol', 'Girolando']);
+    });
+
+    it('audita a marcação com o valor antigo e o novo', async () => {
+      const crop = await createCrop({ name: 'Cevada' });
+      await send('PATCH', `/crops/${crop.id}`, { tradedInBags: false });
+
+      const rows = await db.withTenant(tenant.id, (tx) =>
+        tx.select().from(auditLog).where(and(eq(auditLog.entityId, crop.id), eq(auditLog.field, 'traded_in_bags'))),
+      );
+      expect(rows.map((row) => [row.oldValue, row.newValue, row.userId])).toContainEqual(['true', 'false', manager.id]);
     });
   });
 });

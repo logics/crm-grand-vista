@@ -75,6 +75,7 @@ const ENTRY_COLUMNS = (table: Table) => ({
   name: table.name,
   active: table.active,
   ...(table.systemMeaning ? { systemMeaning: table.systemMeaning } : {}),
+  ...(table.tradedInBags ? { tradedInBags: table.tradedInBags } : {}),
 });
 
 /** A leitura do banco, na forma que `serializeVocabularyEntry` aceita. */
@@ -163,6 +164,7 @@ export async function listOptions(
     .where(
       and(
         query.includeInactive ? undefined : eq(table.active, true),
+        query.tradedInBags && table.tradedInBags ? eq(table.tradedInBags, true) : undefined,
         query.q
           ? sql`${normalizedText(table.name)} like '%' || ${normalizedText(escapeLike(query.q))} || '%'`
           : undefined,
@@ -219,6 +221,7 @@ export async function createEntry(
 
   const values: Record<string, unknown> = { tenantId: actor.tenantId, name: input.name };
   if (vocabulary.systemMeaning) values.systemMeaning = input.systemMeaning;
+  if (input.tradedInBags !== undefined) values.tradedInBags = input.tradedInBags;
 
   if (vocabulary.orderMode === 'manual') {
     await lockVocabulary(tx, actor.tenantId, key);
@@ -283,6 +286,7 @@ export async function updateEntry(
   const changes: UpdateVocabularyEntryInput = {};
   if (input.name !== undefined) changes.name = input.name;
   if (input.active !== undefined) changes.active = input.active;
+  if (input.tradedInBags !== undefined) changes.tradedInBags = input.tradedInBags;
 
   if (changes.name !== undefined) {
     const conflict = await findNameConflict(tx, table, changes.name, id);
