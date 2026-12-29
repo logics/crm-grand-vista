@@ -279,9 +279,12 @@ export function DateInput({
 
   const onInputKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== 'Enter') return onKeyDown(event);
-    // o texto recusado ou por confirmar não vai no envio: o formulário nem chega a ser enviado
-    if (problem || pending) event.preventDefault();
+    // o formulário ficou com outro valor, recusando o que se digitou: o texto volta a mostrá-lo
+    const turnedDown = !problem && !pending && shownDate !== value;
+    // o texto que não é o valor não vai no envio: o formulário nem chega a ser enviado
+    if (problem || pending || turnedDown) event.preventDefault();
     confirmText();
+    if (turnedDown) discard();
     setOpen(false);
     setMonth(undefined);
   };

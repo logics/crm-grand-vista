@@ -650,6 +650,33 @@ describe('DateInput: o valor entregue é o que está à vista', () => {
     expect(field()).toHaveValue('05/10/2026');
   });
 
+  it.each([
+    ['outra data', '09/10/2026'],
+    ['o campo apagado', ''],
+  ])('Enter depois de o formulário recusar %s volta ao valor e não envia', async (_, typed) => {
+    const user = userEvent.setup();
+    const sent: FormDataEntryValue[] = [];
+    render(
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          sent.push(new FormData(event.currentTarget).get('date')!);
+        }}
+      >
+        <DateInput aria-label="Data" name="date" value="2026-10-05" />
+        <button type="submit">Salvar</button>
+      </form>,
+    );
+    await user.clear(field());
+    if (typed) await user.type(field(), typed);
+    expect(field()).toHaveValue(typed);
+    await user.keyboard('{Enter}');
+    expect(sent).toEqual([]);
+    expect(field()).toHaveValue('05/10/2026');
+    await user.keyboard('{Enter}');
+    expect(sent).toEqual(['2026-10-05']);
+  });
+
   it('sem `min`, ano antes de 1900 não vale; com `min` anterior, vale', async () => {
     const user = userEvent.setup();
     const { unmount } = render(<Watched />);
