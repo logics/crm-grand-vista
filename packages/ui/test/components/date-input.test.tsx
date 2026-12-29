@@ -449,23 +449,87 @@ describe('DateInput: o valor entregue é o que está à vista', () => {
     expect(field()).toHaveValue('01/03/2020');
   });
 
-  it('limite afrouxado não entrega o texto antes recusado; ao sair, o campo volta a mostrar o valor', async () => {
-    const user = userEvent.setup();
+  // o texto passou a servir, mas o valor segue `null`: a marca fica até a pessoa confirmar ou editar
+  const loosened = async (user: ReturnType<typeof userEvent.setup>) => {
     const onChange = vi.fn();
-    const at = (max: string) => (
-      <>
-        <DateInput aria-label="Data" max={max} onChange={onChange} />
-        <button type="button">fora</button>
-      </>
-    );
-    const { rerender } = render(at('2026-10-10'));
+    const onSubmit = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+    function Form({ max }: { max: string }) {
+      const [value, setValue] = useState<string | null>(null);
+      const [reason, setReason] = useState<DateInputProblem | null>(null);
+      return (
+        <form onSubmit={onSubmit}>
+          <DateInput
+            aria-label="Data"
+            max={max}
+            value={value}
+            onChange={(date) => {
+              onChange(date);
+              setValue(date);
+            }}
+            onInvalid={setReason}
+          />
+          <output aria-label="motivo">{reason ?? '—'}</output>
+          <button type="submit">Salvar</button>
+          <button type="button">fora</button>
+        </form>
+      );
+    }
+    const { rerender } = render(<Form max="2026-10-10" />);
     await user.type(field(), '15102026');
-    rerender(at('2026-10-20'));
-    expect(onChange).not.toHaveBeenCalled();
-    expect(field()).not.toHaveAttribute('aria-invalid', 'true');
-    await user.keyboard('{Escape}');
     await leave(user);
-    expect(field()).toHaveValue('');
+    rerender(<Form max="2026-10-20" />);
+    return { onChange, onSubmit };
+  };
+
+  const expectPending = () => {
+    expect(field()).toHaveValue('15/10/2026');
+    expect(field()).toHaveAttribute('aria-invalid', 'true');
+    expect(problem()).toBe('out-of-range');
+  };
+
+  const expectDelivered = (onChange: ReturnType<typeof vi.fn>) => {
+    expect(onChange.mock.calls).toEqual([['2026-10-15']]);
+    expect(field()).toHaveValue('15/10/2026');
+    expect(field()).not.toHaveAttribute('aria-invalid', 'true');
+    expect(problem()).toBe('—');
+  };
+
+  it('limite afrouxado: o motivo e a marca ficam e nada é entregue sem confirmação', async () => {
+    const user = userEvent.setup();
+    const { onChange } = await loosened(user);
+    expectPending();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('limite afrouxado: focar e sair do campo entrega a data, sem apagar o texto', async () => {
+    const user = userEvent.setup();
+    const { onChange } = await loosened(user);
+    await user.click(field());
+    await user.keyboard('{Escape}');
+    expectPending();
+    await leave(user);
+    expectDelivered(onChange);
+  });
+
+  it('limite afrouxado: sair do campo com o calendário aberto também entrega', async () => {
+    const user = userEvent.setup();
+    const { onChange } = await loosened(user);
+    await user.click(field());
+    await user.tab();
+    await user.tab();
+    await user.tab();
+    expectDelivered(onChange);
+  });
+
+  it('limite afrouxado: o primeiro Enter entrega a data sem enviar; o segundo envia', async () => {
+    const user = userEvent.setup();
+    const { onChange, onSubmit } = await loosened(user);
+    await user.click(field());
+    await user.keyboard('{Enter}');
+    expect(onSubmit).not.toHaveBeenCalled();
+    expectDelivered(onChange);
+    await user.keyboard('{Enter}');
+    expect(onSubmit).toHaveBeenCalledOnce();
   });
 
   it('o formulário que demora recebe de novo a data apagada e redigitada', async () => {

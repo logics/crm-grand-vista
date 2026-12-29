@@ -166,7 +166,10 @@ export function DateInput({
   const emptyMonth = today < first ? first : last && today > last ? last : today;
 
   const { date: shownDate, problem } = readText(text, outOfBounds);
-  const reported = problem === 'incomplete' && !settled ? null : problem;
+  // texto que serve sem nada entregue: um `min`/`max` novo passou a aceitá-lo (só eles
+  // desfazem uma recusa sem edição), e a marca fica até a pessoa confirmar ou editar
+  const pending = shownDate !== null && delivered === null;
+  const reported = pending ? 'out-of-range' : problem === 'incomplete' && !settled ? null : problem;
   const lastReported = useRef<DateInputProblem | null>(null);
   const report = (next: DateInputProblem | null) => {
     if (next === lastReported.current) return;
@@ -184,10 +187,10 @@ export function DateInput({
   const inputRef = useRef<HTMLInputElement>(null);
   useImperativeHandle(ref, () => inputRef.current!, []);
   const focusInput = () => inputRef.current?.focus();
-  // o texto recusado fica; o que serve e o formulário não aceitou volta ao valor
+  // o texto recusado ou por confirmar fica; o que serve e o formulário não aceitou volta ao valor
   const discard = () => {
     setMonth(undefined);
-    if (problem) return;
+    if (problem || pending) return;
     setText(textOf(value));
     setDelivered(value);
   };
@@ -218,10 +221,13 @@ export function DateInput({
     deliver(date);
   };
 
-  /** Enter ou saída do campo: o texto que serve é reescrito com zeros. */
+  /** Enter ou saída do campo: o texto que serve é reescrito com zeros e, se esperava confirmação, entregue. */
   const confirmText = () => {
     setSettled(true);
-    if (shownDate) setText(textOf(shownDate));
+    if (shownDate) {
+      setText(textOf(shownDate));
+      deliver(shownDate);
+    }
     // no próprio evento: o clique em salvar vem logo atrás, antes de um efeito chegar ao formulário
     report(problem);
   };
@@ -261,8 +267,8 @@ export function DateInput({
 
   const onInputKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== 'Enter') return onKeyDown(event);
-    // o texto recusado não vai no envio: o formulário nem chega a ser enviado
-    if (problem) event.preventDefault();
+    // o texto recusado ou por confirmar não vai no envio: o formulário nem chega a ser enviado
+    if (problem || pending) event.preventDefault();
     confirmText();
     setOpen(false);
     setMonth(undefined);
