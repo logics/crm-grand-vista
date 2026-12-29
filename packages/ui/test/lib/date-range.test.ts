@@ -70,8 +70,17 @@ describe('fullDateText', () => {
     expect(fullDateText('05/10/2026')).toBe('05/10/2026');
   });
 
+  // o teclado numérico do celular não tem barra para pôr de volta a que se apagou
+  it('lê oito dígitos como ddmmaaaa, com barra faltando ou fora do lugar', () => {
+    for (const text of ['05102026', '0510/2026', '05/102026', '051/02026', ' 05102026 ']) {
+      expect(fullDateText(text)).toBe('05/10/2026');
+    }
+  });
+
   it('não lê o que não é uma data inteira', () => {
-    expect(fullDateText('05102026')).toBeUndefined();
+    expect(fullDateText('0510202')).toBeUndefined();
+    expect(fullDateText('05-10-2026')).toBeUndefined();
+    expect(fullDateText('05102026a')).toBeUndefined();
     expect(fullDateText('10/2026')).toBeUndefined();
     expect(fullDateText('5/1/26')).toBeUndefined();
     expect(fullDateText('05/10/22026')).toBeUndefined();

@@ -766,18 +766,34 @@ describe('DateInput: digitar, editar e colar', () => {
 
   // o que se apaga ou troca fica como o navegador deixou: nenhum dígito muda de trecho
   it.each([
-    ['trocar "05/10" por 1', 0, 5, '1', '1/2026', 1],
-    ['apagar "05/10/"', 0, 6, '{Backspace}', '2026', 0],
-    ['apagar uma barra', 3, 3, '{Backspace}', '0510/2026', 2],
-    ['Delete sobre a barra', 2, 2, '{Delete}', '0510/2026', 2],
-  ])('%s deixa o texto como o navegador fez', async (_, start, end, keys, shown, at) => {
+    ['trocar "05/10" por 1', 0, 5, '1', '1/2026', 1, 'null'],
+    ['apagar "05/10/"', 0, 6, '{Backspace}', '2026', 0, 'null'],
+    ['apagar uma barra', 3, 3, '{Backspace}', '0510/2026', 2, '"2026-10-05"'],
+    ['Delete sobre a barra', 2, 2, '{Delete}', '0510/2026', 2, '"2026-10-05"'],
+  ])('%s deixa o texto como o navegador fez', async (_, start, end, keys, shown, at, delivered) => {
     const user = userEvent.setup();
     render(<Watched initial="2026-10-05" />);
     select(start, end);
     await user.keyboard(keys);
     expect(field()).toHaveValue(shown);
     expect(caret()).toBe(at);
-    expect(value()).toBe('null');
+    expect(value()).toBe(delivered);
+  });
+
+  // o teclado numérico do celular não tem barra: os oito dígitos bastam
+  it.each(['Enter', 'sair do campo'])('com uma barra apagada, %s entrega a data e devolve a barra', async (how) => {
+    const user = userEvent.setup();
+    render(<Watched initial="2026-10-05" />);
+    select(3);
+    await user.keyboard('{Backspace}');
+    if (how === 'Enter') await user.keyboard('{Enter}');
+    else {
+      await user.keyboard('{Escape}');
+      await leave(user);
+    }
+    expect(field()).toHaveValue('05/10/2026');
+    expect(value()).toBe('"2026-10-05"');
+    expect(problem()).toBe('—');
   });
 
   it('Backspace do fim até o começo tira um caractere por vez: a barra não volta', async () => {
@@ -804,6 +820,8 @@ describe('DateInput: digitar, editar e colar', () => {
     ['2012-10-05', '05/10/2012', '"2012-10-05"'],
     ['5/10/2026', '05/10/2026', '"2026-10-05"'],
     [' 05/10/2026\n', '05/10/2026', '"2026-10-05"'],
+    ['05102026', '05/10/2026', '"2026-10-05"'],
+    ['0510/2026', '05/10/2026', '"2026-10-05"'],
   ])('colar "%s" mostra %s', async (pasted, shown, delivered) => {
     const user = userEvent.setup();
     render(<Watched initial="2026-01-01" />);

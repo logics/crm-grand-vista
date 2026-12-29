@@ -69,7 +69,9 @@ export function maskDateInput(next: string, previous: string): string {
 
 /**
  * Data inteira em `d/m/aaaa`, `dd/mm/aaaa` ou `aaaa-mm-dd`, escrita como o campo
- * a mostra (`dd/mm/aaaa`); `undefined` para o resto. Não confere se o dia existe.
+ * a mostra (`dd/mm/aaaa`); `undefined` para o resto. Exatamente oito dígitos com
+ * barra faltando ou fora do lugar são `ddmmaaaa`: o teclado numérico do celular
+ * não tem barra para pôr de volta a que se apagou. Não confere se o dia existe.
  */
 export function fullDateText(input: string): string | undefined {
   const text = input.trim();
@@ -77,6 +79,8 @@ export function fullDateText(input: string): string | undefined {
   if (iso) return `${iso[3]}/${iso[2]}/${iso[1]}`;
   const short = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
   if (short) return `${short[1]!.padStart(2, '0')}/${short[2]!.padStart(2, '0')}/${short[3]}`;
+  const digits = /^[\d/]+$/.test(text) ? text.replace(/\//g, '') : '';
+  if (digits.length === 8) return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
   return undefined;
 }
 

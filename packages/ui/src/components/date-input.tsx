@@ -37,12 +37,15 @@ import { Popover, PopoverAnchor, PopoverContent } from '../primitives/popover.js
 import { IconButton } from './icon-button.js';
 
 // Campo de uma data só (Calendar + Popover), sobre a base do `DateRangePicker`:
-// digita-se, cola-se (em aaaa-mm-dd ou d/m/aaaa) ou escolhe-se no calendário.
+// digita-se, cola-se (em aaaa-mm-dd, d/m/aaaa ou ddmmaaaa) ou escolhe-se no
+// calendário.
 //
 // A digitação é simples, sem máscara que redistribua dígitos: só dígitos e
 // barras, até 10 caracteres. A barra entra sozinha quando se digita um dígito no
 // fim de `dd` ou de `dd/mm`; qualquer outra edição fica como o navegador fez.
 // `d/m/aaaa` vale, e ao confirmar (Enter ou sair do campo) é reescrito com zeros.
+// Oito dígitos com barra faltando ou fora do lugar também valem, lidos como
+// `ddmmaaaa`: o teclado numérico do celular não tem barra.
 //
 // O valor é o dia civil em `aaaa-mm-dd`, sem hora nem fuso, ou `null`: o dia
 // escolhido é o dia entregue, em qualquer fuso do aparelho. O campo não decide o
