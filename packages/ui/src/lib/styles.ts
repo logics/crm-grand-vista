@@ -66,6 +66,13 @@ export const fieldFrameSurface = [
   'has-disabled:cursor-not-allowed has-disabled:bg-surface-sunken has-disabled:opacity-45',
 ].join(' ');
 
+/**
+ * O `<input>` dentro de uma moldura (`fieldFrameSurface`): sem fundo e sem o
+ * anel global de `:focus-visible` (`base.css`), porque quem acende é a moldura.
+ */
+export const frameInput =
+  'h-full min-w-0 flex-1 bg-transparent text-text-body outline-none focus-visible:shadow-none placeholder:text-text-faint disabled:cursor-not-allowed';
+
 /** Altura e texto de campo, por tamanho. */
 export const fieldSize = {
   sm: 'h-control-height-sm text-sm',
