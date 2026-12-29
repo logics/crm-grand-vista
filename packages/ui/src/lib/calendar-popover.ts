@@ -91,8 +91,11 @@ export function useCalendarPopover({ defaultOpen, disabled, onBlur, discard, foc
       },
       onCloseAutoFocus: (event: Event) => {
         event.preventDefault();
+        // só devolve o foco que se perdeu com o calendário: quem o levou a outro lugar (o formulário
+        // apontando um erro no envio) fica com ele
+        const active = document.activeElement;
         if (interactedOutside.current) interactedOutside.current = false;
-        else if (!fieldRef.current?.contains(document.activeElement)) focusField();
+        else if (active === document.body || contentRef.current?.contains(active)) focusField();
       },
     },
   };

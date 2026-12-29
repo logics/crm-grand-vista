@@ -873,6 +873,26 @@ describe('DateInput: calendário e botões', () => {
     expect(value()).toBe('"2026-10-05"');
   });
 
+  // o formulário leva o foco ao campo com erro no envio; o calendário que fecha depois não o puxa de volta
+  it('Enter que envia não toma de volta o foco que o formulário levou a outro campo', async () => {
+    const user = userEvent.setup();
+    render(
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          screen.getByRole('textbox', { name: 'Fazenda' }).focus();
+        }}
+      >
+        <DateInput aria-label="Data" />
+        <input aria-label="Fazenda" />
+        <button type="submit">Salvar</button>
+      </form>,
+    );
+    await user.type(field(), '05102026{Enter}');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByRole('textbox', { name: 'Fazenda' })).toHaveFocus();
+  });
+
   it('a navegação do calendário para nos meses dos limites', async () => {
     const user = userEvent.setup();
     render(<DateInput aria-label="Data" today="2026-10-15" min="2026-10-05" max="2026-10-20" />);
