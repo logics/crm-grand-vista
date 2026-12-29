@@ -76,7 +76,7 @@ Forma comum: `name` text, `display_order` int NOT NULL DEFAULT 0, `active` boole
 
 | Tabela | Fase | Observação |
 |---|---|---|
-| `aptitudes`, `crops`, `lead_sources`, `document_categories`, `trading_posts`, `payment_methods`, `contact_classifications`, `purchase_profiles` | 1 | Forma comum, sem significado de sistema, ordem alfabética |
+| `aptitudes`, `crops`, `lead_sources`, `document_categories`, `trading_posts`, `payment_methods`, `contact_classifications`, `purchase_profiles` | 1 | Forma comum, sem significado de sistema, ordem alfabética. `crops` ganha `traded_in_bags` boolean com `fase-1-cotacoes`: só cultura negociada em saca de 60 kg serve de referência à avaliação e recebe cotação |
 | `trading_post_municipalities` | 1 | `trading_post_id` → `trading_posts` ON DELETE CASCADE, `municipality_ibge_code` → `municipalities`. UNIQUE `(tenant_id, municipality_ibge_code)`: um município é atendido por no máximo uma praça da empresa. É de onde a fazenda recebe a **sugestão** de praça |
 | `activity_types` | 3 | Forma comum, ordem alfabética. Nasce com a agenda |
 | `commercial_statuses` | 1 | `system_meaning` NOT NULL CHECK `('available','negotiating','sold','suspended','inactive')`. Ordem manual. `inactive` ("Desativada") entra com `fase-1-fazendas`: só fazenda desativada pode ser excluída |
@@ -130,8 +130,9 @@ Modela "o Pedro veio pelo João, que pegou com o Sebastião" e "essa fazenda vei
 - modo `brl`: `asking_price`
 - modo `bags`: `valuation_bags` numeric(14,4), `valuation_bags_unit` CHECK `('per_hectare','per_alqueire')`, `valuation_bags_alqueire_type` CHECK `('goiano','paulista','norte')` — obrigatório quando a unidade é `per_alqueire`, nulo caso contrário: a avaliação congela o próprio tipo de alqueire, e trocar o padrão da empresa não a reinterpreta —, `valuation_crop_id`
 - `CHECK` garantindo que o conjunto do modo escolhido está preenchido **e o do outro modo vazio**
+- com `fase-1-cotacoes`, no modo `bags`: `valuation_area_basis` CHECK `('total','usable')`, a base da avaliação. Fica fora do `CHECK` acima, para o release anterior continuar gravando; quem garante a coerência com o modo é o serviço. A mesma spec acrescenta, no modo `brl`, `bags_display_crop_id` → `crops`: a cultura em que a fazenda mostra também o equivalente em sacas; nulo = não mostra
 
-**Derivados, nunca colunas:** valor por hectare, valor por hectare útil, valor em sacas, faixa de valor, e o equivalente em reais de uma avaliação em sacas. Uma avaliação é valor **móvel** — muda todo dia com a cotação, sem ninguém tocar no cadastro —, então persistir o equivalente seria guardar um número que envelhece em silêncio. O histórico de alterações registra mudança na quantidade de sacas, não a variação diária da cotação.
+**Derivados, nunca colunas:** valor por hectare, valor por hectare útil, valor em sacas de um preço pedido, faixa de valor, e o equivalente em reais de uma avaliação em sacas. Uma avaliação é valor **móvel** — muda todo dia com a cotação, sem ninguém tocar no cadastro —, então persistir o equivalente seria guardar um número que envelhece em silêncio. O histórico de alterações registra mudança na quantidade de sacas, não a variação diária da cotação.
 
 **Extensão:** `custom_fields` jsonb.
 
