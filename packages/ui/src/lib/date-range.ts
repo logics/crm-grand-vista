@@ -59,18 +59,25 @@ const segmentSizes = [2, 2, 4];
  * no texto, cada trecho é editado por si: não recebe nem cede dígito, e o que
  * não cabe no dia ou no mês é recusado (volta o texto anterior). Digitando em
  * sequência, o que passa do último trecho segue para o próximo. Apagar uma barra
+ * do meio não muda o texto (juntaria dois trechos). Apagar uma barra
  * no fim (o texto novo é o anterior sem o último caractere, que era a barra)
  * apaga também o dígito antes dela; do contrário a máscara a recolocaria e o
  * cursor não andaria para trás.
  */
 export function maskDateInput(next: string, previous: string): string {
   const droppedSlash = previous.endsWith('/') && next === previous.slice(0, -1);
+  const removedSlash =
+    !droppedSlash &&
+    next.length === previous.length - 1 &&
+    [...previous].some((char, at) => char === '/' && previous.slice(0, at) + previous.slice(at + 1) === next);
+  if (removedSlash) return previous;
   const segments = next.split('/').map((segment) => segment.replace(/\D/g, ''));
   const last = segments.length - 1;
-  if (!droppedSlash && last >= 1 && last <= 2 && segments[last] !== '') {
+  if (!droppedSlash && (last === 1 || last === 2) && segments.some(Boolean)) {
     const overflows = (segment: string, index: number) => segment.length > segmentSizes[index]!;
     if (segments.slice(0, last).some(overflows)) return previous;
-    if (!overflows(segments[last]!, last)) return segments.join('/');
+    // um trecho vazio no fim leva a barra dele; os vazios antes seguram o lugar dos outros
+    if (!overflows(segments[last]!, last)) return segments.join('/').replace(/\/+$/, '');
   }
   let digits = segments.join('');
   if (droppedSlash) digits = digits.slice(0, -1);

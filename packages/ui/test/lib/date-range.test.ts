@@ -73,6 +73,21 @@ describe('maskDateInput', () => {
     expect(maskDateInput('05/110/2026', '05/10/2026')).toBe('05/10/2026');
   });
 
+  it('apagar uma barra do meio não junta os trechos: o texto fica', () => {
+    expect(maskDateInput('05/2026', '05//2026')).toBe('05//2026');
+    expect(maskDateInput('10/2026', '/10/2026')).toBe('/10/2026');
+    expect(maskDateInput('05/102026', '05/10/2026')).toBe('05/10/2026');
+  });
+
+  it('apagar o último trecho não muda os anteriores de lugar', () => {
+    expect(maskDateInput('/10/', '/10/2')).toBe('/10');
+    expect(maskDateInput('05//', '05//2')).toBe('05');
+  });
+
+  it('sem nenhum dígito, fica vazio', () => {
+    expect(maskDateInput('//', '//6')).toBe('');
+  });
+
   it('digitando em sequência, o que passa do trecho segue para o próximo', () => {
     expect(maskDateInput('05/102', '05/10')).toBe('05/10/2');
   });
