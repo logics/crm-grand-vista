@@ -327,7 +327,9 @@ describe('fazendas', () => {
       try {
         const response = await create(validBody(bagsPricing()));
         expect(response.status).toBe(400);
-        expect(await response.json()).toMatchObject({ error: { field: 'valuationCropId' } });
+        expect(await response.json()).toMatchObject({
+          error: { field: 'valuationCropId', message: 'Esta cultura não é negociada em saca. Escolha outra.' },
+        });
         expect((await patch(other.id, bagsPricing())).status).toBe(400);
 
         const same = await patch(farm.id, { name: 'Outro nome', ...bagsPricing() });

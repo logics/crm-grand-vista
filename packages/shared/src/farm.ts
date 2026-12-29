@@ -82,6 +82,7 @@ export const FARM_VALUATION_ALQUEIRE_TYPE_REQUIRED_MESSAGE = 'Informe o tipo de 
 export const FARM_VALUATION_ALQUEIRE_TYPE_ONLY_PER_ALQUEIRE_MESSAGE = 'O tipo de alqueire só vale para avaliação por alqueire.';
 export const FARM_VALUATION_CROP_REQUIRED_MESSAGE = 'Informe a cultura de referência.';
 export const FARM_VALUATION_CROP_UNKNOWN_MESSAGE = 'Cultura de referência inválida.';
+export const FARM_VALUATION_CROP_NOT_TRADED_IN_BAGS_MESSAGE = 'Esta cultura não é negociada em saca. Escolha outra.';
 
 /** Rótulos dos derivados de preço: não são colunas, então não vão ao registro de campos. */
 export const PRICE_DERIVATIVE_LABELS = {
