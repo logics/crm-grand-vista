@@ -51,20 +51,45 @@ export function parseDisplayDate(text: string): string | undefined {
   return parseIsoDate(iso) ? iso : undefined;
 }
 
+/** Quantos dígitos cabem em cada trecho de `dd/mm/aaaa`. */
+const segmentSizes = [2, 2, 4];
+
 /**
- * Máscara `dd/mm/aaaa`: fica só com os dígitos e põe as barras. Apagar uma
- * barra (o texto novo é o anterior sem o último caractere, que era a barra)
+ * Máscara `dd/mm/aaaa`: fica só com os dígitos e põe as barras. Com as barras já
+ * no texto, cada trecho é editado por si: não recebe nem cede dígito, e o que
+ * não cabe no dia ou no mês é recusado (volta o texto anterior). Digitando em
+ * sequência, o que passa do último trecho segue para o próximo. Apagar uma barra
+ * no fim (o texto novo é o anterior sem o último caractere, que era a barra)
  * apaga também o dígito antes dela; do contrário a máscara a recolocaria e o
  * cursor não andaria para trás.
  */
 export function maskDateInput(next: string, previous: string): string {
-  let digits = next.replace(/\D/g, '');
-  if (next.length < previous.length && previous.endsWith('/') && next === previous.slice(0, -1)) {
-    digits = digits.slice(0, -1);
+  const droppedSlash = previous.endsWith('/') && next === previous.slice(0, -1);
+  const segments = next.split('/').map((segment) => segment.replace(/\D/g, ''));
+  const last = segments.length - 1;
+  if (!droppedSlash && last >= 1 && last <= 2 && segments[last] !== '') {
+    const overflows = (segment: string, index: number) => segment.length > segmentSizes[index]!;
+    if (segments.slice(0, last).some(overflows)) return previous;
+    if (!overflows(segments[last]!, last)) return segments.join('/');
   }
+  let digits = segments.join('');
+  if (droppedSlash) digits = digits.slice(0, -1);
   digits = digits.slice(0, 8);
   const parts = [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4)].filter(Boolean);
   return parts.join('/');
+}
+
+/**
+ * Data colada em `aaaa-mm-dd` ou `d/m/aaaa`, escrita como o campo a mostra;
+ * `undefined` para o que a máscara já resolve.
+ */
+export function pastedDateText(pasted: string): string | undefined {
+  const text = pasted.trim();
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (iso) return `${iso[3]}/${iso[2]}/${iso[1]}`;
+  const short = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
+  if (short) return `${short[1]!.padStart(2, '0')}/${short[2]!.padStart(2, '0')}/${short[3]}`;
+  return undefined;
 }
 
 /** Atalhos do período, relativos a `today`: últimos 7 dias, este mês, mês passado, este ano. */

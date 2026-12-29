@@ -3,6 +3,7 @@ import {
   defaultDateRangePresets,
   formatDisplayDate,
   maskDateInput,
+  pastedDateText,
   parseDisplayDate,
   parseIsoDate,
   toIsoDate,
@@ -60,6 +61,33 @@ describe('maskDateInput', () => {
   it('apagar um dígito comum só o tira', () => {
     expect(maskDateInput('05/10/202', '05/10/2026')).toBe('05/10/202');
   });
+
+  it('editar um trecho não puxa nem empurra dígitos dos outros', () => {
+    expect(maskDateInput('05/1/2026', '05/10/2026')).toBe('05/1/2026');
+    expect(maskDateInput('/10/2026', '05/10/2026')).toBe('/10/2026');
+    expect(maskDateInput('05//2026', '05/10/2026')).toBe('05//2026');
+  });
+
+  it('recusa o dígito que não cabe no dia ou no mês', () => {
+    expect(maskDateInput('105/10/2026', '05/10/2026')).toBe('05/10/2026');
+    expect(maskDateInput('05/110/2026', '05/10/2026')).toBe('05/10/2026');
+  });
+
+  it('digitando em sequência, o que passa do trecho segue para o próximo', () => {
+    expect(maskDateInput('05/102', '05/10')).toBe('05/10/2');
+  });
+});
+
+describe('pastedDateText', () => {
+  it('reconhece aaaa-mm-dd e d/m/aaaa', () => {
+    expect(pastedDateText('2012-10-05')).toBe('05/10/2012');
+    expect(pastedDateText(' 5/1/2026 ')).toBe('05/01/2026');
+  });
+
+  it('deixa o resto para a máscara', () => {
+    expect(pastedDateText('05102026')).toBeUndefined();
+    expect(pastedDateText('10/2026')).toBeUndefined();
+  });
 });
 
 describe('defaultDateRangePresets', () => {
@@ -67,12 +95,7 @@ describe('defaultDateRangePresets', () => {
   const range = (label: string) => presets.find((preset) => preset.label === label)?.range;
 
   it('traz os quatro atalhos, na ordem', () => {
-    expect(presets.map((preset) => preset.label)).toEqual([
-      'Últimos 7 dias',
-      'Este mês',
-      'Mês passado',
-      'Este ano',
-    ]);
+    expect(presets.map((preset) => preset.label)).toEqual(['Últimos 7 dias', 'Este mês', 'Mês passado', 'Este ano']);
   });
 
   it('calcula cada intervalo a partir de hoje', () => {
