@@ -20,8 +20,6 @@ export type CalendarPopoverOptions = {
 
 export function useCalendarPopover({ defaultOpen, disabled, onBlur, discard, focusField }: CalendarPopoverOptions) {
   const [wantsOpen, setOpen] = useState(defaultOpen);
-  // desabilitar fecha de vez: reabilitar não traz o calendário de volta
-  if (disabled && wantsOpen) setOpen(false);
   const open = wantsOpen && !disabled;
   const fieldRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -32,6 +30,8 @@ export function useCalendarPopover({ defaultOpen, disabled, onBlur, discard, foc
     setOpen(false);
     discard();
   };
+  // desabilitar fecha de vez: reabilitar não traz o calendário de volta
+  if (disabled && wantsOpen) close();
 
   const focusCalendar = () => {
     contentRef.current?.querySelector<HTMLButtonElement>('table button[tabindex="0"]')?.focus();

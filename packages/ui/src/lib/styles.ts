@@ -76,13 +76,13 @@ export const frameInput =
 // Disposição da moldura que leva o `<input>` e os botões de limpar e abrir (DateInput, DateRangePicker).
 export const frameWithActions = 'flex items-center gap-4 rounded-input pl-5 pr-2';
 
-/** Altura e texto de campo, por tamanho. */
 /** Botão dentro da moldura: desabilitado, quem apaga é a moldura; somar as duas transparências some com o glifo. */
 export const frameAction = 'disabled:opacity-100';
 
 /** Painel do calendário: não passa da altura livre da janela (celular deitado), rola dentro. */
 export const calendarPanel = 'max-h-(--radix-popover-content-available-height) overflow-y-auto';
 
+/** Altura e texto de campo, por tamanho. */
 export const fieldSize = {
   sm: 'h-control-height-sm text-sm',
   md: 'h-control-height text-sm',

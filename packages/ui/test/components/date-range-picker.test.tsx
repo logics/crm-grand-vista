@@ -35,6 +35,30 @@ describe('DateRangePicker', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('desabilitar no meio da escolha descarta o início sem fim', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const at = (disabled: boolean) => (
+      <DateRangePicker
+        aria-label="Período"
+        today={today}
+        value={{ from: '2026-10-05', to: '2026-10-09' }}
+        disabled={disabled}
+        onChange={onChange}
+      />
+    );
+    const { rerender } = render(at(false));
+    await user.click(from());
+    await user.click(day(/12 de outubro de 2026/));
+    rerender(at(true));
+    expect(from()).toHaveValue('05/10/2026');
+    expect(to()).toHaveValue('09/10/2026');
+    rerender(at(false));
+    await user.click(from());
+    await user.click(day(/15 de outubro de 2026/));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('abrir pelo botão com o teclado leva o foco ao calendário, que o botão passa a fechar', async () => {
     const user = userEvent.setup();
     render(<DateRangePicker aria-label="Período" today={today} />);
