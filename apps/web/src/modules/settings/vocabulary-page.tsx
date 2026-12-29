@@ -88,9 +88,12 @@ function VocabularyList({ vocabulary }: { vocabulary: VocabularyDefinition & { k
   const situation = (entry: VocabularyEntry) =>
     entry.active ? <Badge tone="success">Ativa</Badge> : <Badge>Inativa</Badge>;
 
+  // Com campo extra no diálogo, a ação edita mais que o nome.
+  const editVerb = vocabulary.tradedInBags || vocabulary.servedMunicipalities ? 'Editar' : 'Renomear';
+
   const actions = (entry: VocabularyEntry) => (
     <div className="flex items-center justify-end gap-2">
-      <IconButton size="sm" icon="pencil" label={`Renomear ${entry.name}`} onClick={() => setEditing({ kind: 'rename', entry })} />
+      <IconButton size="sm" icon="pencil" label={`${editVerb} ${entry.name}`} onClick={() => setEditing({ kind: 'rename', entry })} />
       <Button size="sm" variant="ghost" onClick={() => toggle.mutate(entry)}>
         {entry.active ? 'Desativar' : 'Reativar'}
       </Button>
@@ -191,7 +194,7 @@ function VocabularyList({ vocabulary }: { vocabulary: VocabularyDefinition & { k
         <VocabularyEntryDialog
           entry={editing.kind === 'rename' ? editing.entry : undefined}
           vocabulary={vocabulary}
-          title={editing.kind === 'rename' ? `Renomear ${label.singular.toLowerCase()}` : newLabel}
+          title={editing.kind === 'rename' ? `${editVerb} ${label.singular.toLowerCase()}` : newLabel}
           onClose={() => setEditing(undefined)}
           onSubmit={save}
         />

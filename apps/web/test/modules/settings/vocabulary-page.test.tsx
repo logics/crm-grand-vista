@@ -211,7 +211,7 @@ describe('marcação de cultura negociada em saca', () => {
     renderApp(LIST_PATH);
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole('button', { name: 'Renomear Pecuária' }));
+    await user.click(await screen.findByRole('button', { name: 'Editar Pecuária' }));
     expect(bags()).not.toBeChecked();
     await user.click(bags());
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
@@ -225,11 +225,34 @@ describe('marcação de cultura negociada em saca', () => {
     renderApp(LIST_PATH);
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole('button', { name: 'Renomear Soja' }));
+    await user.click(await screen.findByRole('button', { name: 'Editar Soja' }));
     await user.type(screen.getByRole('textbox', { name: /Nome/ }), ' safrinha');
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
 
     await waitFor(() => expect(writes).toEqual([{ method: 'PATCH', body: { name: 'Soja safrinha' } }]));
+  });
+
+  it('a caixa diz para que serve a marcação', async () => {
+    stubMarking();
+    renderApp(LIST_PATH);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Nova cultura' }));
+
+    expect(await screen.findByRole('checkbox', { name: 'Negociada em saca de 60 kg' })).toHaveAccessibleDescription(
+      'Só as marcadas podem ser cultura de referência da fazenda.',
+    );
+  });
+
+  it('a ação é "Editar", e o diálogo se anuncia com o nome e a marcação', async () => {
+    stubMarking();
+    renderApp(LIST_PATH);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Editar Soja' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Editar cultura' });
+    expect(dialog).toHaveAccessibleDescription('Informe o nome e se a cultura é negociada em saca.');
   });
 });
 
@@ -247,5 +270,45 @@ describe('cadastro auxiliar de praças', () => {
       'Inclua a UF, como em Sorriso — MT. Há nomes repetidos entre estados.',
     );
     expect(screen.queryByRole('checkbox', { name: 'Negociada em saca de 60 kg' })).not.toBeInTheDocument();
+  });
+
+  it('a ação é "Editar", e o diálogo se anuncia com o nome e os municípios', async () => {
+    stubFakeApi({
+      session: session(),
+      permissions: ['configuracoes.gerenciar'],
+      records: { [POSTS_PATH]: page([{ id: '1', name: 'Jataí — GO', active: true }]) },
+    });
+    renderApp(POSTS_PATH);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Editar Jataí — GO' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Editar praça' });
+    expect(dialog).toHaveAccessibleDescription('Informe o nome e os municípios atendidos.');
+  });
+
+  it('a orientação de UF continua no campo quando o nome repete (P29)', async () => {
+    stubFakeApi({ session: session(), permissions: ['configuracoes.gerenciar'], records: { [POSTS_PATH]: page([]) } });
+    const fallback = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+        init?.method === 'POST'
+          ? json({ error: { code: 'conflict', message: 'Já existe uma entrada com esse nome.' } }, 409)
+          : fallback(input, init),
+      ),
+    );
+    renderApp(POSTS_PATH);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Nova praça' }));
+    const name = await screen.findByRole('textbox', { name: /Nome/ });
+    await user.type(name, 'Bom Jesus — GO');
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() => expect(name).toBeInvalid());
+    expect(name).toHaveAccessibleDescription(
+      'Já existe uma entrada com esse nome. Inclua a UF, como em Sorriso — MT. Há nomes repetidos entre estados.',
+    );
   });
 });

@@ -3,6 +3,8 @@ import {
   type CreateVocabularyEntryInput,
   type VocabularyDefinition,
   type VocabularyEntry,
+  VOCABULARY_NAME_TAKEN_INACTIVE_MESSAGE,
+  VOCABULARY_NAME_TAKEN_MESSAGE,
   vocabularyMeaningRequiredMessage,
 } from '@crm/shared';
 import { Button, Checkbox, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, Input, MunicipalityPicker, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@crm/ui';
@@ -11,12 +13,12 @@ import { Controller, useForm, type Control } from 'react-hook-form';
 import { useTenantSlug } from '../../shell/tenant-query.js';
 import { resolveMunicipalityItems, searchMunicipalities } from '../municipalities/municipality-source.js';
 
-// Diálogo de entrada de cadastro auxiliar: criar ou renomear. A recusa do
+// Diálogo de entrada de cadastro auxiliar: criar ou editar. A recusa do
 // servidor (nome repetido, entrada inativa homônima) aparece no campo e o
 // diálogo continua aberto, para o usuário corrigir ou ir reativar.
 
 interface VocabularyEntryDialogProps {
-  /** A entrada a renomear; ausente, o diálogo cria. */
+  /** A entrada a editar; ausente, o diálogo cria. */
   entry?: VocabularyEntry;
   /** Dá o significado de sistema, quando o cadastro o tem. */
   vocabulary: VocabularyDefinition;
@@ -71,6 +73,12 @@ export function VocabularyEntryDialog({ entry, vocabulary, title, onClose, onSub
   });
 
   const meanings = vocabulary.systemMeaning?.options;
+  // O leitor de tela anuncia o que o diálogo edita: nos cadastros com campo extra, não é só o nome.
+  const description = vocabulary.tradedInBags
+    ? 'Informe o nome e se a cultura é negociada em saca.'
+    : vocabulary.servedMunicipalities
+      ? 'Informe o nome e os municípios atendidos.'
+      : 'Informe o nome da entrada.';
 
   const submit = handleSubmit(async (input) => {
     if (meanings && !entry && !input.systemMeaning) {
@@ -90,8 +98,11 @@ export function VocabularyEntryDialog({ entry, vocabulary, title, onClose, onSub
           : input,
       );
     } catch (failure) {
+      const message = failure instanceof Error ? failure.message : 'Não foi possível salvar. Tente de novo.';
+      // O erro toma o lugar da dica no `Field`; no nome repetido, a orientação é justamente a saída.
+      const nameTaken = message === VOCABULARY_NAME_TAKEN_MESSAGE || message === VOCABULARY_NAME_TAKEN_INACTIVE_MESSAGE;
       setError('name', {
-        message: failure instanceof Error ? failure.message : 'Não foi possível salvar. Tente de novo.',
+        message: nameTaken && vocabulary.nameHint ? `${message} ${vocabulary.nameHint}` : message,
       });
     }
   });
@@ -102,9 +113,9 @@ export function VocabularyEntryDialog({ entry, vocabulary, title, onClose, onSub
         <form noValidate onSubmit={submit}>
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
-            <DialogDescription className="sr-only">Informe o nome da entrada.</DialogDescription>
+            <DialogDescription className="sr-only">{description}</DialogDescription>
           </DialogHeader>
-          <DialogBody>
+          <DialogBody className="flex flex-col gap-6">
             <Field label="Nome" required hint={vocabulary.nameHint} error={errors.name?.message}>
               <Input autoFocus {...register('name')} />
             </Field>
@@ -144,15 +155,20 @@ export function VocabularyEntryDialog({ entry, vocabulary, title, onClose, onSub
                 control={control}
                 name="tradedInBags"
                 render={({ field }) => (
-                  <label className="flex items-center gap-2 text-sm text-text-body">
+                  <Field
+                    orientation="horizontal"
+                    label="Negociada em saca de 60 kg"
+                    hint="Só as marcadas podem ser cultura de referência da fazenda."
+                  >
+                    {/* O pseudo-elemento leva o alvo de toque da caixa de 16 a 48, sem mudar o desenho. */}
                     <Checkbox
+                      className="relative after:absolute after:-inset-6"
                       ref={field.ref}
                       onBlur={field.onBlur}
                       checked={field.value ?? false}
                       onCheckedChange={(checked) => field.onChange(checked === true)}
                     />
-                    Negociada em saca de 60 kg
-                  </label>
+                  </Field>
                 )}
               />
             )}
