@@ -56,11 +56,18 @@ export function useCalendarPopover({ defaultOpen, disabled, onBlur, discard, foc
     else openOnCalendar();
   };
 
-  // a moldura não é focável: sem isto, apertar o botão do mouse na área vazia dela tiraria o foco do campo
+  // a moldura não é focável, e no Safari o `<button>` também não recebe foco no clique: sem isto, apertar
+  // o botão do mouse na área vazia ou num botão dela tiraria o foco do campo, como se saísse dele
   const onFrameMouseDown = (event: MouseEvent) => {
-    if (disabled || (event.target as Element).closest('input, button')) return;
-    event.preventDefault();
+    const target = event.target as Element;
+    if (disabled || target.closest('input')) return;
     const active = document.activeElement;
+    if (target.closest('button')) {
+      // quem vem de fora segue o navegador: focar o campo aqui abriria o teclado do celular sobre o calendário
+      if (fieldRef.current?.contains(active) || contentRef.current?.contains(active)) event.preventDefault();
+      return;
+    }
+    event.preventDefault();
     if (!(active instanceof HTMLInputElement && fieldRef.current?.contains(active))) focusField();
   };
 

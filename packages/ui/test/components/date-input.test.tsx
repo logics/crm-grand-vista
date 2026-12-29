@@ -927,6 +927,40 @@ describe('DateInput: calendário e botões', () => {
     expect(screen.getByRole('dialog', { name: 'Escolher data' })).toBeInTheDocument();
   });
 
+  // no Safari o `<button>` não recebe foco no clique: sem segurar o foco, o campo o perderia para o nada
+  it.each([false, true])('apertar um botão da moldura não tira o foco do campo (dentro de diálogo: %s)', async (inDialog) => {
+    const user = userEvent.setup();
+    const onBlur = vi.fn();
+    const onInvalid = vi.fn();
+    const input = <DateInput aria-label="Data" onBlur={onBlur} onInvalid={onInvalid} />;
+    render(
+      inDialog ? (
+        <Dialog open>
+          <DialogContent aria-describedby={undefined}>
+            <DialogTitle>Lançar cotação</DialogTitle>
+            {input}
+          </DialogContent>
+        </Dialog>
+      ) : (
+        input
+      ),
+    );
+    await user.click(field());
+    await user.keyboard('05/1{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Abrir calendário' }));
+    expect(field()).toHaveFocus();
+    expect(screen.getByRole('dialog', { name: 'Escolher data' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Fechar calendário' }));
+    expect(field()).toHaveFocus();
+    expect(screen.queryByRole('dialog', { name: 'Escolher data' })).not.toBeInTheDocument();
+    expect(onBlur).not.toHaveBeenCalled();
+    expect(onInvalid).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Limpar data' }));
+    expect(field()).toHaveValue('');
+    expect(field()).toHaveFocus();
+    expect(onBlur).not.toHaveBeenCalled();
+  });
+
   it('a navegação do calendário para nos meses dos limites', async () => {
     const user = userEvent.setup();
     render(<DateInput aria-label="Data" today="2026-10-15" min="2026-10-05" max="2026-10-20" />);
