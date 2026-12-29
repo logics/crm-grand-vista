@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
+import { Controller, useForm } from 'react-hook-form';
 import {
   Button,
   DateInput,
@@ -129,6 +130,64 @@ export const EmDialogo: Story = {
       </DialogContent>
     </Dialog>
   ),
+};
+
+/**
+ * No React Hook Form, o `reset` não alcança o texto recusado (o valor já era
+ * `null`): a `key` nova limpa o campo, e o campo que sai zera o motivo.
+ */
+function VisitRecord(args: DateInputProps) {
+  const { control, handleSubmit, reset } = useForm<{ date: string | null }>({ defaultValues: { date: null } });
+  const [problem, setProblem] = useState<DateInputProblem | null>(null);
+  const [round, setRound] = useState(0);
+  const [saved, setSaved] = useState(false);
+  return (
+    <form noValidate onSubmit={handleSubmit(() => setSaved(true))}>
+      <Stack>
+        <Controller
+          name="date"
+          control={control}
+          rules={{ validate: () => !problem || problemMessages[problem] }}
+          render={({ field: { value, ...field } }) => (
+            <Field label="Data da visita" error={problem ? problemMessages[problem] : undefined}>
+              <DateInput
+                {...args}
+                {...field}
+                key={round}
+                aria-label={undefined}
+                value={value}
+                onInvalid={(next) => {
+                  setProblem(next);
+                  setSaved(false);
+                }}
+              />
+            </Field>
+          )}
+        />
+        <Button type="submit">Salvar visita</Button>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            reset();
+            setRound(round + 1);
+            setSaved(false);
+          }}
+        >
+          Limpar formulário
+        </Button>
+        {saved && (
+          <p role="status" className="text-sm text-text-body">
+            Visita salva.
+          </p>
+        )}
+      </Stack>
+    </form>
+  );
+}
+
+export const ReiniciarFormulario: Story = {
+  name: 'Reiniciar o formulário',
+  render: (args) => <VisitRecord {...args} />,
 };
 
 export const Estados: Story = {

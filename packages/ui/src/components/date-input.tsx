@@ -50,7 +50,10 @@ import { IconButton } from './icon-button.js';
 // fica no campo, marcado, também depois de sair dele, e `onInvalid` diz o motivo
 // para o formulário mostrar a mensagem no `Field` e barrar o envio. Sem `min`,
 // o primeiro dia é 01/01/1900. Valor de fora que não serve aparece marcado e é
-// apontado, mas não é apagado.
+// apontado, mas não é apagado; mudar `min` ou `max` só refaz a marca e o motivo.
+//
+// O texto recusado não está no valor: o `reset` de um formulário em que o valor
+// já era `null` não o alcança. Para limpar o campo, troque a `key` dele.
 
 /** Por que o texto do campo não virou um dia. */
 export type DateInputProblem = 'incomplete' | 'nonexistent' | 'out-of-range';
@@ -108,9 +111,9 @@ const usableDate = (text: string, outOfBounds: Matcher[]) =>
   problemOf(text, outOfBounds) ? null : (parseDisplayDate(text) ?? null);
 
 /** Onde o cursor fica quando a máscara reescreve o que se editou no meio do texto. */
-function caretAfterMask(raw: string, caret: number, previous: string, next: string): number {
-  // recusado: o cursor volta para antes do que se tentou pôr
-  if (next === previous) return caret - Math.max(0, raw.length - previous.length);
+function caretAfterMask(raw: string, caret: number, previous: string, next: string, forward: boolean): number {
+  // recusado: o cursor volta para antes do que se tentou pôr; a barra apagada com Delete, ele atravessa
+  if (next === previous) return forward ? caret + 1 : caret - Math.max(0, raw.length - previous.length);
   const digits = raw.slice(0, caret).replace(/\D/g, '').length;
   let position = 0;
   for (let seen = 0; seen < digits && position < next.length; position++) {
@@ -180,7 +183,13 @@ export function DateInput({
     lastReported.current = next;
     onInvalid?.(next);
   };
-  useEffect(() => report(reported));
+  const latestReport = useRef(report);
+  useEffect(() => {
+    latestReport.current = report;
+    report(reported);
+  });
+  // o campo que sai da tela (também na troca de `key`) não deixa o formulário barrado pelo motivo dele
+  useEffect(() => () => latestReport.current(null), []);
 
   const inputRef = useRef<HTMLInputElement>(null);
   useImperativeHandle(ref, () => inputRef.current!, []);
@@ -205,9 +214,10 @@ export function DateInput({
     focusField: focusInput,
   });
 
+  // comparado com o último entregue: o `value` de um formulário que demora pode estar atrasado
   const deliver = (date: string | null) => {
+    if (date === delivered) return;
     setDelivered(date);
-    if (date === value) return;
     setInner(date);
     onChange?.(date);
   };
@@ -230,17 +240,6 @@ export function DateInput({
     deliver(date);
   };
 
-  // outros limites mudam o que serve: o valor acompanha o texto que está à vista
-  const limits = `${min}|${max}`;
-  const lastLimits = useRef(limits);
-  useEffect(() => {
-    if (lastLimits.current === limits) return;
-    lastLimits.current = limits;
-    // o efeito é o lugar: avisar o formulário (`onChange`) não se faz durante a renderização
-    // eslint-disable-next-line react/set-state-in-effect
-    if (parseDisplayDate(text)) deliver(usableDate(text, outOfBounds));
-  });
-
   const onTyped = (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.target;
     const raw = input.value;
@@ -248,7 +247,8 @@ export function DateInput({
     const next = maskDateInput(raw, text);
     if (next !== raw && caret < raw.length) {
       // reescrever o campo jogaria o cursor para o fim; aqui ele é reposto antes da renderização
-      const position = caretAfterMask(raw, caret, text, next);
+      const forward = (event.nativeEvent as InputEvent).inputType === 'deleteContentForward';
+      const position = caretAfterMask(raw, caret, text, next, forward);
       input.value = next;
       input.setSelectionRange(position, position);
     }

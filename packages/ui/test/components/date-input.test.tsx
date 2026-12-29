@@ -421,7 +421,7 @@ describe('DateInput: o valor entregue é o que está à vista', () => {
     expect(onSave).toHaveBeenCalledExactlyOnceWith('2026-10-09');
   });
 
-  it('mudar os limites reavalia o texto: recusa o que deixou de servir e entrega o que passou a servir', () => {
+  it('mudar os limites só reavalia a marca e o motivo: nada é apagado nem entregue', () => {
     const onChange = vi.fn();
     const onInvalid = vi.fn();
     const at = (max: string) => (
@@ -429,12 +429,100 @@ describe('DateInput: o valor entregue é o que está à vista', () => {
     );
     const { rerender } = render(at('2026-10-20'));
     rerender(at('2026-10-10'));
-    expect(onChange).toHaveBeenLastCalledWith(null);
     expect(onInvalid).toHaveBeenLastCalledWith('out-of-range');
-    expect(field()).toHaveValue('15/10/2026');
+    expect(field()).toHaveAttribute('aria-invalid', 'true');
     rerender(at('2026-10-20'));
-    expect(onChange).toHaveBeenLastCalledWith('2026-10-15');
     expect(onInvalid).toHaveBeenLastCalledWith(null);
+    expect(field()).not.toHaveAttribute('aria-invalid', 'true');
+    expect(field()).toHaveValue('15/10/2026');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('limite que chega depois não apaga a data gravada (desabilitado: %s)', (disabled) => {
+    const onChange = vi.fn();
+    const at = (min?: string) => (
+      <DateInput aria-label="Data" value="2020-03-01" min={min} disabled={disabled} onChange={onChange} />
+    );
+    const { rerender } = render(at());
+    rerender(at('2025-01-01'));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(field()).toHaveValue('01/03/2020');
+  });
+
+  it('limite afrouxado não entrega o texto antes recusado; ao sair, o campo volta a mostrar o valor', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const at = (max: string) => (
+      <>
+        <DateInput aria-label="Data" max={max} onChange={onChange} />
+        <button type="button">fora</button>
+      </>
+    );
+    const { rerender } = render(at('2026-10-10'));
+    await user.type(field(), '15102026');
+    rerender(at('2026-10-20'));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(field()).not.toHaveAttribute('aria-invalid', 'true');
+    await user.keyboard('{Escape}');
+    await leave(user);
+    expect(field()).toHaveValue('');
+  });
+
+  it('o formulário que demora recebe de novo a data apagada e redigitada', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const at = (date: string | null) => <DateInput aria-label="Data" value={date} onChange={onChange} />;
+    const { rerender } = render(at('2026-10-05'));
+    select(10);
+    await user.keyboard('{Backspace}6');
+    expect(onChange.mock.calls).toEqual([[null], ['2026-10-05']]);
+    rerender(at(null));
+    rerender(at('2026-10-05'));
+    expect(field()).toHaveValue('05/10/2026');
+  });
+
+  // o `reset` não muda um valor que o texto recusado já tinha tornado `null`: trocar a `key` é o que limpa
+  it('no React Hook Form, `reset` com `key` nova tira o texto recusado, o motivo e o bloqueio', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    function Form() {
+      const { control, handleSubmit, reset } = useForm<{ date: string | null }>({ defaultValues: { date: null } });
+      const [reason, setReason] = useState<DateInputProblem | null>(null);
+      const [round, setRound] = useState(0);
+      return (
+        <form onSubmit={handleSubmit(onSubmit)}>
+          <Controller
+            name="date"
+            control={control}
+            rules={{ validate: () => !reason || reason }}
+            render={({ field: { value, ...rest } }) => (
+              <DateInput key={round} {...rest} aria-label="Data" value={value} onInvalid={setReason} />
+            )}
+          />
+          <output aria-label="motivo">{reason ?? '—'}</output>
+          <button type="submit">Salvar</button>
+          <button
+            type="button"
+            onClick={() => {
+              reset();
+              setRound(round + 1);
+            }}
+          >
+            Recomeçar
+          </button>
+        </form>
+      );
+    }
+    render(<Form />);
+    await user.type(field(), '31022026');
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(onSubmit).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Recomeçar' }));
+    expect(field()).toHaveValue('');
+    expect(field()).not.toHaveAttribute('aria-invalid', 'true');
+    expect(problem()).toBe('—');
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(onSubmit).toHaveBeenCalledOnce();
   });
 
   it('valor de fora que não serve é apontado, mas não é apagado', () => {
@@ -541,6 +629,47 @@ describe('DateInput: editar e colar', () => {
     expect(value()).toBe('"2026-10-05"');
   });
 
+  // cada tecla tira um dígito do trecho onde está o cursor; a barra fica e o cursor a atravessa
+  it.each([
+    ['05/10/2026', ['05/10/202', '05/10/20', '05/10/2', '05/10', '05/1', '05', '0', '']],
+    ['31/12/1999', ['31/12/199', '31/12/19', '31/12/1', '31/12', '31/1', '31', '3', '']],
+    ['5/10/2026', ['5/10/202', '5/10/20', '5/10/2', '5/10', '5/1', '5', '']],
+    ['/10/2026', ['/10/202', '/10/20', '/10/2', '/10', '/1', '']],
+    ['05//2026', ['05//202', '05//20', '05//2', '05', '0', '']],
+    ['05/1', ['05', '0', '']],
+  ])('Backspace do fim de "%s" até o começo', async (start, steps) => {
+    const user = userEvent.setup();
+    render(<Watched />);
+    fireEvent.change(field(), { target: { value: start } });
+    select(start.length);
+    const seen: string[] = [];
+    for (const _ of steps) {
+      await user.keyboard('{Backspace}');
+      seen.push((field() as HTMLInputElement).value);
+    }
+    expect(seen).toEqual(steps);
+  });
+
+  it.each([
+    ['05/10/2026', ['5/10/2026', '/10/2026', '/10/2026', '/0/2026', '//2026', '//2026', '//026', '//26', '//6', '']],
+    ['31/12/1999', ['1/12/1999', '/12/1999', '/12/1999', '/2/1999', '//1999', '//1999', '//999', '//99', '//9', '']],
+    ['5/10/2026', ['/10/2026', '/10/2026', '/0/2026', '//2026', '//2026', '//026', '//26', '//6', '']],
+    ['/10/2026', ['/10/2026', '/0/2026', '//2026', '//2026', '//026', '//26', '//6', '']],
+    ['05//2026', ['5//2026', '//2026', '//2026', '//2026', '//026', '//26', '//6', '']],
+    ['05/1', ['5/1', '/1', '/1', '']],
+  ])('Delete do começo de "%s" até o fim', async (start, steps) => {
+    const user = userEvent.setup();
+    render(<Watched />);
+    fireEvent.change(field(), { target: { value: start } });
+    select(0);
+    const seen: string[] = [];
+    for (const _ of steps) {
+      await user.keyboard('{Delete}');
+      seen.push((field() as HTMLInputElement).value);
+    }
+    expect(seen).toEqual(steps);
+  });
+
   it.each([
     ['2012-10-05', '05/10/2012', '"2012-10-05"'],
     ['5/10/2026', '05/10/2026', '"2026-10-05"'],
@@ -564,6 +693,18 @@ describe('DateInput: calendário e botões', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     rerender(<DateInput aria-label="Data" />);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('desabilitar com o calendário aberto descarta o mês navegado', async () => {
+    const user = userEvent.setup();
+    const at = (disabled: boolean) => <DateInput aria-label="Data" defaultValue="2026-10-05" disabled={disabled} />;
+    const { rerender } = render(at(false));
+    await user.click(field());
+    await user.click(screen.getByRole('button', { name: 'Ir para o próximo mês' }));
+    rerender(at(true));
+    rerender(at(false));
+    await user.click(field());
+    expect(screen.getByRole('grid', { name: /outubro.*2026/i })).toBeInTheDocument();
   });
 
   it('redigitar o mesmo dia descarta o mês navegado', async () => {
