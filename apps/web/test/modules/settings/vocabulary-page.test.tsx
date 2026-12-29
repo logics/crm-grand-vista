@@ -218,6 +218,19 @@ describe('marcação de cultura negociada em saca', () => {
 
     await waitFor(() => expect(writes).toEqual([{ method: 'PATCH', body: { name: 'Pecuária', tradedInBags: true } }]));
   });
+
+  // Quem só corrige o nome não pode desfazer a marcação que outra pessoa mudou com o diálogo aberto.
+  it('sem tocar na caixa, o PATCH não leva a marcação', async () => {
+    const writes = stubMarking();
+    renderApp(LIST_PATH);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Renomear Soja' }));
+    await user.type(screen.getByRole('textbox', { name: /Nome/ }), ' safrinha');
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() => expect(writes).toEqual([{ method: 'PATCH', body: { name: 'Soja safrinha' } }]));
+  });
 });
 
 describe('cadastro auxiliar de praças', () => {

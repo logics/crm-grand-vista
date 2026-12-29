@@ -56,7 +56,7 @@ export function VocabularyEntryDialog({ entry, vocabulary, title, onClose, onSub
     control,
     handleSubmit,
     setError,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, dirtyFields },
   } = useForm<CreateVocabularyEntryInput>({
     resolver: zodResolver(createVocabularyEntrySchema),
     defaultValues: {
@@ -79,8 +79,15 @@ export function VocabularyEntryDialog({ entry, vocabulary, title, onClose, onSub
     }
     try {
       // O significado só vai na criação: no PATCH ele é recusado.
+      // A marcação só vai se a caixa mudou: reenviar o valor lido ao abrir desfaria a mudança de outra pessoa.
       await onSubmit(
-        entry ? { name: input.name, municipalities: input.municipalities, tradedInBags: input.tradedInBags } : input,
+        entry
+          ? {
+              name: input.name,
+              municipalities: input.municipalities,
+              tradedInBags: dirtyFields.tradedInBags ? input.tradedInBags : undefined,
+            }
+          : input,
       );
     } catch (failure) {
       setError('name', {
