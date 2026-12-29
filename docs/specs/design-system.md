@@ -125,10 +125,13 @@ Seletor de período (Calendar + Popover, sem dependência nova), com o comportam
 
 Campo de uma data só, pedido pela spec de cotações (`fase-1-cotacoes.md`) e reaproveitado pelas Fases 2 e 3. Mesma base do `DateRangePicker`: máscara `dd/mm/aaaa`, calendário num `Popover` (um mês), mesmo teclado, mesmas superfícies.
 
-- **Valor:** o dia civil em `aaaa-mm-dd`, ou `null` no vazio; sem hora nem fuso, o dia escolhido é o dia entregue em qualquer fuso do aparelho. Só muda com data completa e válida, ou ao esvaziar. Enter com o texto diferente do valor volta o texto e não envia o formulário.
+- **Valor:** o dia civil em `aaaa-mm-dd`, ou `null`; sem hora nem fuso, o dia escolhido é o dia entregue em qualquer fuso do aparelho. O campo nunca entrega um dia diferente do que está à vista: enquanto o texto não é uma data real dentro dos limites, o valor é `null`.
+- **Recusa:** o texto recusado fica no campo, marcado, também depois de sair dele. `onInvalid` recebe `incomplete` (só ao sair do campo ou no Enter), `nonexistent` ou `out-of-range`, e `null` quando o texto volta a servir; quem usa mostra a mensagem no `Field` e barra o envio (`null` no valor não distingue vazio de recusado). Ao sair do campo, `onInvalid` chega antes do `onBlur`, no próprio evento, para o clique em salvar já o encontrar. Enter com texto recusado não envia o formulário. Valor de fora que não serve é apontado, mas não é apagado. O formulário controlado precisa aceitar o `null`.
+- **Digitar e colar:** com as barras no texto, editar um trecho não mexe nos outros nem move o cursor. Colar aceita também `aaaa-mm-dd` e `d/m/aaaa`.
 - **"Hoje":** o campo não preenche data sozinho; quem usa informa o valor inicial. `today` (`aaaa-mm-dd`) só marca o dia no calendário e escolhe o mês do campo vazio (trazido para dentro de `min`/`max`).
-- **Limites:** `min` e `max` (`aaaa-mm-dd`, inclusive). Dia fora deles não se clica nem se digita.
-- **Formulário:** `value`/`onChange`/`onBlur` e `ref` no `<input>`, para o `Controller` do React Hook Form; o `Field` o nomeia e marca.
+- **Limites:** `min` e `max` (`aaaa-mm-dd`, inclusive). Dia fora deles não se clica nem se digita, e a navegação do calendário para no mês deles. Sem `min`, o primeiro dia é 01/01/1900. Mudar os limites reavalia o texto.
+- **Formulário:** `value`/`onChange`/`onBlur` e `ref` no `<input>`, para o `Controller` do React Hook Form; o `Field` o nomeia e marca. Com `name`, o envio nativo leva `aaaa-mm-dd` num campo oculto.
+- **Calendário:** Enter no campo o fecha; aberto pelo botão no teclado, o foco vai ao dia; não passa da altura livre da janela (rola dentro); desabilitado, fecha. No `lg`, os botões do campo têm 48px.
 
 ## Marca
 

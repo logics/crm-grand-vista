@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import '../support/dom.js';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { DateInput, Dialog, DialogContent, DialogTitle, Field } from '../../src/index.js';
+import { DateInput, type DateInputProblem, Dialog, DialogContent, DialogTitle, Field } from '../../src/index.js';
 import { classesWithoutCss } from '../support/classes.js';
 import { compileStyles } from '../support/tailwind.js';
 
@@ -52,26 +52,6 @@ describe('DateInput', () => {
     expect(field()).toHaveValue('09/10/2026');
     expect(field()).toHaveFocus();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
-
-  it('digitação inexistente não altera o valor, marca o campo e volta ao sair', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(
-      <>
-        <DateInput aria-label="Data" defaultValue="2026-10-05" onChange={onChange} />
-        <button type="button">fora</button>
-      </>,
-    );
-    await user.clear(field());
-    onChange.mockClear();
-    await user.type(field(), '31022026');
-    expect(onChange).not.toHaveBeenCalled();
-    expect(field()).toHaveAttribute('aria-invalid', 'true');
-    await user.keyboard('{Escape}');
-    await user.click(screen.getByRole('button', { name: 'fora' }));
-    expect(field()).toHaveValue('');
-    expect(field()).not.toHaveAttribute('aria-invalid', 'true');
   });
 
   it('começa vazio: não preenche o campo com o dia de hoje', () => {
@@ -181,7 +161,7 @@ describe('DateInput', () => {
     );
     await user.click(field());
     await user.tab();
-    expect(screen.getByRole('button', { name: 'Abrir calendário' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Fechar calendário' })).toHaveFocus();
     expect(onBlur).not.toHaveBeenCalled();
     await user.tab();
     expect(screen.getByRole('button', { name: 'fora' })).toHaveFocus();
@@ -208,29 +188,26 @@ describe('DateInput', () => {
     expect(onBlur).toHaveBeenCalledOnce();
   });
 
-  it.each(['31022027', '21012027', '3'])(
-    'Enter com "%s" no campo não envia o formulário: o texto volta ao valor à vista',
-    async (typed) => {
-      const user = userEvent.setup();
-      const onSubmit = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
-      render(
-        <form onSubmit={onSubmit}>
-          <DateInput aria-label="Data" defaultValue="2026-12-29" max="2027-01-20" />
-          <button type="submit">Salvar</button>
-        </form>,
-      );
-      await user.clear(field());
-      // apagar esvazia o valor; o que se testa é o texto por cima de um dia válido
-      await user.type(field(), '29122026');
-      await user.tripleClick(field());
-      await user.keyboard(typed);
-      await user.keyboard('{Enter}');
-      expect(onSubmit).not.toHaveBeenCalled();
-      expect(field()).toHaveValue('29/12/2026');
-      await user.keyboard('{Enter}');
-      expect(onSubmit).toHaveBeenCalledOnce();
-    },
-  );
+  it.each(['31022027', '21012027', '3'])('Enter com "%s" no campo não envia o formulário e o texto fica', async (typed) => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        <DateInput aria-label="Data" defaultValue="2026-12-29" max="2027-01-20" />
+        <button type="submit">Salvar</button>
+      </form>,
+    );
+    await user.tripleClick(field());
+    await user.keyboard(typed);
+    const shown = (field() as HTMLInputElement).value;
+    await user.keyboard('{Enter}{Enter}');
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(field()).toHaveValue(shown);
+    expect(field()).toHaveAttribute('aria-invalid', 'true');
+    await user.tripleClick(field());
+    await user.keyboard('05012027{Enter}');
+    expect(onSubmit).toHaveBeenCalledOnce();
+  });
 
   it.each([
     ['min', { min: '2027-03-10' }, /março.*2027/i],
@@ -315,6 +292,361 @@ describe('DateInput', () => {
     expect(screen.queryByRole('dialog', { name: 'Escolher data' })).not.toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Lançar cotação' })).toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalled();
+  });
+});
+
+/** Campo controlado que conta o que o formulário recebe: o valor e o motivo da recusa. */
+function Watched({ initial = null, ...props }: { initial?: string | null; min?: string; max?: string }) {
+  const [value, setValue] = useState<string | null>(initial);
+  const [problem, setProblem] = useState<DateInputProblem | null>(null);
+  return (
+    <>
+      <DateInput {...props} aria-label="Data" today="2026-10-20" value={value} onChange={setValue} onInvalid={setProblem} />
+      <output aria-label="valor">{JSON.stringify(value)}</output>
+      <output aria-label="motivo">{problem ?? '—'}</output>
+      <button type="button">fora</button>
+    </>
+  );
+}
+
+const problem = () => screen.getByLabelText('motivo').textContent;
+const leave = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'fora' }));
+
+/** Põe o cursor (ou a seleção) no campo sem clicar. */
+const select = (start: number, end = start) => {
+  const input = field() as HTMLInputElement;
+  input.focus();
+  input.setSelectionRange(start, end);
+};
+const caret = () => (field() as HTMLInputElement).selectionStart;
+
+describe('DateInput: o valor entregue é o que está à vista', () => {
+  it.each([
+    ['inexistente', '31022026', '31/02/2026', 'nonexistent'],
+    ['fora dos limites', '21102026', '21/10/2026', 'out-of-range'],
+  ])('data %s entrega null, fica no campo depois de sair e diz o motivo', async (_, typed, shown, reason) => {
+    const user = userEvent.setup();
+    render(<Watched initial="2026-10-05" max="2026-10-20" />);
+    await user.tripleClick(field());
+    await user.keyboard(typed);
+    expect(value()).toBe('null');
+    expect(problem()).toBe(reason);
+    await user.keyboard('{Escape}');
+    await leave(user);
+    expect(field()).toHaveValue(shown);
+    expect(field()).toHaveAttribute('aria-invalid', 'true');
+    expect(value()).toBe('null');
+  });
+
+  it('data incompleta só é apontada ao sair do campo, e o motivo some quando completada', async () => {
+    const user = userEvent.setup();
+    render(<Watched initial="2026-10-05" />);
+    await user.tripleClick(field());
+    await user.keyboard('0910');
+    expect(value()).toBe('null');
+    expect(problem()).toBe('—');
+    expect(field()).not.toHaveAttribute('aria-invalid', 'true');
+    await leave(user);
+    expect(field()).toHaveValue('09/10');
+    expect(field()).toHaveAttribute('aria-invalid', 'true');
+    expect(problem()).toBe('incomplete');
+    await user.type(field(), '2026');
+    expect(value()).toBe('"2026-10-09"');
+    expect(problem()).toBe('—');
+    expect(field()).not.toHaveAttribute('aria-invalid', 'true');
+  });
+
+  // o formulário valida no `onBlur`, e o clique em salvar vem logo atrás: um efeito chegaria tarde
+  it('ao sair do campo, o motivo chega no próprio evento, antes do `onBlur`', async () => {
+    const user = userEvent.setup();
+    const calls: string[] = [];
+    render(
+      <>
+        <DateInput aria-label="Data" onInvalid={(reason) => calls.push(`motivo:${reason}`)} onBlur={() => calls.push('saiu')} />
+        <button type="button">fora</button>
+      </>,
+    );
+    await user.type(field(), '0910');
+    await user.keyboard('{Escape}');
+    await leave(user);
+    expect(calls).toEqual(['motivo:incomplete', 'saiu']);
+  });
+
+  it('o botão de limpar tira o texto recusado e o motivo', async () => {
+    const user = userEvent.setup();
+    render(<Watched />);
+    await user.type(field(), '31022026');
+    await user.click(screen.getByRole('button', { name: 'Limpar data' }));
+    expect(field()).toHaveValue('');
+    expect(problem()).toBe('—');
+  });
+
+  it('escolher no calendário substitui o texto recusado', async () => {
+    const user = userEvent.setup();
+    render(<Watched initial="2026-10-05" />);
+    await user.tripleClick(field());
+    await user.keyboard('31022026');
+    await user.click(day(/9 de outubro de 2026/));
+    expect(field()).toHaveValue('09/10/2026');
+    expect(value()).toBe('"2026-10-09"');
+    expect(problem()).toBe('—');
+  });
+
+  it('clicar em salvar já encontra o motivo, e o formulário barra', async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    function Form() {
+      const [value, setValue] = useState<string | null>('2026-10-05');
+      const [reason, setReason] = useState<DateInputProblem | null>(null);
+      return (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!reason) onSave(value);
+          }}
+        >
+          <DateInput aria-label="Data" value={value} onChange={setValue} onInvalid={setReason} />
+          <button type="submit">Salvar</button>
+        </form>
+      );
+    }
+    render(<Form />);
+    await user.tripleClick(field());
+    await user.keyboard('0910');
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(onSave).not.toHaveBeenCalled();
+    expect(field()).toHaveValue('09/10');
+    await user.type(field(), '2026');
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(onSave).toHaveBeenCalledExactlyOnceWith('2026-10-09');
+  });
+
+  it('mudar os limites reavalia o texto: recusa o que deixou de servir e entrega o que passou a servir', () => {
+    const onChange = vi.fn();
+    const onInvalid = vi.fn();
+    const at = (max: string) => (
+      <DateInput aria-label="Data" defaultValue="2026-10-15" max={max} onChange={onChange} onInvalid={onInvalid} />
+    );
+    const { rerender } = render(at('2026-10-20'));
+    rerender(at('2026-10-10'));
+    expect(onChange).toHaveBeenLastCalledWith(null);
+    expect(onInvalid).toHaveBeenLastCalledWith('out-of-range');
+    expect(field()).toHaveValue('15/10/2026');
+    rerender(at('2026-10-20'));
+    expect(onChange).toHaveBeenLastCalledWith('2026-10-15');
+    expect(onInvalid).toHaveBeenLastCalledWith(null);
+  });
+
+  it('valor de fora que não serve é apontado, mas não é apagado', () => {
+    const onChange = vi.fn();
+    const onInvalid = vi.fn();
+    render(<DateInput aria-label="Data" value="2026-10-25" max="2026-10-20" onChange={onChange} onInvalid={onInvalid} />);
+    expect(onInvalid).toHaveBeenCalledExactlyOnceWith('out-of-range');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('o formulário que demora a devolver o valor não desfaz o que se digita', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const { rerender } = render(<DateInput aria-label="Data" value="2026-10-05" onChange={onChange} />);
+    await user.tripleClick(field());
+    await user.keyboard('09');
+    expect(field()).toHaveValue('09');
+    rerender(<DateInput aria-label="Data" value={null} onChange={onChange} />);
+    expect(field()).toHaveValue('09');
+  });
+
+  it('o formulário que recusa a escolha volta a ser mostrado ao sair do campo', async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <DateInput aria-label="Data" value="2026-10-05" />
+        <button type="button">fora</button>
+      </>,
+    );
+    await user.click(field());
+    await user.click(day(/9 de outubro de 2026/));
+    await leave(user);
+    expect(field()).toHaveValue('05/10/2026');
+  });
+
+  it('sem `min`, ano antes de 1900 não vale; com `min` anterior, vale', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<Watched />);
+    await user.type(field(), '31121899');
+    expect(value()).toBe('null');
+    expect(problem()).toBe('out-of-range');
+    await user.tripleClick(field());
+    await user.keyboard('01011900');
+    expect(value()).toBe('"1900-01-01"');
+    unmount();
+    render(<Watched min="1850-01-01" />);
+    await user.type(field(), '31121899');
+    expect(value()).toBe('"1899-12-31"');
+  });
+
+  it('volta a vazio quando o valor controlado passa a `undefined`', () => {
+    const { rerender } = render(<DateInput aria-label="Data" value="2026-10-05" />);
+    rerender(<DateInput aria-label="Data" value={undefined} />);
+    expect(field()).toHaveValue('');
+  });
+
+  it('com `name`, o envio nativo leva o dia em aaaa-mm-dd', async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <form>
+        <DateInput aria-label="Data" name="date" defaultValue="2026-10-05" />
+      </form>,
+    );
+    const sent = () => new FormData(container.querySelector('form')!).getAll('date');
+    expect(sent()).toEqual(['2026-10-05']);
+    await user.tripleClick(field());
+    await user.keyboard('3');
+    expect(sent()).toEqual(['']);
+  });
+});
+
+describe('DateInput: editar e colar', () => {
+  it('trocar um dígito do mês não move os outros trechos nem o cursor', async () => {
+    const user = userEvent.setup();
+    render(<Watched initial="2026-10-05" />);
+    select(5);
+    await user.keyboard('{Backspace}');
+    expect(field()).toHaveValue('05/1/2026');
+    expect(caret()).toBe(4);
+    await user.keyboard('2');
+    expect(field()).toHaveValue('05/12/2026');
+    expect(value()).toBe('"2026-12-05"');
+  });
+
+  it('apagar o dia inteiro e digitar outro mantém mês e ano', async () => {
+    const user = userEvent.setup();
+    render(<Watched initial="2026-10-05" />);
+    select(0, 2);
+    await user.keyboard('{Backspace}');
+    expect(field()).toHaveValue('/10/2026');
+    expect(caret()).toBe(0);
+    await user.keyboard('17');
+    expect(field()).toHaveValue('17/10/2026');
+    expect(value()).toBe('"2026-10-17"');
+  });
+
+  it('dígito que não cabe no trecho é recusado, com o cursor no lugar', async () => {
+    const user = userEvent.setup();
+    render(<Watched initial="2026-10-05" />);
+    select(0);
+    await user.keyboard('1');
+    expect(field()).toHaveValue('05/10/2026');
+    expect(caret()).toBe(0);
+    expect(value()).toBe('"2026-10-05"');
+  });
+
+  it.each([
+    ['2012-10-05', '05/10/2012', '"2012-10-05"'],
+    ['5/10/2026', '05/10/2026', '"2026-10-05"'],
+    [' 05/10/2026\n', '05/10/2026', '"2026-10-05"'],
+  ])('colar "%s" mostra %s', async (pasted, shown, delivered) => {
+    const user = userEvent.setup();
+    render(<Watched initial="2026-01-01" />);
+    await user.click(field());
+    await user.paste(pasted);
+    expect(field()).toHaveValue(shown);
+    expect(value()).toBe(delivered);
+  });
+});
+
+describe('DateInput: calendário e botões', () => {
+  it('desabilitar com o calendário aberto o fecha, e ele não volta sozinho', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<DateInput aria-label="Data" />);
+    await user.click(field());
+    rerender(<DateInput aria-label="Data" disabled />);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    rerender(<DateInput aria-label="Data" />);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('redigitar o mesmo dia descarta o mês navegado', async () => {
+    const user = userEvent.setup();
+    render(<Watched initial="2026-10-05" />);
+    await user.click(field());
+    await user.click(screen.getByRole('button', { name: 'Ir para o próximo mês' }));
+    await user.tripleClick(field());
+    await user.paste('05/10/2026');
+    expect(screen.getByRole('grid', { name: /outubro.*2026/i })).toBeInTheDocument();
+  });
+
+  it('abrir pelo botão com o teclado leva o foco ao dia; o botão passa a fechar', async () => {
+    const user = userEvent.setup();
+    render(<Watched initial="2026-10-14" />);
+    screen.getByRole('button', { name: 'Abrir calendário' }).focus();
+    await user.keyboard('{Enter}');
+    expect(day(/14 de outubro de 2026/)).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Fechar calendário' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Abrir calendário' })).toBeInTheDocument();
+  });
+
+  it('abrir pelo botão com o mouse não tira o foco de onde está para o calendário', async () => {
+    const user = userEvent.setup();
+    render(<Watched initial="2026-10-14" />);
+    await user.click(screen.getByRole('button', { name: 'Abrir calendário' }));
+    expect(screen.getByRole('button', { name: 'Fechar calendário' })).toHaveFocus();
+  });
+
+  it('Enter com a data digitada fecha o calendário', async () => {
+    const user = userEvent.setup();
+    render(<Watched />);
+    await user.type(field(), '05102026{Enter}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(value()).toBe('"2026-10-05"');
+  });
+
+  it('a navegação do calendário para nos meses dos limites', async () => {
+    const user = userEvent.setup();
+    render(<DateInput aria-label="Data" today="2026-10-15" min="2026-10-05" max="2026-10-20" />);
+    await user.click(field());
+    for (const name of ['Ir para o mês anterior', 'Ir para o próximo mês']) {
+      expect(screen.getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
+    }
+  });
+
+  it('no tamanho lg os botões têm o alvo de toque, sem sobrepor um ao outro', () => {
+    render(<DateInput aria-label="Data" size="lg" defaultValue="2026-10-05" />);
+    for (const name of ['Limpar data', 'Abrir calendário']) {
+      expect(screen.getByRole('button', { name })).toHaveClass('size-control-height-lg');
+    }
+  });
+
+  it('desabilitado, o glifo do botão não soma uma segunda transparência à da moldura', () => {
+    render(<DateInput aria-label="Data" disabled />);
+    expect(screen.getByRole('button', { name: 'Abrir calendário' })).toHaveClass('disabled:opacity-100');
+  });
+
+  it('o calendário não passa da altura livre da janela: rola dentro', async () => {
+    const user = userEvent.setup();
+    render(<DateInput aria-label="Data" />);
+    await user.click(field());
+    expect(screen.getByRole('dialog', { name: 'Escolher data' })).toHaveClass(
+      'max-h-(--radix-popover-content-available-height)',
+      'overflow-y-auto',
+    );
+  });
+
+  // o diálogo trava a rolagem pelo `document`, e o calendário é um portal fora dele
+  it('a roda e o arraste do dedo no calendário não chegam à trava de rolagem do diálogo', async () => {
+    const user = userEvent.setup();
+    render(<DateInput aria-label="Data" />);
+    await user.click(field());
+    const reached = vi.fn();
+    document.addEventListener('wheel', reached);
+    document.addEventListener('touchmove', reached);
+    const calendar = screen.getByRole('dialog', { name: 'Escolher data' });
+    fireEvent.wheel(calendar, { deltaY: 100 });
+    fireEvent.touchMove(calendar, { touches: [{ clientX: 0, clientY: 0 }] });
+    document.removeEventListener('wheel', reached);
+    document.removeEventListener('touchmove', reached);
+    expect(reached).not.toHaveBeenCalled();
   });
 });
 

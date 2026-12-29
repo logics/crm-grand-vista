@@ -3,10 +3,13 @@ import { useState } from 'react';
 import {
   Button,
   DateInput,
+  type DateInputProblem,
+  type DateInputProps,
   Dialog,
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -36,16 +39,38 @@ export const Aberto: Story = {
   decorators: [(Story) => <div className="min-h-[calc(10*var(--space-10))]">{Story()}</div>],
 };
 
+const problemMessages: Record<DateInputProblem, string> = {
+  incomplete: 'Complete a data: dd/mm/aaaa.',
+  nonexistent: 'Essa data não existe no calendário.',
+  'out-of-range': 'Data fora do período permitido.',
+};
+
+/** Campo num `Field`, com o valor que o formulário recebe e o motivo da recusa. */
+function VisitDate({ onProblem, ...args }: DateInputProps & { onProblem?: (problem: DateInputProblem | null) => void }) {
+  const [value, setValue] = useState<string | null>(today);
+  const [problem, setProblem] = useState<DateInputProblem | null>(null);
+  return (
+    <Stack>
+      <Field label="Data da visita" error={problem ? problemMessages[problem] : undefined}>
+        <DateInput
+          {...args}
+          aria-label={undefined}
+          value={value}
+          onChange={setValue}
+          onInvalid={(next) => {
+            setProblem(next);
+            onProblem?.(next);
+          }}
+        />
+      </Field>
+      <p className="text-sm text-text-muted">Valor entregue: {value ?? '—'}</p>
+    </Stack>
+  );
+}
+
 export const ValorEntregue: Story = {
   name: 'Valor entregue',
-  render: function Render(args) {
-    const [value, setValue] = useState<string | null>(today);
-    return (
-      <Field label="Data da visita" hint={`Valor entregue: ${value ?? '—'}`}>
-        <DateInput {...args} aria-label={undefined} value={value} onChange={setValue} />
-      </Field>
-    );
-  },
+  render: (args) => <VisitDate {...args} />,
 };
 
 export const Limites: Story = {
@@ -54,29 +79,56 @@ export const Limites: Story = {
   decorators: Aberto.decorators,
 };
 
+/** O formulário barra o envio enquanto o campo aponta um motivo. */
+function VisitForm(args: DateInputProps) {
+  const [problem, setProblem] = useState<DateInputProblem | null>(null);
+  const [saved, setSaved] = useState(false);
+  return (
+    <form
+      noValidate
+      className="contents"
+      onSubmit={(event) => {
+        event.preventDefault();
+        setSaved(!problem);
+      }}
+    >
+      <DialogHeader>
+        <DialogTitle>Agendar visita</DialogTitle>
+        <DialogDescription>Fazenda Três Barras</DialogDescription>
+      </DialogHeader>
+      <DialogBody>
+        <VisitDate
+          {...args}
+          onProblem={(next) => {
+            setProblem(next);
+            setSaved(false);
+          }}
+        />
+        {saved && (
+          <p role="status" className="text-sm text-text-body">
+            Visita salva.
+          </p>
+        )}
+      </DialogBody>
+      <DialogFooter>
+        <Button type="submit">Salvar visita</Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
 export const EmDialogo: Story = {
   name: 'Em um diálogo',
-  render: function Render(args) {
-    const [value, setValue] = useState<string | null>(today);
-    return (
-      <Dialog>
-        <DialogTrigger asChild>
-          <Button>Agendar visita</Button>
-        </DialogTrigger>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Agendar visita</DialogTitle>
-            <DialogDescription>Fazenda Três Barras</DialogDescription>
-          </DialogHeader>
-          <DialogBody>
-            <Field label="Data da visita" hint={`Valor entregue: ${value ?? '—'}`}>
-              <DateInput {...args} aria-label={undefined} value={value} onChange={setValue} />
-            </Field>
-          </DialogBody>
-        </DialogContent>
-      </Dialog>
-    );
-  },
+  render: (args) => (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button>Agendar visita</Button>
+      </DialogTrigger>
+      <DialogContent>
+        <VisitForm {...args} />
+      </DialogContent>
+    </Dialog>
+  ),
 };
 
 export const Estados: Story = {
