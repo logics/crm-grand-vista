@@ -100,6 +100,16 @@ describe('DateInput', () => {
     expect(field()).toHaveValue('');
   });
 
+  it('digitar com o calendário aberto move a seleção junto', async () => {
+    const user = userEvent.setup();
+    render(<Controlled initial="2026-10-14" />);
+    await user.click(field());
+    await user.clear(field());
+    await user.type(field(), '05102026');
+    expect(day(/5 de outubro de 2026/)).toHaveAttribute('data-selected-single');
+    expect(day(/14 de outubro de 2026/)).not.toHaveAttribute('data-selected-single');
+  });
+
   it('mês navegado sem escolher é descartado ao fechar', async () => {
     const user = userEvent.setup();
     render(<Controlled initial="2026-10-05" />);

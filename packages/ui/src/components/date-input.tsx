@@ -186,6 +186,8 @@ export function DateInput({
         <Calendar
           mode="single"
           selected={selected}
+          // sem `onSelect` o react-day-picker trata `selected` só como valor inicial; a regra de escolha é `onDayClick`
+          onSelect={() => {}}
           onDayClick={(day, modifiers) => {
             if (modifiers.disabled) return;
             commit(toIsoDate(day));
