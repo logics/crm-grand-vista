@@ -7,7 +7,7 @@ import { disabledControl, focusRing } from '../lib/styles.js';
 
 // Calendário do shadcn sobre o react-day-picker: grade com setas, PageUp/PageDown
 // entre meses, Home/End na semana, rótulos em português. É a base do
-// `DateRangePicker` (com o Popover), que pertence à spec do módulo que o usar.
+// `DateRangePicker` e do `DateInput` (com o Popover).
 
 const chevrons = { left: 'chevron-left', right: 'chevron-right', up: 'chevron-up', down: 'chevron-down' } as const;
 

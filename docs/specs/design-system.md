@@ -110,7 +110,7 @@ Esta spec **não** pede que sejam construídos agora: eles pertencem às specs d
 
 ### DateRangePicker
 
-Seletor de período (Calendar + Popover, sem dependência nova), com o comportamento do `RangePicker` do AntDesign. A spec do componente fica aqui, no Design System, porque filtros e relatórios de vários módulos o consomem. Não há variante de data única: nasce quando um módulo pedir, sobre a mesma base.
+Seletor de período (Calendar + Popover, sem dependência nova), com o comportamento do `RangePicker` do AntDesign. A spec do componente fica aqui, no Design System, porque filtros e relatórios de vários módulos o consomem. A data única é o `DateInput`, sobre a mesma base.
 
 - **Valor:** `{ from?: string; to?: string }` em ISO `aaaa-mm-dd` (o mesmo formato que o Zod valida e o `date` do Postgres guarda), nunca `Date`: a string não tem fuso e o dia não anda uma casa entre navegador e API. Só muda com o intervalo **completo e válido**, ou `{}` ao limpar; a obrigatoriedade das duas pontas é do schema do formulário.
 - **Campo:** dois campos de texto com máscara `dd/mm/aaaa` e uma seta entre eles. Digitação incompleta, inexistente, invertida ou em dia desabilitado não altera o valor (a ponta fica `aria-invalid`) e o texto volta ao valor quando o foco sai. Digitar e o calendário andam juntos.
@@ -120,6 +120,15 @@ Seletor de período (Calendar + Popover, sem dependência nova), com o comportam
 - **Datas desabilitadas** (`disabledDates`): qualquer `Matcher` do react-day-picker (antes/depois, intervalo, dia da semana, função). `disabled` é o campo inteiro, como nos outros controles.
 - **Teclado:** digitar, clicar ou a seta para baixo abrem; a seta para baixo leva o foco ao calendário, onde as setas andam pelos dias; Esc fecha e devolve o foco ao campo.
 - **Formulário:** controlado por `value`/`onChange`/`onBlur`, pronto para o `Controller` do React Hook Form. Dentro do `Field`, ele nomeia o grupo e o erro marca as duas pontas como inválidas. `size` e a superfície seguem `fieldSize` e `fieldFrameSurface`.
+
+### DateInput
+
+Campo de uma data só, pedido pela spec de cotações (`fase-1-cotacoes.md`) e reaproveitado pelas Fases 2 e 3. Mesma base do `DateRangePicker`: máscara `dd/mm/aaaa`, calendário num `Popover` (um mês), mesmo teclado, mesmas superfícies.
+
+- **Valor:** o dia civil em `aaaa-mm-dd`, ou `null` no vazio; sem hora nem fuso, o dia escolhido é o dia entregue em qualquer fuso do aparelho. Só muda com data completa e válida, ou ao esvaziar.
+- **"Hoje":** o campo não preenche data sozinho; quem usa informa o valor inicial. `today` (`aaaa-mm-dd`) só marca o dia no calendário e escolhe o mês do campo vazio.
+- **Limites:** `min` e `max` (`aaaa-mm-dd`, inclusive). Dia fora deles não se clica nem se digita.
+- **Formulário:** `value`/`onChange`/`onBlur` e `ref` no `<input>`, para o `Controller` do React Hook Form; o `Field` o nomeia e marca.
 
 ## Marca
 

@@ -1,4 +1,4 @@
-// Datas do `DateRangePicker`. O valor trafega como string ISO `aaaa-mm-dd` (a
+// Datas do `DateRangePicker` e do `DateInput`. O valor trafega como string ISO `aaaa-mm-dd` (a
 // mesma que o Zod valida na borda e o Postgres guarda em `date`), nunca como
 // `Date`: a string não tem fuso, então o dia não anda uma casa para trás
 // entre o navegador e a API. O `Date` só existe aqui dentro, em hora local,

@@ -5,7 +5,7 @@ import { floatingOffset, floatingSurface } from '../lib/styles.js';
 
 // Popover do shadcn sobre o Radix: posicionamento que desvia da borda, Escape e
 // clique fora fecham, foco volta ao gatilho. É a base do `AsyncCombobox`
-// (com o Command) e do `DateRangePicker` (com o Calendar). A largura é a do
+// (com o Command), do `DateRangePicker` e do `DateInput` (com o Calendar). A largura é a do
 // conteúdo; quem compõe define a sua.
 
 export const Popover = PopoverPrimitive.Root;
