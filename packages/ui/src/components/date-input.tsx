@@ -53,7 +53,9 @@ import { IconButton } from './icon-button.js';
 // fica no campo, marcado, também depois de sair dele, e `onInvalid` diz o motivo
 // para o formulário mostrar a mensagem no `Field` e barrar o envio. Sem `min`,
 // o primeiro dia é 01/01/1900. Valor de fora que não serve aparece marcado e é
-// apontado, mas não é apagado; mudar `min` ou `max` só refaz a marca e o motivo.
+// apontado, mas não é apagado; mudar `min` ou `max` só refaz a marca e o motivo,
+// e o texto recusado que passa a servir fica marcado até ser confirmado ou
+// editado. Desabilitado não informa motivo nem guarda texto recusado.
 //
 // O texto recusado não está no valor: o `reset` de um formulário em que o valor
 // já era `null` não o alcança. Para limpar o campo, troque a `key` dele.
