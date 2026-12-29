@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { DateInput, type DateInputProblem, Dialog, DialogContent, DialogTitle, Field } from '../../src/index.js';
 import { classesWithoutCss } from '../support/classes.js';
 import { compileStyles } from '../support/tailwind.js';
@@ -908,6 +908,36 @@ describe('DateInput: calendário e botões', () => {
     render(<Watched initial="2026-10-14" />);
     await user.click(screen.getByRole('button', { name: 'Abrir calendário' }));
     expect(screen.getByRole('button', { name: 'Fechar calendário' })).toHaveFocus();
+  });
+
+  // com animação, o Radix mantém o calendário montado até ela acabar; o jsdom não anima, daí o estilo forjado
+  it('reabrir pelo teclado durante a saída animada leva o foco ao dia, sem deixar pedido pendente', async () => {
+    const user = userEvent.setup();
+    const computed = window.getComputedStyle.bind(window);
+    const forged = vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
+      const style = computed(element, pseudo);
+      const state = () => (element as HTMLElement).dataset.state;
+      return new Proxy(style, {
+        get: (target, key) => {
+          if (key === 'animationName' && state()) return state() === 'closed' ? 'sair' : 'entrar';
+          const found = Reflect.get(target, key) as unknown;
+          return typeof found === 'function' ? found.bind(target) : found;
+        },
+      });
+    });
+    onTestFinished(() => forged.mockRestore());
+    render(<Watched initial="2026-10-14" />);
+    const calendar = () => screen.queryByRole('dialog', { name: 'Escolher data' });
+    await user.click(field());
+    await user.keyboard('{Escape}');
+    expect(calendar()).toHaveAttribute('data-state', 'closed');
+    await user.keyboard('{ArrowDown}');
+    expect(day(/14 de outubro de 2026/)).toHaveFocus();
+    await user.keyboard('{Escape}');
+    fireEvent(calendar()!, Object.assign(new Event('animationend', { bubbles: true }), { animationName: 'sair' }));
+    expect(calendar()).not.toBeInTheDocument();
+    await user.click(field());
+    expect(field()).toHaveFocus();
   });
 
   it('Enter com a data digitada fecha o calendário', async () => {

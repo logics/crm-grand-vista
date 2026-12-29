@@ -27,6 +27,7 @@ export function useCalendarPopover({ defaultOpen, disabled, onBlur, discard, foc
   const interactedOutside = useRef(false);
 
   const close = () => {
+    focusCalendarOnOpen.current = false;
     setOpen(false);
     discard();
   };
@@ -38,7 +39,9 @@ export function useCalendarPopover({ defaultOpen, disabled, onBlur, discard, foc
   };
 
   const openOnCalendar = () => {
-    focusCalendarOnOpen.current = true;
+    // ainda montado (na animação de saída), o `onOpenAutoFocus` não vem: o dia é focado já
+    if (contentRef.current) focusCalendar();
+    else focusCalendarOnOpen.current = true;
     setOpen(true);
   };
 
