@@ -258,13 +258,35 @@ Unidade de entrada e exibição, nunca de armazenamento. Não é uma medida úni
 Valor em reais que o proprietário pede pela fazenda. É estático: só muda quando alguém edita o cadastro.
 
 **Avaliação**:
-Precificação da fazenda em sacas por unidade de área (ex.: 7.000 sacas por alqueire), com cultura de referência. Diferente do preço pedido, é um valor **móvel** — o equivalente em reais muda junto com a cotação, sem ninguém tocar no cadastro. O histórico de alterações registra mudança na quantidade de sacas, não a variação diária da cotação.
+Precificação da fazenda em sacas por unidade de área (ex.: 7.000 sacas por alqueire), com cultura de referência e **base da avaliação**. Diferente do preço pedido, é um valor **móvel** — o equivalente em reais muda junto com a cotação, sem ninguém tocar no cadastro. O histórico de alterações registra mudança na quantidade de sacas, não a variação diária da cotação.
+
+**Base da avaliação**:
+A área sobre a qual a avaliação vale: a **área total** ou a **área útil** da fazenda. O corretor escolhe em cada fazenda; o padrão é a área total.
+
+**Saca**:
+Unidade de 60 kg em que a avaliação e a cotação são expressas.
+_Avoid_: "saca" para arroba ou tonelada
+
+**Cultura negociada em saca**:
+Cultura que a empresa marca como negociada em sacas de 60 kg (soja, milho, café). Só ela serve de cultura de referência e recebe cotação; as demais (pecuária, cana, algodão) seguem valendo como culturas da fazenda e de interesse do comprador.
 
 **Modo de precificação**:
-Qual das duas naturezas acima a fazenda usa — reais ou sacas. Determina o que é digitado e o que é calculado; o equivalente em reais de uma avaliação nunca é persistido. A fazenda pode não ter modo nenhum: captada antes de o proprietário dizer quanto quer, ela fica **sem preço** até alguém informar.
+Qual das duas naturezas acima a fazenda usa — reais ou sacas. Determina o que é digitado e o que é calculado; o equivalente na outra natureza — reais de uma avaliação, sacas de um preço pedido — é calculado pela cotação vigente e nunca é persistido. A fazenda só aparece em sacas quando o cadastro dela define isso e a cultura; não há cultura padrão da empresa. A fazenda pode não ter modo nenhum: captada antes de o proprietário dizer quanto quer, ela fica **sem preço** até alguém informar.
 
 **Praça**:
-Praça de comercialização que serve de referência para a cotação. Não existe cotação nacional única, então cultura + praça + data é o que identifica uma cotação. Cada praça atende uma lista de municípios, e a fazenda recebe como sugestão a praça que atende o seu município — sobrescrevível, porque a praça de comercialização nem sempre é a do município onde a fazenda está. A sugestão vale só no momento da escolha: depois de salva, a praça é dado da fazenda, e mudar os municípios que uma praça atende não reatribui fazendas existentes. Um município é atendido por no máximo uma praça da empresa.
+Praça de comercialização que serve de referência para a cotação. Não existe cotação nacional única, então cultura + praça + data é o que identifica uma cotação. Cada praça atende uma lista de municípios, e a fazenda recebe como sugestão a praça que atende o seu município — sobrescrevível, porque a praça de comercialização nem sempre é a do município onde a fazenda está. A sugestão vale só no momento da escolha: depois de salva, a praça é dado da fazenda, e mudar os municípios que uma praça atende não reatribui fazendas existentes. Um município é atendido por no máximo uma praça da empresa. O nome leva a UF ("Sorriso — MT"), porque há nomes repetidos entre estados. A fazenda tem uma praça só, usada para todas as culturas.
+
+**Cotação**:
+Preço em reais da saca de uma cultura, numa praça e numa data.
+
+**Cotação vigente**:
+A cotação mais recente de uma cultura numa praça, com data até hoje. Não vence: vale, por antiga que seja, até existir outra mais recente.
+
+**Cotação do dia**:
+A cotação com a data de hoje. É a que se quer sempre ter; na falta dela vale a cotação vigente, com alerta só quando esta é anterior ao **último dia útil**. "Hoje" é o dia no horário de Brasília, em todo o país.
+
+**Último dia útil**:
+O dia útil mais recente antes de hoje; hoje nunca conta. Dia útil é segunda a sexta que não seja feriado nacional: Carnaval, Corpus Christi e feriado estadual ou municipal contam como dia útil.
 
 **Imposto**:
 Tributo incidente sobre a venda, cadastrado por tenant com nome e alíquota vigente. Hoje o caso real é o Funrural, mas o catálogo é genérico de propósito: o governo pode criar outros, alterar alíquotas ou extinguir o atual, como já fez. Cada venda congela os impostos e as alíquotas que valiam no fechamento.

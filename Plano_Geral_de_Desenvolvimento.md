@@ -24,7 +24,7 @@ O documento de escopo (`Escopo CRM.md`, na raiz do projeto, revisão de 24/07/20
 | Proprietário da fazenda | **Opcional** — muitas vezes só é identificado depois |
 | Cadeia de indicação | Registrada em N níveis, para contatos e para fazendas; **independente da comissão** |
 | Comissão | % **sobre o valor da venda**, por grupo de corretores; dentro do grupo, divisão igual com override individual |
-| Valor em sacas | **Calculado** a partir de cotação cadastrada por cultura; API externa fica para depois |
+| Valor em sacas | **Calculado** a partir da cotação por cultura e praça. O lançamento é manual na `fase-1-cotacoes`; a busca automática diária, de cobertura nacional e paga pela Grand Vista, vem depois, com spec própria, quando houver fornecedor contratado. O manual continua como reserva |
 | Matching | **Regras configuráveis por tela já no MVP** |
 | Parâmetros por empresa | Módulo de **Configurações**, editável pelo Admin do tenant |
 | WhatsApp | Link `wa.me` com mensagem pré-preenchida |
@@ -39,6 +39,7 @@ O documento de escopo (`Escopo CRM.md`, na raiz do projeto, revisão de 24/07/20
 | Precificação da fazenda | **Modo reais ou sacas** — guardada na natureza em que foi definida; o equivalente da outra é sempre calculado |
 | Unidade de área | **Hectare no banco**, sempre. Alqueire é unidade de entrada e exibição, com o tipo (goiano, paulista, norte) explícito |
 | Cotação | Identificada por **cultura + praça + data** — não existe cotação nacional única |
+| Atuação geográfica | Só fazendas **no Brasil** (país inteiro), em reais; o comprador pode ser estrangeiro. Fazenda no exterior está fora do escopo atual: é etapa futura, com spec própria e regras ainda não definidas |
 | Design System | O export do Claude Design é **referência visual e fonte dos tokens**, não código de produção. Ver ADR 0003 |
 | Migrations entre fases | **Somente aditivas** (tabela nova, coluna nula). Reestruturação de tabela com dados de cliente exige plano explícito e janela |
 | Specs | Uma por módulo em `docs/specs/<modulo>.md`, com issue do GitHub como unidade de tarefa |
@@ -78,6 +79,7 @@ O escopo usa "oportunidade" com dois sentidos e "classificação" com três. Com
 | **Valor líquido** | Valor da venda após os impostos. **Base de cálculo da comissão** | `sales` |
 | **Imposto** | Tributo sobre a venda, com nome e alíquota vigente. Hoje o Funrural | `taxes`, congelado em `sale_taxes` |
 | **Praça** | Praça de comercialização que referencia a cotação | `trading_posts`, `crop_quotes` |
+| **Último dia útil** | O dia útil mais recente antes de hoje. Cotação anterior a ele gera alerta | Calculado (`previousBusinessDay`), não persistido |
 | **Classificação do cliente** | Nota do contato como comprador | `contacts.classification` |
 | **Grau de qualificação** | Maturidade do comprador no processo consultivo | `buyer_profiles.qualification_level` |
 | **Compatibilidade** | Aderência calculada, de 0 a 100%, entre uma fazenda e um comprador | Calculada, não persistida |
@@ -329,7 +331,7 @@ Modela literalmente "o Pedro veio pelo João, que pegou com o Sebastião" e "ess
 
 **Fazendas**
 - `farms` — identificação, município, **proprietários opcionais** (`farm_owners`, zero ou mais, um deles o principal), corretor responsável (`responsible_user_id`), áreas total e útil **em hectares**, aptidões e culturas (`farm_aptitudes`, `farm_crops`), solo, topografia, água, disponibilidade hídrica, potencial de irrigação, distâncias de rodovias e armazéns, produtividade histórica e potencial, infraestrutura, situação documental, status comercial, **potencial de venda** (`sales_potential`), prioridade, resumo técnico, diferenciais, coordenada aproximada, praça de referência (`trading_post_id`, sugerida pela praça que atende o município, sobrescrevível), `custom_fields` (JSONB)
-- Precificação na mesma tabela, com discriminador `pricing_mode`, **opcional** (a fazenda pode ser captada sem preço): no modo `reais`, `asking_price`; no modo `sacas`, a quantidade (`valuation_bags`), a unidade (por alqueire ou por hectare) e a cultura de referência. O equivalente em reais de uma avaliação em sacas é **sempre calculado**, nunca persistido, a partir da cotação vigente da praça da fazenda. Valor por hectare, por hectare útil e faixa de valor são derivados
+- Precificação na mesma tabela, com discriminador `pricing_mode`, **opcional** (a fazenda pode ser captada sem preço): no modo `reais`, `asking_price`; no modo `sacas`, a quantidade (`valuation_bags`), a unidade (por alqueire ou por hectare), a base (área total ou útil) e a cultura de referência. O equivalente na outra natureza, nos dois sentidos, é **sempre calculado**, nunca persistido, a partir da cotação vigente. Valor por hectare, por hectare útil e faixa de valor são derivados
 - `farm_galleries` — agrupamento de mídia por nome livre (Solo, Aérea, Sede…), sem cadastro de tipos
 - `farm_media` — fotos e vídeos no R2, vinculados a uma galeria
 - `farm_documents` — anexos vinculados a `document_categories`
@@ -487,7 +489,7 @@ Se a Fase 1 atrasar, a ordem de corte é: **tela de configuração do matching**
 - **Super Admin:** teste provando que a flag nunca aparece em nenhuma resposta da API, que o super admin surge como usuário comum nas listagens de equipe, e que a flag não é alterável por rota alguma — só pelo script de CLI.
 - **Comissão:** testes unitários do rateio (divisão igual, override individual, soma que não fecha) e teste de integração provando que a API não devolve a comissão dos colegas para um Corretor. Mais o caso que a ADR 0001 cria: uma oportunidade com três vendas, cada uma com seus grupos, provando que o total não se mistura entre fazendas.
 - **Impostos e valor líquido:** teste de que a comissão incide sobre o líquido, e que alterar a alíquota no catálogo **não** altera o valor de uma venda já fechada.
-- **Precificação:** testes unitários dos dois modos — valor em reais estático, e avaliação em sacas convertida pela cotação da praça da fazenda na data — mais a conversão de alqueire para hectare nos três tipos.
+- **Precificação:** testes unitários dos dois modos — valor em reais estático, e avaliação em sacas convertida pela cotação vigente (a mais recente até a data) — mais a conversão de alqueire para hectare nos três tipos.
 - **Auditoria:** editar uma fazenda e confirmar que cada campo alterado gerou registro com valor anterior, novo, autor e rótulo legível.
 - **Fluxo E2E (Playwright):** cadastrar fazenda → conferir demandas compatíveis → criar oportunidade → registrar venda → definir grupos de comissão → mover no funil → registrar atividade.
 - **A cada fase:** `pnpm dev` e exercitar o módulo no navegador, e `pnpm build` gerando os artefatos de produção sem erro.
