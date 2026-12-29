@@ -83,7 +83,7 @@ function VocabularyList({ vocabulary }: { vocabulary: VocabularyDefinition & { k
   const newLabel = `${byGender(vocabulary, 'Nova', 'Novo')} ${label.singular.toLowerCase()}`;
 
   const bagsField = FIELD_REGISTRY.crops.fields.traded_in_bags;
-  const tradedInBags = (entry: VocabularyEntry) => formatFieldValue(bagsField, String(entry.tradedInBags ?? false));
+  const tradedInBagsText = (entry: VocabularyEntry) => formatFieldValue(bagsField, String(entry.tradedInBags ?? false));
 
   const situation = (entry: VocabularyEntry) =>
     entry.active ? <Badge tone="success">Ativa</Badge> : <Badge>Inativa</Badge>;
@@ -145,7 +145,7 @@ function VocabularyList({ vocabulary }: { vocabulary: VocabularyDefinition & { k
                   },
                 ]
               : []),
-            ...(vocabulary.tradedInBags ? [{ key: 'tradedInBags', label: bagsField.label, render: tradedInBags }] : []),
+            ...(vocabulary.tradedInBags ? [{ key: 'tradedInBags', label: bagsField.label, render: tradedInBagsText }] : []),
             { key: 'active', label: 'Situação', render: situation },
             { key: 'actions', label: <span className="sr-only">Ações</span>, align: 'right', render: actions },
           ]}
@@ -156,7 +156,7 @@ function VocabularyList({ vocabulary }: { vocabulary: VocabularyDefinition & { k
                 vocabulary.tradedInBags ? (
                   <span className="flex flex-wrap items-center gap-2">
                     {situation(entry)}
-                    {bagsField.label}: {tradedInBags(entry)}
+                    {bagsField.label}: {tradedInBagsText(entry)}
                   </span>
                 ) : (
                   situation(entry)
