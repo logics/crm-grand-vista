@@ -16,7 +16,16 @@ import {
   toIsoDate,
 } from '../lib/date-range.js';
 import { useFieldControl, useFieldLabelId } from '../lib/field-control.js';
-import { type FieldSize, fieldFrameSurface, fieldSize, focusRing, frameInput, frameWithActions } from '../lib/styles.js';
+import {
+  calendarPanel,
+  type FieldSize,
+  fieldFrameSurface,
+  fieldSize,
+  focusRing,
+  frameAction,
+  frameInput,
+  frameWithActions,
+} from '../lib/styles.js';
 import { Calendar } from '../primitives/calendar.js';
 import { Popover, PopoverAnchor, PopoverContent } from '../primitives/popover.js';
 import { Icon } from './icon.js';
@@ -117,8 +126,9 @@ export function DateRangePicker({
 
   const inputs = useRef<Record<Side, HTMLInputElement | null>>({ from: null, to: null });
   // fechar descarta o que não foi confirmado: texto solto e início sem fim
-  const { open, setOpen, close, fieldRef, onKeyDown, onFieldBlur, contentProps } = useCalendarPopover({
+  const { open, setOpen, close, toggle, fieldRef, onKeyDown, onFieldBlur, contentProps } = useCalendarPopover({
     defaultOpen,
+    disabled,
     onBlur,
     discard: () => {
       setTexts(textsOf(value));
@@ -244,6 +254,7 @@ export function DateRangePicker({
               icon="x"
               label="Limpar período"
               size="sm"
+              className={frameAction}
               onClick={(event) => {
                 event.stopPropagation();
                 commit({});
@@ -253,15 +264,15 @@ export function DateRangePicker({
           )}
           <IconButton
             icon="calendar"
-            label="Abrir calendário"
+            label={open ? 'Fechar calendário' : 'Abrir calendário'}
             size="sm"
+            className={frameAction}
             disabled={disabled}
             aria-haspopup="dialog"
             aria-expanded={open}
             onClick={(event) => {
               event.stopPropagation();
-              if (open) close();
-              else setOpen(true);
+              toggle(event);
             }}
           />
         </div>
@@ -270,7 +281,10 @@ export function DateRangePicker({
         {...contentProps}
         align="start"
         aria-label="Escolher período"
-        className="flex w-auto p-0 max-mobile:max-w-[calc(100vw-var(--space-8))] max-mobile:flex-col"
+        className={cn(
+          calendarPanel,
+          'flex w-auto p-0 max-mobile:max-w-[calc(100vw-var(--space-8))] max-mobile:flex-col',
+        )}
       >
         {shortcuts.length > 0 && (
           <div

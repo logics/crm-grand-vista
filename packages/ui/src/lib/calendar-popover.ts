@@ -3,10 +3,13 @@ import { type FocusEvent, type KeyboardEvent, useRef, useState } from 'react';
 // O que o `DateInput` e o `DateRangePicker` têm em comum: um campo que se
 // digita, com o calendário num `Popover` ancorado nele. Digitar, clicar no
 // campo ou a seta para baixo abrem; o foco fica no campo, e só a seta para
-// baixo o leva ao calendário; Esc fecha e devolve o foco ao campo.
+// baixo o leva ao calendário; Esc fecha e devolve o foco ao campo. O botão do
+// calendário, acionado pelo teclado, abre já no dia. Desabilitado, não há
+// calendário aberto.
 
 export type CalendarPopoverOptions = {
   defaultOpen: boolean;
+  disabled?: boolean;
   /** Foco saiu do campo e do calendário (o "tocado" do React Hook Form). */
   onBlur?: () => void;
   /** Descarta o que ficou sem confirmar: o texto volta a mostrar o valor. */
@@ -15,8 +18,11 @@ export type CalendarPopoverOptions = {
   focusField: () => void;
 };
 
-export function useCalendarPopover({ defaultOpen, onBlur, discard, focusField }: CalendarPopoverOptions) {
-  const [open, setOpen] = useState(defaultOpen);
+export function useCalendarPopover({ defaultOpen, disabled, onBlur, discard, focusField }: CalendarPopoverOptions) {
+  const [wantsOpen, setOpen] = useState(defaultOpen);
+  // desabilitar fecha de vez: reabilitar não traz o calendário de volta
+  if (disabled && wantsOpen) setOpen(false);
+  const open = wantsOpen && !disabled;
   const fieldRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const focusCalendarOnOpen = useRef(false);
@@ -31,12 +37,23 @@ export function useCalendarPopover({ defaultOpen, onBlur, discard, focusField }:
     contentRef.current?.querySelector<HTMLButtonElement>('table button[tabindex="0"]')?.focus();
   };
 
+  const openOnCalendar = () => {
+    focusCalendarOnOpen.current = true;
+    setOpen(true);
+  };
+
+  /** Clique no botão do calendário: fecha o aberto; `detail` 0 é o Enter ou o Espaço. */
+  const toggle = (event: { detail: number }) => {
+    if (open) close();
+    else if (event.detail === 0) openOnCalendar();
+    else setOpen(true);
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== 'ArrowDown') return;
     event.preventDefault();
-    if (open) return focusCalendar();
-    focusCalendarOnOpen.current = true;
-    setOpen(true);
+    if (open) focusCalendar();
+    else openOnCalendar();
   };
 
   const onFieldBlur = (event: FocusEvent) => {
@@ -50,12 +67,16 @@ export function useCalendarPopover({ defaultOpen, onBlur, discard, focusField }:
     open,
     setOpen,
     close,
+    toggle,
     fieldRef,
     onKeyDown,
     onFieldBlur,
     /** Para o `PopoverContent` do calendário. */
     contentProps: {
       ref: contentRef,
+      // dentro de um diálogo, a trava de rolagem (no `document`) barraria a rolagem do calendário, que é portal
+      onWheel: (event: { stopPropagation: () => void }) => event.stopPropagation(),
+      onTouchMove: (event: { stopPropagation: () => void }) => event.stopPropagation(),
       // o calendário é um portal: o foco que sai de dentro dele não passa pela moldura
       onBlur: onFieldBlur,
       onOpenAutoFocus: (event: Event) => {

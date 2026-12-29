@@ -27,6 +27,33 @@ const day = (label: RegExp) =>
   screen.getByRole('button', { name: new RegExp(`(?:^|\\D)${label.source}`) });
 
 describe('DateRangePicker', () => {
+  it('desabilitar com o calendário aberto o fecha', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<DateRangePicker aria-label="Período" />);
+    await user.click(from());
+    rerender(<DateRangePicker aria-label="Período" disabled />);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('abrir pelo botão com o teclado leva o foco ao calendário, que o botão passa a fechar', async () => {
+    const user = userEvent.setup();
+    render(<DateRangePicker aria-label="Período" today={today} />);
+    screen.getByRole('button', { name: 'Abrir calendário' }).focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
+    await user.click(screen.getByRole('button', { name: 'Fechar calendário' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('o calendário rola dentro da altura livre, e o botão desabilitado não soma transparência', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<DateRangePicker aria-label="Período" />);
+    await user.click(from());
+    expect(screen.getByRole('dialog')).toHaveClass('max-h-(--radix-popover-content-available-height)');
+    rerender(<DateRangePicker aria-label="Período" disabled />);
+    expect(screen.getByRole('button', { name: 'Abrir calendário' })).toHaveClass('disabled:opacity-100');
+  });
+
   it('mostra início → fim no formato dd/mm/aaaa', () => {
     render(<DateRangePicker aria-label="Período" defaultValue={{ from: '2026-10-05', to: '2026-10-09' }} />);
     expect(from()).toHaveValue('05/10/2026');
