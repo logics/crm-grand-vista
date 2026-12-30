@@ -6,6 +6,8 @@ import {
   FIELD_REGISTRY,
   PRICING_MODES,
   PRICING_MODE_LABELS,
+  VALUATION_AREA_BASES,
+  VALUATION_AREA_BASIS_LABELS,
   VALUATION_BAGS_UNITS,
   VALUATION_BAGS_UNIT_LABELS,
   compareDecimal,
@@ -21,6 +23,7 @@ import {
   type PricingMode,
   type ReferralLink,
   type UpdateFarmInput,
+  type ValuationAreaBasis,
   type ValuationBagsUnit,
 } from '@crm/shared';
 import {
@@ -160,11 +163,17 @@ export function FarmFormPage() {
   return <FarmForm farm={farm.data} />;
 }
 
-type PricingFieldName = 'askingPrice' | 'valuationBags' | 'valuationBagsUnit' | 'valuationBagsAlqueireType' | 'valuationCropId';
+type PricingFieldName =
+  | 'askingPrice'
+  | 'valuationBags'
+  | 'valuationBagsUnit'
+  | 'valuationBagsAlqueireType'
+  | 'valuationAreaBasis'
+  | 'valuationCropId';
 
 const NO_PRICE = 'none';
 
-/** O bloco da precificação: as seis colunas, com nulo nas que não pertencem ao modo. */
+/** O bloco da precificação: as sete colunas, com nulo nas que não pertencem ao modo. */
 function pricingBlockOf(values: z.output<typeof farmFormSchema>) {
   const mode = values.pricingMode ?? null;
   const bags = mode === 'bags';
@@ -175,6 +184,7 @@ function pricingBlockOf(values: z.output<typeof farmFormSchema>) {
     valuationBagsUnit: bags ? (values.valuationBagsUnit ?? null) : null,
     valuationBagsAlqueireType:
       bags && values.valuationBagsUnit === 'per_alqueire' ? (values.valuationBagsAlqueireType ?? null) : null,
+    valuationAreaBasis: bags ? (values.valuationAreaBasis ?? 'total') : null,
     valuationCropId: bags ? (values.valuationCropId ?? null) : null,
   };
 }
@@ -190,6 +200,7 @@ function pricingChanged(farm: Farm, block: ReturnType<typeof pricingBlockOf>) {
     !sameDecimal(block.valuationBags, farm.valuationBags) ||
     block.valuationBagsUnit !== farm.valuationBagsUnit ||
     block.valuationBagsAlqueireType !== farm.valuationBagsAlqueireType ||
+    block.valuationAreaBasis !== farm.valuationAreaBasis ||
     block.valuationCropId !== (farm.valuationCrop?.id ?? null)
   );
 }
@@ -327,7 +338,10 @@ function FarmForm({ farm }: { farm: FarmDetail | null }) {
     const current = pricingFields.current;
     return pricingMode === 'brl'
       ? !!current.askingPrice?.value
-      : !!current.valuationBags?.value || !!current.valuationCropId?.value;
+      : !!current.valuationBags?.value ||
+          !!current.valuationCropId?.value ||
+          // A área total é o padrão; só a útil foi escolhida por alguém.
+          current.valuationAreaBasis?.value === 'usable';
   };
   const [matches, setMatches] = useState<FarmDuplicate[]>([]);
   const skipDuplicateCheck = useRef(false);
@@ -359,6 +373,7 @@ function FarmForm({ farm }: { farm: FarmDetail | null }) {
         valuationBags: _bags,
         valuationBagsUnit: _unit,
         valuationBagsAlqueireType: _type,
+        valuationAreaBasis: _basis,
         valuationCropId: _crop,
         ...base
       } = values;
@@ -589,6 +604,27 @@ function FarmForm({ farm }: { farm: FarmDetail | null }) {
           } satisfies EntityFormField<FormValues>,
         ]
       : []),
+    {
+      name: 'valuationAreaBasis',
+      label: fields.valuation_area_basis.label,
+      render: (field) => {
+        track('valuationAreaBasis', field.value, field.onChange);
+        return (
+          <Select value={field.value ?? 'total'} onValueChange={(value) => field.onChange(value as ValuationAreaBasis)}>
+            <SelectTrigger aria-label={fields.valuation_area_basis.label} onBlur={field.onBlur}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {VALUATION_AREA_BASES.map((basis) => (
+                <SelectItem key={basis} value={basis}>
+                  {VALUATION_AREA_BASIS_LABELS[basis]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        );
+      },
+    },
     {
       name: 'valuationCropId',
       label: fields.valuation_crop_id.label,
@@ -930,6 +966,7 @@ function FarmForm({ farm }: { farm: FarmDetail | null }) {
           valuationBags: farm?.valuationBags ?? null,
           valuationBagsUnit: farm?.valuationBagsUnit ?? null,
           valuationBagsAlqueireType: farm?.valuationBagsAlqueireType ?? null,
+          valuationAreaBasis: farm?.valuationAreaBasis ?? null,
           valuationCropId: farm?.valuationCrop?.id ?? null,
           owners: farm?.owners.map(({ contactId, isPrimary }) => ({ contactId, isPrimary })) ?? [],
           commercialStatusId: farm?.commercialStatus.id,

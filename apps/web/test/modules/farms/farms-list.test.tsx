@@ -47,6 +47,7 @@ const farm = (overrides = {}) => ({
   valuationBagsUnit: null,
   valuationBagsAlqueireType: null,
   valuationCrop: null,
+  valuationAreaBasis: null,
   aptitudes: [],
   crops: [],
   owners: [owner('Maria', true)],

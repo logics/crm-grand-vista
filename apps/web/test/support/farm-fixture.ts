@@ -14,6 +14,7 @@ export const farmDetail = (referralChain: unknown[] = [], overrides: Record<stri
   valuationBagsUnit: null,
   valuationBagsAlqueireType: null,
   valuationCrop: null,
+  valuationAreaBasis: null,
   priceDerivatives: { pricePerHectare: null, pricePerUsableHectare: null, bagsPerHectare: null },
   salesPotential: null,
   priority: null,

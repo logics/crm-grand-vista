@@ -20,6 +20,7 @@ const farm = (overrides = {}) => ({
   valuationBagsUnit: null,
   valuationBagsAlqueireType: null,
   valuationCrop: null,
+  valuationAreaBasis: null,
   priceDerivatives: { pricePerHectare: null, pricePerUsableHectare: null, bagsPerHectare: null },
   owners: [],
   referralChain: [],
@@ -88,7 +89,7 @@ describe('ficha da fazenda: preço', () => {
     expect(within(data).getByText('R$ 100.000,00')).toBeInTheDocument();
   });
 
-  it('em sacas: avaliação com o tipo de alqueire, cultura e sacas por hectare, sem valor em reais', async () => {
+  it('em sacas: avaliação com o tipo de alqueire e a base, cultura e sacas por hectare, sem valor em reais', async () => {
     const data = await open(
       farm({
         pricingMode: 'bags',
@@ -96,11 +97,14 @@ describe('ficha da fazenda: preço', () => {
         valuationBagsUnit: 'per_alqueire',
         valuationBagsAlqueireType: 'goiano',
         valuationCrop: { id: 'c1', name: 'Soja' },
+        valuationAreaBasis: 'total',
         priceDerivatives: { pricePerHectare: null, pricePerUsableHectare: null, bagsPerHectare: '1446.281' },
       }),
     );
 
-    expect(within(data).getByText('7.000 sacas por alqueire goiano')).toBeInTheDocument();
+    expect(within(data).getByText('7.000 sacas por alqueire goiano, sobre a área total')).toBeInTheDocument();
+    // O destaque do topo da ficha diz o mesmo, com a cultura.
+    expect(screen.getByText('7.000 sacas por alqueire goiano, sobre a área total · Soja')).toBeInTheDocument();
     expect(within(data).getByText('Soja')).toBeInTheDocument();
     expect(within(data).getByText('Sacas por hectare')).toBeInTheDocument();
     expect(within(data).getByText('1.446,28 sacas')).toBeInTheDocument();
