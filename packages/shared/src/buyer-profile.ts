@@ -10,7 +10,8 @@
 // mesma substituição completa: lista ausente é vazia.
 import { z } from 'zod';
 import { AREA_SCALE, MONEY_SCALE, compareDecimal } from './decimal.js';
-import { LEVELS, positiveDecimalSchema } from './farm.js';
+import { positiveDecimalSchema } from './decimal-schema.js';
+import { LEVELS } from './farm.js';
 import { type Uf, ufSchema } from './region.js';
 
 export const QUALIFICATION_LEVELS = ['cold', 'warm', 'hot', 'qualified'] as const;

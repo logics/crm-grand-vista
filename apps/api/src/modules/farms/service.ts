@@ -34,6 +34,7 @@ import {
   FARM_RESPONSIBLE_FORBIDDEN_MESSAGE,
   FARM_RESPONSIBLE_UNKNOWN_MESSAGE,
   FARM_STATUS_UNKNOWN_MESSAGE,
+  FARM_VALUATION_CROP_NOT_TRADED_IN_BAGS_MESSAGE,
   FARM_VALUATION_CROP_UNKNOWN_MESSAGE,
   FARM_TRADING_POST_UNKNOWN_MESSAGE,
   FARM_USABLE_AREA_EXCEEDS_TOTAL_MESSAGE,
@@ -488,8 +489,12 @@ async function referenceRejection(
   }
   if (valuationCropId && valuationCropId !== current?.valuationCropId) {
     // A FK de `crops` não passa pelo RLS: sem esta consulta (que passa), cultura de outra empresa seria aceita.
-    const [row] = await tx.select({ active: crops.active }).from(crops).where(eq(crops.id, valuationCropId));
+    const [row] = await tx
+      .select({ active: crops.active, tradedInBags: crops.tradedInBags })
+      .from(crops)
+      .where(eq(crops.id, valuationCropId));
     if (!row?.active) return { rejected: FARM_VALUATION_CROP_UNKNOWN_MESSAGE, field: 'valuationCropId' };
+    if (!row.tradedInBags) return { rejected: FARM_VALUATION_CROP_NOT_TRADED_IN_BAGS_MESSAGE, field: 'valuationCropId' };
   }
   return null;
 }

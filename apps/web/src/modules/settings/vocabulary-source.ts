@@ -1,9 +1,4 @@
-import {
-  type VocabularyKey,
-  type VocabularyOption,
-  type VocabularyOptionsPage,
-  vocabularyOptionsPageSchema,
-} from '@crm/shared';
+import { type VocabularyKey, type VocabularyOption, type VocabularyOptionsPage, vocabularyOptionsPageSchema } from '@crm/shared';
 import type { VocabularyPickerMode } from '@crm/ui';
 import { api } from '../../lib/api.js';
 
@@ -20,7 +15,18 @@ async function readPage(response: Response): Promise<VocabularyOptionsPage> {
   return vocabularyOptionsPageSchema.parse(await response.json());
 }
 
-export function searchVocabularyOptions(slug: string, key: VocabularyKey, mode: VocabularyPickerMode = 'form') {
+/** Recortes da busca além do modo; a hidratação dos ids gravados os ignora. */
+type OptionsFilter = {
+  /** Só em cultura: as negociadas em saca. */
+  tradedInBags?: boolean;
+};
+
+export function searchVocabularyOptions(
+  slug: string,
+  key: VocabularyKey,
+  mode: VocabularyPickerMode = 'form',
+  { tradedInBags }: OptionsFilter = {},
+) {
   return async (term: string, { signal, cursor }: SearchOptions): Promise<VocabularyOptionsPage> => {
     const response = await api.e[':tenant'].settings.vocabularies[':vocabulary'].options.$get(
       {
@@ -29,6 +35,7 @@ export function searchVocabularyOptions(slug: string, key: VocabularyKey, mode: 
           ...(term ? { q: term } : {}),
           ...(cursor ? { cursor } : {}),
           ...(mode === 'filter' ? { includeInactive: 'true' as const } : {}),
+          ...(tradedInBags ? { tradedInBags: 'true' as const } : {}),
         },
       },
       { init: { signal } },

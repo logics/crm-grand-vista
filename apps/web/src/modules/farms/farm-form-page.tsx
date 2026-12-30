@@ -597,6 +597,7 @@ function FarmForm({ farm }: { farm: FarmDetail | null }) {
         return (
           <VocabularyField
             vocabulary="crops"
+            tradedInBags
             aria-label={fields.valuation_crop_id.label}
             value={field.value ?? null}
             onChange={(entry) => field.onChange(entry?.id ?? null)}

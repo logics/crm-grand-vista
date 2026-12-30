@@ -1,12 +1,12 @@
 # Spec — Cotações
 
-> **Estado: confirmada pelo Romeu em 29/12/2026.** Pronta para implementar.
+> **Estado: confirmada pelo Romeu em 29/12/2026.** Pronta para implementar. Em 30/12/2026 o Romeu trocou a saca fixa de 60 kg pelo peso por cultura (P33).
 
 > **Leitura obrigatória:** `CLAUDE.md`, `CONTEXT.md` (seções "Área e unidades" e "Valores e impostos"; **Escopo de dados**, **Corretor responsável**), `docs/specs/modelo-de-dados.md` (convenções e seções 3 e 6), `docs/specs/fase-1-fundacao.md` (metadados de campo, histórico, padrão de listagem), `docs/specs/fase-1-configuracoes.md` (cadastros auxiliares, campos extras, semente, praça) e `docs/specs/fase-1-fazendas.md` (precificação, lista, ficha). Onde esta spec e a `fase-1-fazendas.md` divergirem sobre equivalente, filtro e ordenação por valor, vale esta (ver "O que muda em fazendas"). Esta spec é autossuficiente — não há histórico de conversa a recuperar.
 
-## Decisões confirmadas (P1 a P31)
+## Decisões confirmadas (P1 a P33)
 
-No corpo, **(P#)** aponta para a decisão que sustenta a regra. As demais decisões do Romeu estão em "Decisões que governam". O número 32 já foi usado (decisão 14): item novo começa em P33.
+No corpo, **(P#)** aponta para a decisão que sustenta a regra. As demais decisões do Romeu estão em "Decisões que governam". O número 32 já foi usado (decisão 14): item novo começa em P34.
 
 **Alerta**
 
@@ -51,7 +51,7 @@ No corpo, **(P#)** aponta para a decisão que sustenta a regra. As demais decis�
 - **P24. Avaliações já gravadas valem sobre a área total.**
 - **P25. Fazendas em reais existentes começam sem mostrar sacas.**
 - **P26. Avaliações em Pecuária, Cana ou Algodão são mantidas,** com aviso no lugar do valor em reais.
-- **P27. Culturas criadas pela empresa vêm marcadas como negociadas em saca** e podem ser desmarcadas.
+- **P27. Culturas criadas pela empresa vêm marcadas como negociadas em saca,** com 60 kg, e podem ser desmarcadas.
 - **P28. Gráfico, valor em data passada e importação de planilha ficam fora.**
 
 **Brasil inteiro**
@@ -59,6 +59,10 @@ No corpo, **(P#)** aponta para a decisão que sustenta a regra. As demais decis�
 - **P29. A UF da praça vai no nome** ("Rio Verde — GO", "Sorriso — MT"), por orientação na tela, sem campo novo.
 - **P30. Vale o horário de Brasília, em todo o país.**
 - **P31. Ficam os três tipos de alqueire atuais** (goiano ou mineiro 4,84 ha; paulista 2,42; do norte 2,72). Limites conhecidos em "Alqueire e saca pelo Brasil".
+
+**Peso da saca**
+
+- **P33. O peso da saca é definido por cultura: 60 kg por padrão, editável.** Depois que a cultura estiver em uso, o peso trava (ver "Peso da saca").
 
 **Abertas com a Grand Vista, sem travar a spec:** quais praças ela usa, em cada estado onde vende; se o preço lançado é o "disponível" ou o "balcão".
 
@@ -90,7 +94,7 @@ Na tela: "Cotações", "Preço da saca", "Base da avaliação", "Mostrar também
 1. A base da avaliação, área total ou útil, é escolhida por fazenda; o padrão é a total.
 2. Vale a cotação mais recente até hoje, da mesma cultura e praça, sempre com a data à vista. Não vence.
 3. Ícone de alerta só se a cotação for anterior ao último dia útil, que é o dia útil anterior a hoje (P1); mensagem se tiver mais de 30 dias.
-4. Só sacas de 60 kg.
+4. O peso da saca é da cultura: 60 kg por padrão, e trava com a cultura em uso (P33; substitui, em 30/12/2026, "só sacas de 60 kg").
 5. Cálculo nos dois sentidos já nesta entrega.
 6. A fazenda só aparece em sacas se o cadastro dela definir isso e a cultura. Sem cultura padrão da empresa.
 7. O corretor escolhe a cultura que quiser e também pode visualizar em outras.
@@ -115,28 +119,29 @@ Na tela: "Cotações", "Preço da saca", "Base da avaliação", "Mostrar também
 
 ### `crop_quotes` (nova, ticket 3)
 
-| Coluna                                        | Tipo                                       | Regra                                |
-| --------------------------------------------- | ------------------------------------------ | ------------------------------------ |
-| `id`, `tenant_id`, `created_at`, `updated_at` | convenções                                 |                                      |
-| `crop_id`                                     | uuid NOT NULL → `crops` `RESTRICT`         |                                      |
-| `trading_post_id`                             | uuid NOT NULL → `trading_posts` `RESTRICT` |                                      |
-| `quote_date`                                  | date NOT NULL                              | dia civil, sem hora                  |
-| `price_per_bag`                               | numeric(16,2) NOT NULL                     | reais por saca de 60 kg; `CHECK > 0` |
+| Coluna                                        | Tipo                                       | Regra                                                 |
+| --------------------------------------------- | ------------------------------------------ | ----------------------------------------------------- |
+| `id`, `tenant_id`, `created_at`, `updated_at` | convenções                                 |                                                       |
+| `crop_id`                                     | uuid NOT NULL → `crops` `RESTRICT`         |                                                       |
+| `trading_post_id`                             | uuid NOT NULL → `trading_posts` `RESTRICT` |                                                       |
+| `quote_date`                                  | date NOT NULL                              | dia civil, sem hora                                   |
+| `price_per_bag`                               | numeric(16,2) NOT NULL                     | reais por saca, no peso da cultura (P33); `CHECK > 0` |
 
 - `UNIQUE (tenant_id, crop_id, trading_post_id, quote_date)`.
 - Índice `(tenant_id, crop_id, trading_post_id, quote_date DESC)` para a vigente e `(tenant_id, quote_date DESC, id)` para a lista.
 - RLS por `tenant_id` com `tenantIsolationPolicy()`. `FORCE ROW LEVEL SECURITY` e os grants do `crm_app` são acrescentados à mão no fim da migration.
 - Sem coluna de origem (manual ou automática): ela nasce com o ticket 12, com default, sem retrabalho.
 
-### `crops` (coluna nova, ticket 1)
+### `crops` (colunas novas, ticket 1)
 
-| Coluna           | Tipo                                  | Regra                     |
-| ---------------- | ------------------------------------- | ------------------------- |
-| `traded_in_bags` | boolean NOT NULL DEFAULT `true` (P27) | cultura negociada em saca |
+| Coluna           | Tipo                                     | Regra                                       |
+| ---------------- | ---------------------------------------- | ------------------------------------------- |
+| `traded_in_bags` | boolean NOT NULL DEFAULT `true` (P27)    | cultura negociada em saca                   |
+| `bag_weight_kg`  | numeric(6,2) NOT NULL DEFAULT `60` (P33) | peso da saca da cultura, em kg; `CHECK > 0` |
 
-A migration cria a coluna e põe `false` em Pecuária, Cana-de-açúcar e Algodão nas empresas existentes. Compara por `normalize_text`, em laço por empresa com `set_config('app.tenant_id', …)`, porque o RLS é forçado também para o dono (padrão de `0019_contacts_seed.sql`). Empresa que renomeou a cultura não é alcançada: ela fica marcada, e se desmarca na tela.
+A migration (uma só) cria as colunas e põe `false` em Pecuária, Cana-de-açúcar e Algodão nas empresas existentes. Compara por `normalize_text`, em laço por empresa com `set_config('app.tenant_id', …)`, porque o RLS é forçado também para o dono (padrão de `0019_contacts_seed.sql`). Empresa que renomeou a cultura não é alcançada: ela fica marcada, e se desmarca na tela.
 
-`TENANT_SEED.crops` deixa de ser lista de nomes e passa a `{ name, tradedInBags }`; `apps/api/src/provisioning/tenant-seed.ts` acompanha.
+`TENANT_SEED.crops` deixa de ser lista de nomes e passa a `{ name, tradedInBags }`; `apps/api/src/provisioning/tenant-seed.ts` acompanha. O peso não vai na semente: toda cultura nasce com o default do banco.
 
 ### `farms` (colunas novas, tickets 5 e 8)
 
@@ -151,7 +156,7 @@ A migration cria a coluna e põe `false` em Pecuária, Cana-de-açúcar e Algod�
 
 ### Metadados de campo
 
-`crop_quotes` entra inteira em `FIELD_REGISTRY` ("Cotação", feminino): "Cultura", "Praça", "Data" (`date`) e "Preço da saca" (`money`). `crops.traded_in_bags`: "Negociada em saca" (`boolean`, feminino). `farms.valuation_area_basis`: "Base da avaliação" (Área total / Área útil). `farms.bags_display_crop_id`: "Mostrar em sacas de".
+`crop_quotes` entra inteira em `FIELD_REGISTRY` ("Cotação", feminino): "Cultura", "Praça", "Data" (`date`) e "Preço da saca" (`money`). `crops.traded_in_bags`: "Negociada em saca" (`boolean`, feminino). `crops.bag_weight_kg`: "Peso da saca" (`number`). `farms.valuation_area_basis`: "Base da avaliação" (Área total / Área útil). `farms.bags_display_crop_id`: "Mostrar em sacas de".
 
 ### Divergências encontradas entre o que existe e esta entrega
 
@@ -159,7 +164,7 @@ A migration cria a coluna e põe `false` em Pecuária, Cana-de-açúcar e Algod�
 | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | `farms_pricing_check` proíbe cultura no modo reais                                                | coluna própria para a cultura de exibição                                      |
 | Não há base da avaliação; a avaliação não diz sobre qual área vale                                | `valuation_area_basis`                                                         |
-| `crops` não tem sinalizador, e a semente é lista de nomes                                         | `traded_in_bags` e semente com a marcação                                      |
+| `crops` não tem sinalizador, e a semente é lista de nomes                                         | `traded_in_bags`, `bag_weight_kg` e semente com a marcação                     |
 | `checkPricing` e `pricingColumns` só conhecem os campos atuais de preço                           | passam a conhecer os dois campos novos                                         |
 | Filtro e ordenação por valor só enxergam o modo `brl`                                             | expressão comparável em reais (ticket 11)                                      |
 | Descrição de `configuracoes.gerenciar` não cita cotações                                          | descrição atualizada; a sincronização do catálogo a leva ao banco              |
@@ -199,6 +204,24 @@ A empresa pode ter centenas de praças sem mudar de tela nem de rota (decisão 1
 - Marcar de uma vez todas as praças de um estado: não há filtro por UF da praça.
 - Uma praça com mais de 500 municípios.
 - O lançamento, que é de uma cotação por vez (P12): o trabalho diário cresce com o número de praças. O lançamento em lote é etapa futura, sem ticket; a busca automática é o ticket 12.
+
+### Peso da saca
+
+- Cada cultura tem o seu (P33). Nasce com 60 kg, o padrão de soja, milho e café; arroz no Sul, por exemplo, se cadastra com 50. É maior que zero, com até duas casas.
+- **Em uso** é a cultura da avaliação de alguma fazenda da empresa. Conta toda fazenda, em qualquer status, inclusive a que está fora do escopo de quem edita. Com `crop_quotes` (#252), ter cotação também é uso, conferida no mesmo ponto (`modules/settings/crop-bag-weight.ts`).
+- Mudar o peso de cultura em uso é **409**, com o motivo na mensagem. Enviar o mesmo peso passa, e nome e marcação seguem editáveis. Desmarcar não apaga o peso.
+- O que conta é o uso atual: se nenhuma fazenda (nem cotação) usa mais a cultura, o peso volta a poder mudar. Não há histórico de peso; a mudança fica no `audit_log`.
+- A conferência do uso vem depois do bloqueio da linha da cultura (`FOR UPDATE`), que conflita com o bloqueio que a FK toma ao gravar fazenda ou cotação. Assim, um salvamento em curso é contado.
+- A cultura de exibição (P4) não trava por si: sem cotação não há número que o peso mude, e com cotação a trava já vale.
+- No diálogo, a dica do campo é "Não muda enquanto houver fazenda avaliada nesta cultura.", e a recusa completa a mensagem com o peso gravado ("Volte para 60 kg para salvar o resto.").
+- O campo aceita ponto ou vírgula como decimal e não arredonda: texto que não é um peso de até duas casas ("50 kg", "49..5", "1.000", "50.555") fica no campo, com "Peso da saca inválido.", e nada é enviado.
+
+Para os próximos tickets:
+
+- **A cotação é o preço da saca no peso da cultura.** As fórmulas de "Cálculo" não mudam: avaliação e cotação usam a mesma saca.
+- **As telas de cotação e de equivalente escrevem o peso** junto do preço ("saca de 60 kg", "saca de 50 kg").
+- **A trava passa a contar cotações** (#252).
+- **A busca automática (#261) converte o preço da fonte para o peso da cultura:** preço da fonte × peso da cultura ÷ peso da saca da fonte.
 
 ### Cotação
 
@@ -309,7 +332,7 @@ total        = 48.000.000 ÷ 120                  = 400.000 sacas
 por alqueire = 48.000.000 × 4,84 ÷ (120 × 1.000) = 1.936,00 sacas por alqueire goiano
 ```
 
-**Sacas de uma cultura para sacas de outra** (P5, P6): total em reais pela cultura da avaliação ÷ preço da saca da outra cultura. Exige as duas cotações, na mesma praça.
+**Sacas de uma cultura para sacas de outra** (P5, P6): total em reais pela cultura da avaliação ÷ preço da saca da outra cultura. Exige as duas cotações, na mesma praça. O resultado é em sacas da outra cultura, no peso dela.
 
 **Arredondamento (P18).** Cada número sai de uma única divisão, com numerador e denominador exatos, e arredonda só no fim: reais em 2 casas, total de sacas em 0, sacas por área em 2. Nenhum número parte de outro já arredondado, em especial de `bagsPerHectare`.
 
@@ -345,7 +368,7 @@ O código aceita três alqueires, e esta spec não cria outro (P31). As medidas 
 - **Do norte:** dividir por 2,72 em vez de 2,7225 aumenta o total em cerca de 0,09%, perto de R$ 92 mil em R$ 100 milhões. A medida já serve à conversão de áreas, então corrigi-la afeta mais que as cotações.
 - **Baiano:** até existir o tipo, a avaliação se lança em sacas **por hectare**, que vale em qualquer estado. Lançar como goiano dobraria o valor.
 - O pré-preenchimento é o padrão da empresa, não o do estado da fazenda. O corretor confere o tipo no formulário.
-- **Saca:** 60 kg para soja, milho e café no país todo. Cultura vendida em outro peso, como o arroz no Sul (em geral 50 kg), precisa ser desmarcada, porque nasce marcada (P27) e daria valor errado; a tela diz "saca de 60 kg".
+- **Saca:** o peso é da cultura (P33). Soja, milho e café usam 60 kg no país todo; cultura vendida em outro peso, como o arroz no Sul (em geral 50 kg), se cadastra com o dela. Toda cultura nasce com 60 kg: o peso se confere antes do uso, porque depois trava.
 
 ### Vender fora do Brasil
 
@@ -359,7 +382,7 @@ São dois casos, e só o primeiro está no escopo atual (decisão 14).
 | --------------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------- |
 | Município e região                | a fazenda exige município do IBGE; filtros, regiões do comprador e matching usam município e UF | definir como localizar a fazenda               |
 | Moeda                             | todo valor é em reais, sem dizer a moeda                                                        | definir a moeda e como comparar valores        |
-| Unidades                          | hectare no banco, alqueire na entrada, saca de 60 kg                                            | o hectare continua servindo; definir as demais |
+| Unidades                          | hectare no banco, alqueire na entrada, saca da cultura                                          | o hectare continua servindo; definir as demais |
 | Praça e cotação                   | a praça só atende municípios do IBGE                                                            | definir a praça e a fonte de cotação           |
 | Feriados e fuso                   | feriados nacionais e horário de Brasília                                                        | definir os que valem                           |
 | Documentos e impostos             | categorias como CAR e CCIR, impostos brasileiros                                                | definir os que valem                           |
@@ -409,11 +432,11 @@ DELETE /:id           → 204         (configuracoes.gerenciar)
 GET    /:id/history   → 200 histórico padrão   (vínculo, P8)
 ```
 
-`Quote = { id, crop: { id, name }, tradingPost: { id, name }, quoteDate, pricePerBag, createdAt, updatedAt }`. Data em `YYYY-MM-DD`; preço em texto decimal.
+`Quote = { id, crop: { id, name, bagWeightKg }, tradingPost: { id, name }, quoteDate, pricePerBag, createdAt, updatedAt }`. Data em `YYYY-MM-DD`; preço em texto decimal.
 
 O 409 da repetição traz `existing: { id, pricePerBag }` (P10), na forma já usada no documento repetido de contato. `dateFrom` maior que `dateTo` é 400. O corpo do `PATCH` com outro campo é 400, não ignorado em silêncio.
 
-**Configurações** (`/e/:tenant/settings`, ticket 1): entradas de `crops` ganham `tradedInBags`, aceito no `POST` e no `PATCH`; em outro cadastro é 400. `GET /vocabularies/crops/options` aceita `tradedInBags=true`; `ids` continua hidratando qualquer entrada gravada. A FK de `crop_quotes` ganha o rótulo "cotações" na mensagem de cadastro em uso, junto com a tabela (ticket 3).
+**Configurações** (`/e/:tenant/settings`, ticket 1): entradas de `crops` ganham `tradedInBags` e `bagWeightKg` (texto decimal, maior que zero, até duas casas; omitido, 60 na criação e o gravado na edição), aceitos no `POST` e no `PATCH`; em outro cadastro são 400. Mudar o peso de cultura em uso é 409 (P33). `GET /vocabularies/crops/options` aceita `tradedInBags=true`; `ids` continua hidratando qualquer entrada gravada. A FK de `crop_quotes` ganha o rótulo "cotações" na mensagem de cadastro em uso, junto com a tabela (ticket 3).
 
 **Fazendas** (`/e/:tenant/farms`): `valuationAreaBasis` no ticket 5, `priceEquivalent` no 6, os sinais do alerta no 7, `bagsDisplayCropId` no 8 e `/equivalent` no 9.
 
@@ -427,7 +450,7 @@ POST   /, PATCH /:id                → aceitam valuationAreaBasis e bagsDisplay
 PriceEquivalent = {
   brl:  { total, perHectare, perUsableHectare | null, perAlqueire | null } | null      // modo bags
   bags: { crop: { id, name }, total, perHectare, perUsableHectare | null, perAlqueire | null } | null
-  quotes: [{ crop, tradingPost, quoteDate, pricePerBag, beforePreviousBusinessDay, ageInDays }]
+  quotes: [{ crop: { id, name, bagWeightKg }, tradingPost, quoteDate, pricePerBag, beforePreviousBusinessDay, ageInDays }]
   unavailable: { reason, crop | null, tradingPost | null } | null
 } | null
 ```
@@ -443,18 +466,18 @@ Em `/equivalent`: 404 para fazenda fora do escopo ou de outra empresa; 400 para 
 **`apps/web`, `modules/quotes`** (ticket 3; correção, exclusão, histórico e "Editar a existente" no ticket 4):
 
 - Item **Cotações** em `NAVIGATION`, depois de Fazendas, ícone `trending-up`, sem permissão exigida (P8). Página em `/e/<tenant>/quotes`, filha de `TENANT_PAGES_ROUTE_ID`, com `useTenantQuery`.
-- Lista com `DataTable` e `Pagination`: Data, Cultura, Praça, Preço da saca. Filtros de cultura, praça e período na URL (P13), com `VocabularyField` no modo filtro e `DateRangePicker`, mais a busca "Buscar praça ou cultura". O seletor de praça busca no servidor e pagina; nunca carrega todas de uma vez. A coluna e as opções mostram o nome completo, com a UF que ele traz (P29).
-- "Lançar cotação" abre o diálogo com cultura (só negociadas em saca), praça, data (hoje por padrão, por `businessDateOf`, não pelo fuso do aparelho; P30) e preço (`MoneyInput`). Depois de salvar, "Salvar e lançar outra" mantém praça e data e limpa cultura e preço (P12).
+- Lista com `DataTable` e `Pagination`: Data, Cultura, Praça, Preço da saca. O preço vem com o peso da cultura (P33). Filtros de cultura, praça e período na URL (P13), com `VocabularyField` no modo filtro e `DateRangePicker`, mais a busca "Buscar praça ou cultura". O seletor de praça busca no servidor e pagina; nunca carrega todas de uma vez. A coluna e as opções mostram o nome completo, com a UF que ele traz (P29).
+- "Lançar cotação" abre o diálogo com cultura (só negociadas em saca), praça, data (hoje por padrão, por `businessDateOf`, não pelo fuso do aparelho; P30) e preço (`MoneyInput`), com o peso da saca da cultura escolhida escrito junto (P33). Depois de salvar, "Salvar e lançar outra" mantém praça e data e limpa cultura e preço (P12).
 - No 409, o diálogo mostra o preço já lançado e o botão "Editar a existente", que abre a edição dela (P10).
 - Editar mostra cultura, praça e data sem edição (P11). Excluir usa `ConfirmDialog`. Os botões se escondem com `useCan('configuracoes.gerenciar')`.
 - Vazio: "Nenhuma cotação lançada" para quem lança, com o botão; sem o botão para os demais.
 
-**`modules/settings`** (ticket 1): o diálogo de Cultura ganha "Negociada em saca de 60 kg", e a tabela, a coluna correspondente. No diálogo de Praça, o nome ganha a orientação "Inclua a UF, como em Sorriso — MT. Há nomes repetidos entre estados." (P29).
+**`modules/settings`** (ticket 1): o diálogo de Cultura ganha a caixa "Negociada em saca" e, com ela marcada, o campo "Peso da saca" (sufixo kg, 60 na cultura nova); a recusa da trava aparece no campo. A tabela ganha a coluna "Negociada em saca", que na cultura marcada mostra o peso ("Sim, 60 kg") (P33). No diálogo de Praça, o nome ganha a orientação "Inclua a UF, como em Sorriso — MT. Há nomes repetidos entre estados." (P29).
 
 **`modules/farms`, formulário e ficha** (tickets 5 a 9):
 
 - **Formulário, seção Precificação.** Em sacas: "Base da avaliação" (Área total / Área útil), com a total escolhida. Em reais: "Mostrar também em sacas" e, ligada, a cultura, obrigatória (P4). Os seletores oferecem só culturas negociadas em saca. A confirmação de troca de modo já existente cobre os campos novos. O formulário não calcula equivalente.
-- **Ficha.** O valor informado em destaque e, abaixo, o equivalente com cultura, praça, data e preço da saca (P19, P20). A avaliação diz a base: "7.000 sacas por alqueire goiano, sobre a área total".
+- **Ficha.** O valor informado em destaque e, abaixo, o equivalente com cultura, praça, data e preço da saca (P19, P20), com o peso da saca (P33). A avaliação diz a base: "7.000 sacas por alqueire goiano, sobre a área total".
 - **Ver em outra cultura** (P5, P6): seletor junto do equivalente. A escolha fica só no estado da tela, com o rótulo "Visualizando em Milho" e a volta para a cultura do cadastro.
 - **Alertas** (P22): ícone `alert-triangle` com texto acessível "Atenção: a cotação mais recente de Soja em Rio Verde — GO é de 03/09/2026." O texto traz a data e não fala em dia útil: num feriado local (P2) ou no fim da noite em outro fuso (P30), a frase "anterior ao último dia útil" poderia não ser verdade para quem lê. Acima de 30 dias, a mensagem "Cotação de {cultura} de {data}, com mais de 30 dias. O valor pode estar desatualizado."
 
@@ -470,20 +493,20 @@ Substitui, na `fase-1-fazendas.md`: a ficha sem equivalente para sacas; o filtro
 
 Doze tickets, divisão aprovada pelo Romeu. "Parte" marca o critério que se completa em mais de um ticket; o que cabe a cada um está abaixo da tabela.
 
-| Ticket                                                                | Fatia                                                                                                                                                | Bloqueado por                   | Critérios                                                                                                          |
-| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| **1. Marcar as culturas negociadas em saca e orientar a UF na praça** | `crops.traded_in_bags`, migration e semente; marcação e orientação da UF em Configurações; opções só com as marcadas; avaliação nova restrita a elas | nenhum                          | 11, 12, 30 (parte), 50, 51 (parte), 56                                                                             |
-| **2. Preparação: campo de data única no Design System**               | `DateInput` em `packages/ui`, com story                                                                                                              | nenhum                          | só os gerais; o uso é provado no 3                                                                                 |
-| **3. Lançar e consultar cotações**                                    | `crop_quotes`, módulo `quotes` com leitura e lançamento, `businessDateOf`, menu, lista com filtros, busca e ordenação, diálogo de lançamento         | 1, 2                            | 1 (parte), 2, 3, 4, 6 (parte), 7 (parte), 8, 9 (parte), 10, 13, 14 (parte), 15 (parte), 20, 49, 51 (parte), 57, 58 |
-| **4. Corrigir e excluir cotação, com histórico**                      | `PATCH`, `DELETE` e histórico; edição só do preço, exclusão com confirmação e "Editar a existente"                                                   | 3                               | 1 (parte), 5, 6 (parte), 7 (parte), 9 (parte), 14 (parte), 15 (parte)                                              |
-| **5. Base da avaliação: área total ou útil**                          | `valuation_area_basis` e migration; campo no formulário e base escrita na ficha                                                                      | nenhum                          | 29 (parte), 32 (parte), 34 (parte), 35 (parte)                                                                     |
-| **6. Valor em reais na ficha da fazenda em sacas**                    | cálculo puro de sacas para reais, cotação vigente, `priceEquivalent` no detalhe, valores e avisos na ficha                                           | 1, 4, 5                         | 16 (parte), 17, 19, 26, 27, 28, 31, 36 (parte), 52, 59, 60, 63 (parte)                                             |
-| **7. Alerta de cotação antiga na ficha**                              | feriados e último dia útil, sinais do alerta na API, `QuoteAlert` com story, ícone e mensagem na ficha                                               | 6                               | 21 a 25, 36 (parte), 53, 54                                                                                        |
-| **8. Fazenda em reais também em sacas**                               | `bags_display_crop_id` e migration; opção no formulário; cálculo puro de reais para sacas; valores na ficha                                          | 6                               | 16 (parte), 29 (parte), 30 (parte), 32 (parte), 34 (parte), 35 (parte), 61, 62, 63 (parte)                         |
-| **9. Ver a fazenda em outra cultura**                                 | `/equivalent`, conversão entre culturas e seletor na ficha                                                                                           | 7, 8                            | 16 (parte), 18, 33, 36 (parte)                                                                                     |
-| **10. Valor em reais na lista e no cartão**                           | vigentes da página numa consulta só, `priceEquivalent` no item, coluna e `FarmCard` com o ícone                                                      | 7                               | 43, 44                                                                                                             |
-| **11. Filtrar e ordenar fazendas pelo valor em reais**                | valor comparável em SQL, filtro, ordenação e aviso                                                                                                   | 10                              | 37 a 42, 45, 48 (caminho completo), 55                                                                             |
-| **12. Busca automática diária das cotações**                          | cotação do dia trazida por tarefa diária, com cobertura nacional; o lançamento manual continua como reserva                                          | 4 e a contratação do fornecedor | nenhum numerado aqui: precisa de spec própria antes do código                                                      |
+| Ticket                                                                | Fatia                                                                                                                                                                               | Bloqueado por                   | Critérios                                                                                                              |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| **1. Marcar as culturas negociadas em saca e orientar a UF na praça** | `crops.traded_in_bags` e `bag_weight_kg`, migration e semente; marcação, peso, trava e orientação da UF em Configurações; opções só com as marcadas; avaliação nova restrita a elas | nenhum                          | 11, 12, 30 (parte), 50, 51 (parte), 56, 64 a 66                                                                        |
+| **2. Preparação: campo de data única no Design System**               | `DateInput` em `packages/ui`, com story                                                                                                                                             | nenhum                          | só os gerais; o uso é provado no 3                                                                                     |
+| **3. Lançar e consultar cotações**                                    | `crop_quotes`, módulo `quotes` com leitura e lançamento, `businessDateOf`, menu, lista com filtros, busca e ordenação, diálogo de lançamento                                        | 1, 2                            | 1 (parte), 2, 3, 4, 6 (parte), 7 (parte), 8, 9 (parte), 10, 13, 14 (parte), 15 (parte), 20, 49, 51 (parte), 57, 58, 67 |
+| **4. Corrigir e excluir cotação, com histórico**                      | `PATCH`, `DELETE` e histórico; edição só do preço, exclusão com confirmação e "Editar a existente"                                                                                  | 3                               | 1 (parte), 5, 6 (parte), 7 (parte), 9 (parte), 14 (parte), 15 (parte)                                                  |
+| **5. Base da avaliação: área total ou útil**                          | `valuation_area_basis` e migration; campo no formulário e base escrita na ficha                                                                                                     | nenhum                          | 29 (parte), 32 (parte), 34 (parte), 35 (parte)                                                                         |
+| **6. Valor em reais na ficha da fazenda em sacas**                    | cálculo puro de sacas para reais, cotação vigente, `priceEquivalent` no detalhe, valores e avisos na ficha                                                                          | 1, 4, 5                         | 16 (parte), 17, 19, 26, 27, 28, 31, 36 (parte), 52, 59, 60, 63 (parte)                                                 |
+| **7. Alerta de cotação antiga na ficha**                              | feriados e último dia útil, sinais do alerta na API, `QuoteAlert` com story, ícone e mensagem na ficha                                                                              | 6                               | 21 a 25, 36 (parte), 53, 54                                                                                            |
+| **8. Fazenda em reais também em sacas**                               | `bags_display_crop_id` e migration; opção no formulário; cálculo puro de reais para sacas; valores na ficha                                                                         | 6                               | 16 (parte), 29 (parte), 30 (parte), 32 (parte), 34 (parte), 35 (parte), 61, 62, 63 (parte)                             |
+| **9. Ver a fazenda em outra cultura**                                 | `/equivalent`, conversão entre culturas e seletor na ficha                                                                                                                          | 7, 8                            | 16 (parte), 18, 33, 36 (parte)                                                                                         |
+| **10. Valor em reais na lista e no cartão**                           | vigentes da página numa consulta só, `priceEquivalent` no item, coluna e `FarmCard` com o ícone                                                                                     | 7                               | 43, 44                                                                                                                 |
+| **11. Filtrar e ordenar fazendas pelo valor em reais**                | valor comparável em SQL, filtro, ordenação e aviso                                                                                                                                  | 10                              | 37 a 42, 45, 48 (caminho completo), 55                                                                                 |
+| **12. Busca automática diária das cotações**                          | cotação do dia trazida por tarefa diária, com cobertura nacional; o lançamento manual continua como reserva                                                                         | 4 e a contratação do fornecedor | nenhum numerado aqui: precisa de spec própria antes do código                                                          |
 
 **O que cabe a cada ticket nos critérios em parte:**
 
@@ -600,13 +623,23 @@ Acrescentados depois; cada um pertence ao ticket indicado. A conta está em "Cá
 62. **Integração (ticket 8):** na fazenda do 61, o detalhe devolve `bags.perAlqueire` pelo alqueire padrão da empresa; quando ela exibe em hectare, `perAlqueire` é nulo e os demais valores não mudam (P19).
 63. **Front (API falsa; em sacas no ticket 6, em reais no ticket 8):** a ficha escreve o tipo do alqueire de exibição ("por alqueire paulista"), mesmo com a avaliação em goiano; com `perAlqueire` nulo, a linha não aparece (P19).
 
+### Peso da saca (critérios)
+
+Acrescentados depois (P33); 64 a 66 são do ticket 1, e 67, do ticket 3.
+
+64. **Integração:** `bagWeightKg` cria e edita em Cultura, com o histórico no `audit_log`; omitido, a cultura nasce com 60; zero, negativo ou três casas é 400; em outro cadastro é 400. A migration deixa 60 nas culturas existentes e o banco recusa zero e negativo.
+65. **Integração:** mudar o peso de cultura usada na avaliação de qualquer fazenda é 409 e nada é gravado; o mesmo peso, o nome e a marcação passam; na corrida entre trocar o peso e salvar uma fazenda, uma transação espera a outra.
+66. **Front (API falsa):** o peso aparece só com "Negociada em saca" marcada, com 60 na cultura nova; o `PATCH` só o leva se mudou; a recusa da trava aparece no campo, com o peso gravado; o texto que o campo não lê barra o envio, por clique ou Enter; a lista mostra o peso das marcadas.
+67. **Integração (ticket 3):** mudar o peso de cultura com cotação é 409.
+
 ## Fora de escopo
 
-- **Busca automática diária (ticket 12) — só esboço.** Bloqueada até haver fornecedor contratado, e precisa de spec própria antes do código. Uma tarefa periódica da API (ADR 0006), empresa por empresa, traria a cotação do dia das culturas marcadas e das praças em uso. O custo é da Grand Vista. A cobertura precisa ser **nacional**, e a fonte pode ser **mais de uma**, se nenhuma cobrir sozinha as praças e culturas em uso. **Em aberto:** o fornecedor ou fornecedores; a cobertura de cada um por estado e por cultura; o contrato e o que ele permite; a correspondência entre as praças da empresa e as de cada fonte, inclusive nomes repetidos entre estados; qual fonte vale quando duas divergem, e se todas informam o mesmo tipo de preço (disponível ou balcão); a praça que nenhuma fonte cobre; o horário (o executor atual roda por intervalo, não por hora marcada); e o que prevalece quando já há lançamento manual. O manual continua como reserva quando a busca falhar. Depende também do ticket 4.
+- **Busca automática diária (ticket 12) — só esboço.** Bloqueada até haver fornecedor contratado, e precisa de spec própria antes do código. Uma tarefa periódica da API (ADR 0006), empresa por empresa, traria a cotação do dia das culturas marcadas e das praças em uso. O preço da fonte é convertido para o peso da saca de cada cultura (P33). O custo é da Grand Vista. A cobertura precisa ser **nacional**, e a fonte pode ser **mais de uma**, se nenhuma cobrir sozinha as praças e culturas em uso. **Em aberto:** o fornecedor ou fornecedores; a cobertura de cada um por estado e por cultura; o contrato e o que ele permite; a correspondência entre as praças da empresa e as de cada fonte, inclusive nomes repetidos entre estados; qual fonte vale quando duas divergem, e se todas informam o mesmo tipo de preço (disponível ou balcão); a praça que nenhuma fonte cobre; o horário (o executor atual roda por intervalo, não por hora marcada); e o que prevalece quando já há lançamento manual. O manual continua como reserva quando a busca falhar. Depende também do ticket 4.
 - **Lançamento de cotações em lote**, várias de uma vez: etapa futura. Nesta entrega lança-se uma por vez (P12)
 - **Fazenda no exterior**, com moeda, unidades e regras de fora: etapa futura, com spec própria (decisão 14)
 - Gráfico de evolução, valor da fazenda em data passada e importação por planilha (P28)
-- Arroba, tonelada e saca de outro peso
+- Arroba e tonelada como unidade
+- Peso de saca diferente por praça ou por fazenda, e histórico de peso (P33)
 - Cotação sugerida de outra praça ou média entre praças (P16)
 - Cadastro de feriados estaduais e municipais (P2)
 - Fuso por praça ou por usuário (P30)

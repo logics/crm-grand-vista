@@ -76,7 +76,7 @@ Forma comum: `name` text, `display_order` int NOT NULL DEFAULT 0, `active` boole
 
 | Tabela | Fase | Observação |
 |---|---|---|
-| `aptitudes`, `crops`, `lead_sources`, `document_categories`, `trading_posts`, `payment_methods`, `contact_classifications`, `purchase_profiles` | 1 | Forma comum, sem significado de sistema, ordem alfabética. `crops` ganha `traded_in_bags` boolean com `fase-1-cotacoes`: só cultura negociada em saca de 60 kg serve de referência à avaliação e recebe cotação |
+| `aptitudes`, `crops`, `lead_sources`, `document_categories`, `trading_posts`, `payment_methods`, `contact_classifications`, `purchase_profiles` | 1 | Forma comum, sem significado de sistema, ordem alfabética. `crops` ganha, com `fase-1-cotacoes`, `traded_in_bags` boolean (só cultura negociada em saca serve de referência à avaliação e recebe cotação) e `bag_weight_kg` numeric(6,2), o peso da saca, 60 por padrão e travado com a cultura em uso |
 | `trading_post_municipalities` | 1 | `trading_post_id` → `trading_posts` ON DELETE CASCADE, `municipality_ibge_code` → `municipalities`. UNIQUE `(tenant_id, municipality_ibge_code)`: um município é atendido por no máximo uma praça da empresa. É de onde a fazenda recebe a **sugestão** de praça |
 | `activity_types` | 3 | Forma comum, ordem alfabética. Nasce com a agenda |
 | `commercial_statuses` | 1 | `system_meaning` NOT NULL CHECK `('available','negotiating','sold','suspended','inactive')`. Ordem manual. `inactive` ("Desativada") entra com `fase-1-fazendas`: só fazenda desativada pode ser excluída |
