@@ -542,7 +542,7 @@ describe('fazendas', () => {
     });
   });
 
-  describe('base da avaliação (#254)', () => {
+  describe('base da avaliação (critérios 29, 32 e 34)', () => {
     const detailOf = async (id: string) => (await (await read(`/${id}`)).json()) as FarmBody;
     const latestChanges = async (id: string) =>
       ((await (await read(`/${id}/history`)).json()) as HistoryBody).entries[0]!.changes;
