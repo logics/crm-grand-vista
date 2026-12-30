@@ -274,7 +274,7 @@ describe('marcação de cultura negociada em saca', () => {
     await user.click(await screen.findByRole('button', { name: 'Editar Soja' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Editar cultura' });
-    expect(dialog).toHaveAccessibleDescription('Informe o nome e se a cultura é negociada em saca.');
+    expect(dialog).toHaveAccessibleDescription('Informe o nome, se a cultura é negociada em saca e o peso da saca.');
   });
 
   it('a cultura nova traz 60 kg no campo do peso, que some com a caixa desmarcada', async () => {
@@ -285,7 +285,7 @@ describe('marcação de cultura negociada em saca', () => {
     await user.click(await screen.findByRole('button', { name: 'Nova cultura' }));
     await user.type(await screen.findByRole('textbox', { name: /Nome/ }), 'Sorgo');
     expect(weight()).toHaveValue('60');
-    expect(weight()).toHaveAccessibleDescription('Trava depois que a cultura for usada na avaliação de uma fazenda.');
+    expect(weight()).toHaveAccessibleDescription('Não muda enquanto houver fazenda avaliada nesta cultura.');
     expect(screen.getByRole('dialog')).toHaveTextContent('kg');
     await user.click(bags());
     noWeight();
@@ -364,21 +364,86 @@ describe('marcação de cultura negociada em saca', () => {
     expect(writes).toEqual([]);
   });
 
-  it('a recusa da trava aparece no campo do peso, com o diálogo aberto', async () => {
+  // Sem o peso gravado na mensagem, quem só queria o nome não saberia como salvá-lo.
+  it('a recusa da trava aparece no campo do peso, com o peso gravado e o diálogo aberto', async () => {
     const message = 'O peso da saca não pode mudar: há fazenda avaliada em sacas desta cultura.';
     stubMarking(() => json({ error: { code: 'conflict', message } }, 409));
     renderApp(LIST_PATH);
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole('button', { name: 'Editar Soja' }));
+    await user.click(await screen.findByRole('button', { name: 'Editar Arroz' }));
     await retype(user, '50');
     await save(user);
 
-    await waitFor(() => expect(weight()).toHaveAccessibleDescription(message));
+    await waitFor(() => expect(weight()).toHaveAccessibleDescription(`${message} Volte para 49,5\u00a0kg para salvar o resto.`));
     expect(weight()).toBeInvalid();
     expect(weight()).toHaveFocus();
     expect(screen.getByRole('textbox', { name: /Nome/ })).not.toBeInvalid();
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  // O formulário ainda tem o último peso legível: sem a barreira, gravaria um número que ninguém digitou.
+  const unreadable = ['50 kg', '49..5', '1.000', '50.555'];
+  const invalid = 'Peso da saca inválido.';
+  const submitBy = async (user: ReturnType<typeof userEvent.setup>, way: string) =>
+    way === 'Enter' ? user.keyboard('{Enter}') : save(user);
+  const pasteWeight = async (user: ReturnType<typeof userEvent.setup>, text: string) => {
+    await user.clear(weight());
+    await user.paste(text);
+  };
+
+  describe.each(['Salvar', 'Enter'])('texto que o peso não lê, enviado por %s', (way) => {
+    it.each(unreadable)('na edição, "%s" fica no campo com o erro e nada é enviado', async (text) => {
+      const { writes, user } = await openEdit('Soja');
+
+      await pasteWeight(user, text);
+      await submitBy(user, way);
+
+      await waitFor(() => expect(weight()).toHaveAccessibleDescription(invalid));
+      expect(weight()).toBeInvalid();
+      expect(weight()).toHaveValue(text.replaceAll('.', ','));
+      expect(writes).toEqual([]);
+    });
+
+    it.each(unreadable)('na criação, "%s" fica no campo com o erro e nada é enviado', async (text) => {
+      const writes = stubMarking();
+      renderApp(LIST_PATH);
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Nova cultura' }));
+      await user.type(await screen.findByRole('textbox', { name: /Nome/ }), 'Sorgo');
+
+      await pasteWeight(user, text);
+      await submitBy(user, way);
+
+      await waitFor(() => expect(weight()).toHaveAccessibleDescription(invalid));
+      expect(writes).toEqual([]);
+    });
+  });
+
+  // Voltar ao número que já estava no formulário não dispara mudança: o erro sai pela leitura do texto.
+  it('corrigido o texto, o erro sai e o envio passa', async () => {
+    const { writes, user } = await openEdit('Soja');
+
+    await retype(user, '60 kg');
+    await save(user);
+    await waitFor(() => expect(weight()).toHaveAccessibleDescription(invalid));
+    await user.type(weight(), '{Backspace}{Backspace}{Backspace}');
+
+    expect(weight()).not.toBeInvalid();
+    await save(user);
+    await waitFor(() => expect(writes).toEqual([{ method: 'PATCH', body: { name: 'Soja' } }]));
+  });
+
+  it('o texto ilegível some com a caixa desmarcada e não barra o envio', async () => {
+    const { writes, user } = await openEdit('Arroz');
+
+    await retype(user, '50 kg');
+    await user.click(bags());
+    await user.click(bags());
+    expect(weight()).toHaveValue('49,5');
+    await save(user);
+
+    await waitFor(() => expect(writes).toEqual([{ method: 'PATCH', body: { name: 'Arroz' } }]));
   });
 });
 

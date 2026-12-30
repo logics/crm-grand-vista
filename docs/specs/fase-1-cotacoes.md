@@ -213,6 +213,8 @@ A empresa pode ter centenas de praças sem mudar de tela nem de rota (decisão 1
 - O que conta é o uso atual: se nenhuma fazenda (nem cotação) usa mais a cultura, o peso volta a poder mudar. Não há histórico de peso; a mudança fica no `audit_log`.
 - A conferência do uso vem depois do bloqueio da linha da cultura (`FOR UPDATE`), que conflita com o bloqueio que a FK toma ao gravar fazenda ou cotação. Assim, um salvamento em curso é contado.
 - A cultura de exibição (P4) não trava por si: sem cotação não há número que o peso mude, e com cotação a trava já vale.
+- No diálogo, a dica do campo é "Não muda enquanto houver fazenda avaliada nesta cultura.", e a recusa completa a mensagem com o peso gravado ("Volte para 60 kg para salvar o resto.").
+- O campo aceita ponto ou vírgula como decimal e não arredonda: texto que não é um peso de até duas casas ("50 kg", "49..5", "1.000", "50.555") fica no campo, com "Peso da saca inválido.", e nada é enviado.
 
 Para os próximos tickets:
 
@@ -627,7 +629,7 @@ Acrescentados depois (P33); 64 a 66 são do ticket 1, e 67, do ticket 3.
 
 64. **Integração:** `bagWeightKg` cria e edita em Cultura, com o histórico no `audit_log`; omitido, a cultura nasce com 60; zero, negativo ou três casas é 400; em outro cadastro é 400. A migration deixa 60 nas culturas existentes e o banco recusa zero e negativo.
 65. **Integração:** mudar o peso de cultura usada na avaliação de qualquer fazenda é 409 e nada é gravado; o mesmo peso, o nome e a marcação passam; na corrida entre trocar o peso e salvar uma fazenda, uma transação espera a outra.
-66. **Front (API falsa):** o peso aparece só com "Negociada em saca" marcada, com 60 na cultura nova; o `PATCH` só o leva se mudou; a recusa da trava aparece no campo; a lista mostra o peso das marcadas.
+66. **Front (API falsa):** o peso aparece só com "Negociada em saca" marcada, com 60 na cultura nova; o `PATCH` só o leva se mudou; a recusa da trava aparece no campo, com o peso gravado; o texto que o campo não lê barra o envio, por clique ou Enter; a lista mostra o peso das marcadas.
 67. **Integração (ticket 3):** mudar o peso de cultura com cotação é 409.
 
 ## Fora de escopo

@@ -1,9 +1,11 @@
 import {
   compareDecimal,
   createVocabularyEntrySchema,
+  CROP_BAG_WEIGHT_INVALID_MESSAGE,
   CROP_BAG_WEIGHT_LOCKED_MESSAGE,
   DEFAULT_BAG_WEIGHT_KG,
   FIELD_REGISTRY,
+  formatFieldValue,
   type CreateVocabularyEntryInput,
   type VocabularyDefinition,
   type VocabularyEntry,
@@ -32,6 +34,7 @@ import {
   SelectValue,
 } from '@crm/ui';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useRef } from 'react';
 import { Controller, useForm, useWatch, type Control } from 'react-hook-form';
 import { useTenantSlug } from '../../shell/tenant-query.js';
 import { resolveMunicipalityItems, searchMunicipalities } from '../municipalities/municipality-source.js';
@@ -52,6 +55,7 @@ interface VocabularyEntryDialogProps {
 }
 
 const cropFields = FIELD_REGISTRY.crops.fields;
+const resolveEntry = zodResolver(createVocabularyEntrySchema);
 
 /** Campo extra da praça: os municípios que ela atende, guardados como códigos IBGE. */
 function ServedMunicipalitiesField({ control, error }: { control: Control<CreateVocabularyEntryInput>; error?: string }) {
@@ -78,15 +82,23 @@ function ServedMunicipalitiesField({ control, error }: { control: Control<Create
 }
 
 export function VocabularyEntryDialog({ entry, vocabulary, title, onClose, onSubmit }: VocabularyEntryDialogProps) {
+  const weightUnreadable = useRef(false);
   const {
     register,
     control,
     handleSubmit,
     setError,
     resetField,
+    clearErrors,
     formState: { errors, isSubmitting, dirtyFields },
   } = useForm<CreateVocabularyEntryInput>({
-    resolver: zodResolver(createVocabularyEntrySchema),
+    // Com o texto do peso ilegível o formulário ainda guarda o último número: sem isto, gravaria esse.
+    resolver: async (values, context, options) => {
+      const result = await resolveEntry(values, context, options);
+      if (!weightUnreadable.current || !values.tradedInBags) return result;
+      const bagWeightKg = { type: 'validate', message: CROP_BAG_WEIGHT_INVALID_MESSAGE };
+      return { values: {}, errors: { ...result.errors, bagWeightKg } };
+    },
     defaultValues: {
       name: entry?.name ?? '',
       systemMeaning: entry?.systemMeaning,
@@ -104,7 +116,7 @@ export function VocabularyEntryDialog({ entry, vocabulary, title, onClose, onSub
   const tradedInBags = useWatch({ control, name: 'tradedInBags' });
   // O leitor de tela anuncia o que o diálogo edita: nos cadastros com campo extra, não é só o nome.
   const description = vocabulary.tradedInBags
-    ? 'Informe o nome e se a cultura é negociada em saca.'
+    ? 'Informe o nome, se a cultura é negociada em saca e o peso da saca.'
     : vocabulary.servedMunicipalities
       ? 'Informe o nome e os municípios atendidos.'
       : 'Informe o nome da entrada.';
@@ -134,7 +146,10 @@ export function VocabularyEntryDialog({ entry, vocabulary, title, onClose, onSub
     } catch (failure) {
       const message = failure instanceof Error ? failure.message : 'Não foi possível salvar. Tente de novo.';
       if (message === CROP_BAG_WEIGHT_LOCKED_MESSAGE) {
-        setError('bagWeightKg', { message }, { shouldFocus: true });
+        // Devolvido o peso gravado, ele não vai no pedido e o resto é salvo.
+        const saved = formatFieldValue(cropFields.bag_weight_kg, entry?.bagWeightKg ?? DEFAULT_BAG_WEIGHT_KG);
+        const back = `Volte para ${saved}\u00a0kg para salvar o resto.`;
+        setError('bagWeightKg', { message: `${message} ${back}` }, { shouldFocus: true });
         return;
       }
       // O erro toma o lugar da dica no `Field`; no nome repetido, a orientação é justamente a saída.
@@ -148,7 +163,7 @@ export function VocabularyEntryDialog({ entry, vocabulary, title, onClose, onSub
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
-        <form noValidate onSubmit={submit}>
+        <form noValidate onSubmit={submit} className="contents">
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription className="sr-only">{description}</DialogDescription>
@@ -207,7 +222,10 @@ export function VocabularyEntryDialog({ entry, vocabulary, title, onClose, onSub
                       onCheckedChange={(checked) => {
                         field.onChange(checked === true);
                         // O campo do peso some: o que foi digitado nele não pode barrar o envio.
-                        if (checked !== true) resetField('bagWeightKg');
+                        if (checked !== true) {
+                          weightUnreadable.current = false;
+                          resetField('bagWeightKg');
+                        }
                       }}
                     />
                   </Field>
@@ -218,7 +236,7 @@ export function VocabularyEntryDialog({ entry, vocabulary, title, onClose, onSub
               <Field
                 label={cropFields.bag_weight_kg.label}
                 required
-                hint="Trava depois que a cultura for usada na avaliação de uma fazenda."
+                hint="Não muda enquanto houver fazenda avaliada nesta cultura."
                 error={errors.bagWeightKg?.message}
               >
                 <Controller
@@ -234,6 +252,11 @@ export function VocabularyEntryDialog({ entry, vocabulary, title, onClose, onSub
                       value={field.value ?? null}
                       onChange={field.onChange}
                       onBlur={field.onBlur}
+                      onUnreadableChange={(unreadable) => {
+                        weightUnreadable.current = unreadable;
+                        // Voltar ao número de antes não dispara mudança: o erro sai daqui.
+                        if (!unreadable) clearErrors('bagWeightKg');
+                      }}
                     />
                   )}
                 />

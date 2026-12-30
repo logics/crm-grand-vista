@@ -168,15 +168,17 @@ export const servedMunicipalitiesSchema = z
 export const DEFAULT_BAG_WEIGHT_KG = '60';
 
 /** Recusa da troca de peso da cultura já usada: o que foi informado em sacas mudaria de valor. */
-export const CROP_BAG_WEIGHT_LOCKED_MESSAGE =
-  'O peso da saca não pode mudar: há fazenda avaliada em sacas desta cultura.';
+export const CROP_BAG_WEIGHT_LOCKED_MESSAGE = 'O peso da saca não pode mudar: há fazenda avaliada em sacas desta cultura.';
+
+/** Peso que não é número, ou que passa do que a coluna guarda; o diálogo a usa no texto que o campo não lê. */
+export const CROP_BAG_WEIGHT_INVALID_MESSAGE = 'Peso da saca inválido.';
 
 /** Quilos como o `numeric(6,2)` aceita, maior que zero. */
 const bagWeightSchema = positiveDecimalSchema(
   4,
   2,
   'Informe o peso da saca.',
-  'Peso da saca inválido.',
+  CROP_BAG_WEIGHT_INVALID_MESSAGE,
   'O peso da saca deve ser maior que zero.',
 );
 
@@ -214,8 +216,7 @@ export const reorderVocabularySchema = z.object({ ids: z.array(z.uuid()) });
 export type ReorderVocabularyInput = z.infer<typeof reorderVocabularySchema>;
 
 /** Recusa da reordenação cuja lista não é exatamente a das entradas do cadastro. */
-export const VOCABULARY_REORDER_MISMATCH_MESSAGE =
-  'A lista precisa ter todas as entradas do cadastro, cada uma uma só vez.';
+export const VOCABULARY_REORDER_MISMATCH_MESSAGE = 'A lista precisa ter todas as entradas do cadastro, cada uma uma só vez.';
 
 /** Recusa da reordenação de cadastro alfabético. */
 export const VOCABULARY_NOT_MANUAL_MESSAGE = 'Este cadastro é ordenado por nome e não pode ser reordenado.';
@@ -275,7 +276,10 @@ export const VOCABULARY_OPTIONS_MAX_PAGE_SIZE = 100;
  */
 export const vocabularyOptionsQuerySchema = z.object({
   q: z.string().trim().max(VOCABULARY_NAME_MAX_LENGTH).optional(),
-  cursor: z.string().regex(/^\d{1,9}$/, 'Cursor inválido.').optional(),
+  cursor: z
+    .string()
+    .regex(/^\d{1,9}$/, 'Cursor inválido.')
+    .optional(),
   limit: z.coerce.number().int().min(1).max(VOCABULARY_OPTIONS_MAX_PAGE_SIZE).default(VOCABULARY_OPTIONS_PAGE_SIZE),
   includeInactive: z
     .enum(['true', 'false'])
@@ -344,8 +348,7 @@ export function lastActiveMeaningMessage(vocabulary: VocabularyDefinition, meani
 
 export const VOCABULARY_NAME_TAKEN_MESSAGE = 'Já existe uma entrada com esse nome.';
 export const VOCABULARY_NAME_TAKEN_INACTIVE_MESSAGE = 'Já existe uma entrada inativa com esse nome; reative-a.';
-export const VOCABULARY_IN_USE_MESSAGE =
-  'Esta entrada está em uso. Desative-a para que não apareça em novos cadastros.';
+export const VOCABULARY_IN_USE_MESSAGE = 'Esta entrada está em uso. Desative-a para que não apareça em novos cadastros.';
 
 export const VOCABULARY_MUNICIPALITIES_UNEXPECTED_MESSAGE = 'Este cadastro não tem municípios atendidos.';
 export const VOCABULARY_TRADED_IN_BAGS_UNEXPECTED_MESSAGE = 'Este cadastro não tem marcação de saca.';
