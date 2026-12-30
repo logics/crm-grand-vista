@@ -43,6 +43,7 @@ import {
   type AlqueireType,
   type ContactFarm,
   type PricingMode,
+  type ValuationAreaBasis,
   type ValuationBagsUnit,
   type CreateFarmInput,
   type FarmOwnerInput,
@@ -197,6 +198,8 @@ async function serialize(tx: Transaction, rows: readonly FarmRow[]): Promise<Far
     valuationBagsUnit: row.valuationBagsUnit as ValuationBagsUnit | null,
     valuationBagsAlqueireType: row.valuationBagsAlqueireType as AlqueireType | null,
     valuationCrop: row.valuationCropId ? (valuationCropById.get(row.valuationCropId) ?? null) : null,
+    // Avaliação sem base (gravada pelo release anterior) vale sobre a área total; fora de sacas não há base.
+    valuationAreaBasis: row.pricingMode === 'bags' ? ((row.valuationAreaBasis as ValuationAreaBasis | null) ?? 'total') : null,
     priceDerivatives: priceDerivatives({
       pricingMode: row.pricingMode as PricingMode | null,
       askingPrice: row.askingPrice,
@@ -499,7 +502,7 @@ async function referenceRejection(
   return null;
 }
 
-/** As seis colunas da precificação: as que não pertencem ao modo vão nulas. */
+/** As sete colunas da precificação: as que não pertencem ao modo vão nulas. */
 function pricingColumns(input: CreateFarmInput | UpdateFarmInput) {
   const mode = input.pricingMode ?? null;
   const bags = mode === 'bags';
@@ -511,6 +514,7 @@ function pricingColumns(input: CreateFarmInput | UpdateFarmInput) {
     valuationBagsAlqueireType:
       bags && input.valuationBagsUnit === 'per_alqueire' ? (input.valuationBagsAlqueireType ?? null) : null,
     valuationCropId: bags ? (input.valuationCropId ?? null) : null,
+    valuationAreaBasis: bags ? (input.valuationAreaBasis ?? 'total') : null,
   };
 }
 
@@ -715,13 +719,29 @@ export async function updateFarm(
 
   // Um `change_id` por save: a fazenda e as junções vão no mesmo histórico.
   const writes = auditedWrites(tx, actor);
-  // O modo manda no bloco: com ele no corpo, as seis colunas são regravadas num save só.
-  const { pricingMode, askingPrice, valuationBags, valuationBagsUnit, valuationBagsAlqueireType, valuationCropId, ...rest } =
-    fields;
+  // O modo manda no bloco: com ele no corpo, as sete colunas são regravadas num save só.
+  const {
+    pricingMode,
+    askingPrice,
+    valuationBags,
+    valuationBagsUnit,
+    valuationBagsAlqueireType,
+    valuationCropId,
+    valuationAreaBasis,
+    ...rest
+  } = fields;
   const set: Partial<typeof farms.$inferInsert> = {
     ...rest,
     ...(pricingMode !== undefined &&
-      pricingColumns({ pricingMode, askingPrice, valuationBags, valuationBagsUnit, valuationBagsAlqueireType, valuationCropId })),
+      pricingColumns({
+        pricingMode,
+        askingPrice,
+        valuationBags,
+        valuationBagsUnit,
+        valuationBagsAlqueireType,
+        valuationCropId,
+        valuationAreaBasis,
+      })),
   };
   const [updated] = Object.keys(set).length === 0 ? [current] : await writes.update(farms, set, eq(farms.id, id));
   if (!updated) return null;

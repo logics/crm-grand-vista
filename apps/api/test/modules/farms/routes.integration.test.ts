@@ -45,6 +45,7 @@ interface FarmBody {
   valuationBagsUnit: 'per_hectare' | 'per_alqueire' | null;
   valuationBagsAlqueireType: 'goiano' | 'paulista' | 'norte' | null;
   valuationCrop: { id: string; name: string } | null;
+  valuationAreaBasis: 'total' | 'usable' | null;
   priceDerivatives: { pricePerHectare: string | null; pricePerUsableHectare: string | null; bagsPerHectare: string | null };
 }
 
@@ -538,6 +539,87 @@ describe('fazendas', () => {
       expect((await patch(farm.id, bagsPricing())).status).toBe(200);
 
       expect(((await (await read(`/${farm.id}/history`)).json()) as HistoryBody).entries.length).toBe(before);
+    });
+  });
+
+  describe('base da avaliação (#254)', () => {
+    const detailOf = async (id: string) => (await (await read(`/${id}`)).json()) as FarmBody;
+    const latestChanges = async (id: string) =>
+      ((await (await read(`/${id}/history`)).json()) as HistoryBody).entries[0]!.changes;
+
+    it('em sacas com a base omitida grava área total; a informada é a gravada', async () => {
+      const omitted = await created(validBody(bagsPricing()));
+      const usable = await created(validBody(bagsPricing({ valuationAreaBasis: 'usable' })));
+
+      expect((await detailOf(omitted.id)).valuationAreaBasis).toBe('total');
+      expect((await detailOf(usable.id)).valuationAreaBasis).toBe('usable');
+      expect(await latestChanges(omitted.id)).toContainEqual({ field: 'Base da avaliação', from: null, to: 'Área total' });
+    });
+
+    it.each([
+      ['sem preço', {}],
+      ['em reais', { pricingMode: 'brl', askingPrice: '10' }],
+    ])('em fazenda %s é 400 no campo, no POST e no PATCH', async (_label, pricing) => {
+      const farm = await created();
+      const post = await create(validBody({ ...pricing, valuationAreaBasis: 'total' }));
+      const update = await patch(farm.id, { pricingMode: null, ...pricing, valuationAreaBasis: 'total' });
+
+      for (const response of [post, update]) {
+        expect(response.status).toBe(400);
+        expect(JSON.stringify(await response.json())).toContain('valuationAreaBasis');
+      }
+    });
+
+    it('PATCH da base sem o modo é 400 no modo', async () => {
+      const farm = await created(validBody(bagsPricing()));
+
+      const response = await patch(farm.id, { valuationAreaBasis: 'usable' });
+
+      expect(response.status).toBe(400);
+      expect(JSON.stringify(await response.json())).toContain('pricingMode');
+      expect((await detailOf(farm.id)).valuationAreaBasis).toBe('total');
+    });
+
+    it('alterar a base aparece no histórico, e trocar de modo a limpa', async () => {
+      const farm = await created(validBody(bagsPricing()));
+
+      await patch(farm.id, bagsPricing({ valuationAreaBasis: 'usable' }));
+      expect(await latestChanges(farm.id)).toEqual([{ field: 'Base da avaliação', from: 'Área total', to: 'Área útil' }]);
+
+      const inReais = await patch(farm.id, { pricingMode: 'brl', askingPrice: '10' });
+      expect(await inReais.json()).toMatchObject({ pricingMode: 'brl', valuationAreaBasis: null });
+      expect(await latestChanges(farm.id)).toContainEqual({ field: 'Base da avaliação', from: 'Área útil', to: null });
+
+      // De volta a sacas, a base anterior não volta: vale o padrão.
+      const back = await patch(farm.id, bagsPricing());
+      expect(await back.json()).toMatchObject({ valuationAreaBasis: 'total' });
+      const none = await patch(farm.id, { pricingMode: null });
+      expect(await none.json()).toMatchObject({ pricingMode: null, valuationAreaBasis: null });
+    });
+
+    // Linhas que só o release anterior grava: ele não conhece a coluna.
+    it('lê avaliação sem base como área total e ignora a base de fazenda que não está em sacas', async () => {
+      const bags = await created(validBody(bagsPricing()));
+      const reais = await created(validBody({ pricingMode: 'brl', askingPrice: '10' }));
+      await db.withTenant(tenant.id, async (tx) => {
+        await tx.update(farms).set({ valuationAreaBasis: null }).where(eq(farms.id, bags.id));
+        await tx.update(farms).set({ valuationAreaBasis: 'usable' }).where(eq(farms.id, reais.id));
+      });
+
+      expect((await detailOf(bags.id)).valuationAreaBasis).toBe('total');
+      expect((await detailOf(reais.id)).valuationAreaBasis).toBeNull();
+    });
+
+    it('o corretor responsável altera a base; o corretor de outra fazenda recebe 404', async () => {
+      const farm = await created(validBody({ ...bagsPricing(), responsibleUserId: users.broker.id }));
+      const change = bagsPricing({ valuationAreaBasis: 'usable' });
+
+      expect((await patch(farm.id, change, cookies.otherBroker)).status).toBe(404);
+      expect((await detailOf(farm.id)).valuationAreaBasis).toBe('total');
+
+      const response = await patch(farm.id, change, cookies.broker);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ valuationAreaBasis: 'usable' });
     });
   });
 
