@@ -1,4 +1,5 @@
 import { type FocusEvent, type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 // O que o `DatePicker` e o `DateRangePicker` têm em comum: um campo que se
 // digita, com o calendário num `Popover` ancorado nele. Digitar, clicar no
@@ -38,14 +39,21 @@ export function useCalendarPopover({ defaultOpen, disabled, onBlur, discard, foc
   }, [open]);
 
   const focusCalendar = () => {
-    contentRef.current?.querySelector<HTMLButtonElement>('table button[tabindex="0"]')?.focus();
+    const panel = contentRef.current;
+    // com a lista de anos ou de meses aberta (`DatePicker`), os dias ficam invisíveis embaixo dela
+    const target =
+      panel?.querySelector<HTMLButtonElement>('[data-calendar-list] [role="grid"] button[tabindex="0"]') ??
+      panel?.querySelector<HTMLButtonElement>('table button[tabindex="0"]');
+    target?.focus();
   };
 
   const openOnCalendar = () => {
     // ainda montado (na animação de saída), o `onOpenAutoFocus` não vem: o dia é focado já
-    if (contentRef.current) focusCalendar();
-    else focusCalendarOnOpen.current = true;
-    setOpen(true);
+    const mounted = contentRef.current !== null;
+    if (!mounted) focusCalendarOnOpen.current = true;
+    // `flushSync`: o que a abertura troca no painel (a lista volta aos dias) sai antes de o foco entrar
+    flushSync(() => setOpen(true));
+    if (mounted) focusCalendar();
   };
 
   /** Clique no botão do calendário: fecha o aberto; `detail` 0 é o Enter ou o Espaço. */

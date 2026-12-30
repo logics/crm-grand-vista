@@ -79,6 +79,15 @@ export const frameWithActions = 'flex items-center gap-4 rounded-input pl-5 pr-2
 /** Botão dentro da moldura: desabilitado, quem apaga é a moldura; somar as duas transparências some com o glifo. */
 export const frameAction = 'disabled:opacity-100';
 
+/** Título do mês no calendário, que abre a lista de anos, e o título das listas que volta dela. */
+export const calendarTitle = `relative inline-flex h-control-height-sm cursor-pointer items-center gap-2 rounded-pill px-4 text-sm font-medium capitalize text-text-heading transition-control hover:bg-surface-hover ${focusRing}`;
+
+/** Ano ou mês na grade do calendário: a mesma pílula do dia, na largura da coluna. */
+export const calendarCell = `inline-flex h-control-height-sm w-full cursor-pointer items-center justify-center rounded-pill text-sm capitalize transition-control hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-45 ${focusRing}`;
+
+/** O ano ou o mês marcado, com o preenchimento do dia escolhido. */
+export const calendarCellMarked = 'bg-brand-primary text-brand-on-primary hover:bg-brand-primary-hover';
+
 /** Painel do calendário: não passa da altura livre da janela (celular deitado), rola dentro. */
 export const calendarPanel = 'max-h-(--radix-popover-content-available-height) overflow-y-auto';
 

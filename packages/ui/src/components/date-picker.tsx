@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { useCalendarPopover } from '../lib/calendar-popover.js';
 import { cn } from '../lib/cn.js';
 import {
@@ -32,6 +33,7 @@ import {
   frameInput,
   frameWithActions,
 } from '../lib/styles.js';
+import { CalendarCaption, type DateList, monthStart, OpenDateList, YearMonthList } from '../lib/year-month-list.js';
 import { Calendar } from '../primitives/calendar.js';
 import { Popover, PopoverAnchor, PopoverContent } from '../primitives/popover.js';
 import { IconButton } from './icon-button.js';
@@ -59,6 +61,10 @@ import { IconButton } from './icon-button.js';
 // apontado, mas não é apagado; mudar `min` ou `max` só refaz a marca e o motivo,
 // e o texto recusado que passa a servir fica marcado até ser confirmado ou
 // editado. Desabilitado não informa motivo nem guarda texto recusado.
+//
+// Para uma data distante, o título do mês abre no mesmo painel a lista de anos,
+// o ano leva aos meses e o mês volta aos dias (`year-month-list.tsx`). Só o dia
+// muda o valor.
 //
 // O texto recusado não está no valor: o `reset` de um formulário em que o valor
 // já era `null` não o alcança. Para limpar o campo, troque a `key` dele.
@@ -105,6 +111,9 @@ export type DatePickerProps = Pick<
 const emptyToNull = (value: string | null) => (value === '' ? null : value);
 const textOf = (value: string | null) => formatDisplayDate(value ?? undefined);
 const firstDay = new Date(1900, 0, 1);
+const calendarComponents = { CaptionLabel: CalendarCaption };
+// os dias do próprio mês: os vizinhos, que completam as semanas, ficam de fora
+const monthDay = 'td:not([data-outside]) > button';
 
 /** O dia que o texto diz, se ele serve; senão, o motivo. */
 function readText(text: string, outOfBounds: Matcher[]): { date: string | null; problem: DatePickerProblem | null } {
@@ -146,6 +155,8 @@ export function DatePicker({
   const [shownMonth, setMonth] = useState<Date>();
   /** Falso enquanto se digita: a data incompleta ainda não é erro. */
   const [settled, setSettled] = useState(true);
+  /** A lista de anos ou de meses, no lugar dos dias; `null` mostra os dias. */
+  const [list, setList] = useState<DateList | null>(null);
   const [synced, setSynced] = useState(value);
   /** O último valor que o campo entregou ou recebeu de fora. */
   const [delivered, setDelivered] = useState(value);
@@ -217,6 +228,32 @@ export function DatePicker({
     focusField: focusInput,
   });
 
+  // o calendário reabre sempre nos dias. A lista só sai na abertura: tirá-la no fechamento trocaria a
+  // tela durante a animação de saída e levaria o foco dela para o `body`
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) setList(null);
+  }
+  const panelRef = useRef<HTMLDivElement>(null);
+  const month = shownMonth ?? selected ?? emptyMonth;
+  const firstYear = first.getFullYear();
+  // sem `max`, dez anos além de hoje ou do ano mostrado (o ano vai até 9999, que é o que `aaaa` escreve)
+  const lastYear = last ? last.getFullYear() : Math.min(9999, Math.max(today.getFullYear(), month.getFullYear(), firstYear) + 10);
+
+  /** Volta aos dias, no mês pedido, com o foco no dia escolhido ou no primeiro que se pode escolher. */
+  const showDays = (next?: Date) => {
+    flushSync(() => {
+      if (next) setMonth(next);
+      setList(null);
+    });
+    const panel = panelRef.current;
+    const day =
+      panel?.querySelector<HTMLButtonElement>(`${monthDay}[data-selected-single]:not(:disabled)`) ??
+      panel?.querySelector<HTMLButtonElement>(`${monthDay}:not(:disabled)`);
+    day?.focus();
+  };
+
   // comparado com o último entregue: o `value` de um formulário que demora pode estar atrasado
   const deliver = (date: string | null) => {
     if (date === delivered) return;
@@ -229,6 +266,7 @@ export function DatePicker({
   const commit = (date: string | null) => {
     setText(textOf(date));
     setMonth(undefined);
+    setList(null);
     setSettled(true);
     deliver(date);
   };
@@ -248,6 +286,7 @@ export function DatePicker({
     const { date } = readText(next, outOfBounds);
     setText(next);
     setOpen(true);
+    setList(null);
     setSettled(false);
     // sem um dia que sirva, o calendário fica no mês em que estava
     setMonth(date ? undefined : (shownMonth ?? selected));
@@ -350,23 +389,48 @@ export function DatePicker({
         </div>
       </PopoverAnchor>
       <PopoverContent {...contentProps} align="start" aria-label="Escolher data" className={cn(calendarPanel, 'w-auto p-0')}>
-        <Calendar
-          mode="single"
-          selected={selected}
-          // sem `onSelect` o react-day-picker trata `selected` só como valor inicial; a regra de escolha é `onDayClick`
-          onSelect={() => {}}
-          onDayClick={(day, modifiers) => {
-            if (modifiers.disabled || disabled) return;
-            commit(toIsoDate(day));
-            setOpen(false);
-          }}
-          month={shownMonth ?? selected ?? emptyMonth}
-          onMonthChange={setMonth}
-          startMonth={first}
-          endMonth={last}
-          disabled={outOfBounds}
-          today={today}
-        />
+        {/* os dias seguem no lugar, invisíveis, sob a lista: é a medida deles que o painel mantém */}
+        <div ref={panelRef} className="grid">
+          <div className={cn('col-start-1 row-start-1', list && 'invisible')}>
+            <OpenDateList value={setList}>
+              <Calendar
+                mode="single"
+                selected={selected}
+                // sem `onSelect` o react-day-picker trata `selected` só como valor inicial; a regra de escolha é `onDayClick`
+                onSelect={() => {}}
+                onDayClick={(day, modifiers) => {
+                  if (modifiers.disabled || disabled) return;
+                  commit(toIsoDate(day));
+                  setOpen(false);
+                }}
+                month={month}
+                onMonthChange={setMonth}
+                startMonth={first}
+                endMonth={last}
+                disabled={outOfBounds}
+                today={today}
+                // seis semanas em todo mês: o painel não muda de altura ao trocar de mês ou de tela
+                fixedWeeks
+                components={calendarComponents}
+              />
+            </OpenDateList>
+          </div>
+          {list && (
+            <YearMonthList
+              // não conta na altura do painel e, em janela baixa, não passa do que está à vista
+              className="sticky top-0 col-start-1 row-start-1 max-h-(--radix-popover-content-available-height) [contain:size]"
+              list={list}
+              shown={month}
+              firstYear={firstYear}
+              lastYear={lastYear}
+              first={first}
+              last={last}
+              onList={setList}
+              onMonth={(next) => showDays(monthStart(list.year, next))}
+              onDays={() => showDays()}
+            />
+          )}
+        </div>
       </PopoverContent>
     </Popover>
   );
