@@ -83,6 +83,7 @@ export const Limites: Story = {
 /** O título do mês abre a lista de anos; o ano leva aos meses e o mês, aos dias. */
 export const DataAntiga: Story = {
   name: 'Data antiga',
+  args: { defaultOpen: true },
   render: function OldDate(args) {
     const [value, setValue] = useState<string | null>(null);
     return (
