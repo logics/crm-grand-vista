@@ -3,6 +3,7 @@ import {
   defaultDateRangePresets,
   formatDisplayDate,
   maskDateInput,
+  monthStart,
   fullDateText,
   parseDisplayDate,
   parseIsoDate,
@@ -19,6 +20,13 @@ describe('toIsoDate / parseIsoDate', () => {
     expect(parseIsoDate('2026-02-30')).toBeUndefined();
     expect(parseIsoDate('05/01/2026')).toBeUndefined();
     expect(parseIsoDate(undefined)).toBeUndefined();
+  });
+});
+
+describe('monthStart', () => {
+  it.each([0, 1, 50, 99, 100, 1958, 2026])('é o dia 1º do mês no ano %i, sem virar 19xx', (year) => {
+    const date = monthStart(year, 2);
+    expect([date.getFullYear(), date.getMonth(), date.getDate()]).toEqual([year, 2, 1]);
   });
 });
 
