@@ -1,4 +1,4 @@
-import { type FocusEvent, type KeyboardEvent, type MouseEvent, useRef, useState } from 'react';
+import { type FocusEvent, type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from 'react';
 
 // O que o `DateInput` e o `DateRangePicker` têm em comum: um campo que se
 // digita, com o calendário num `Popover` ancorado nele. Digitar, clicar no
@@ -27,12 +27,15 @@ export function useCalendarPopover({ defaultOpen, disabled, onBlur, discard, foc
   const interactedOutside = useRef(false);
 
   const close = () => {
-    focusCalendarOnOpen.current = false;
     setOpen(false);
     discard();
   };
   // desabilitar fecha de vez: reabilitar não traz o calendário de volta
   if (disabled && wantsOpen) close();
+  // fechado, nenhum pedido de foco no calendário fica para a próxima abertura
+  useEffect(() => {
+    if (!open) focusCalendarOnOpen.current = false;
+  }, [open]);
 
   const focusCalendar = () => {
     contentRef.current?.querySelector<HTMLButtonElement>('table button[tabindex="0"]')?.focus();
