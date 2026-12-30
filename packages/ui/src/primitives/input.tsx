@@ -2,7 +2,7 @@ import type { ComponentProps, ReactNode } from 'react';
 import { Icon, type IconName } from '../components/icon.js';
 import { cn } from '../lib/cn.js';
 import { useFieldControl } from '../lib/field-control.js';
-import { type FieldSize, fieldFrameSurface, fieldSize } from '../lib/styles.js';
+import { type FieldSize, fieldFrameSurface, fieldSize, frameInput } from '../lib/styles.js';
 
 // Campo de texto de uma linha (o `input` do shadcn), com o que o export
 // (`Input.jsx`) põe em volta: ícone, prefixo ("R$") e sufixo ("ha", "sacas").
@@ -39,15 +39,7 @@ export function Input({ className, icon, prefix, suffix, size = 'md', pill = fal
     >
       {icon && <Icon name={icon} size="sm" className="text-text-faint" />}
       {prefix && <span className="text-sm text-text-faint">{prefix}</span>}
-      <input
-        data-slot="input-control"
-        className={cn(
-          // sem o anel global de `:focus-visible` (`base.css`): quem acende é a moldura
-          'h-full min-w-0 flex-1 bg-transparent text-text-body outline-none focus-visible:shadow-none',
-          'placeholder:text-text-faint disabled:cursor-not-allowed',
-        )}
-        {...control}
-      />
+      <input data-slot="input-control" className={frameInput} {...control} />
       {suffix && <span className="whitespace-nowrap text-xs text-text-faint">{suffix}</span>}
     </div>
   );

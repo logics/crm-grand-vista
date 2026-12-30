@@ -3,6 +3,8 @@ import {
   defaultDateRangePresets,
   formatDisplayDate,
   maskDateInput,
+  monthStart,
+  fullDateText,
   parseDisplayDate,
   parseIsoDate,
   toIsoDate,
@@ -18,6 +20,13 @@ describe('toIsoDate / parseIsoDate', () => {
     expect(parseIsoDate('2026-02-30')).toBeUndefined();
     expect(parseIsoDate('05/01/2026')).toBeUndefined();
     expect(parseIsoDate(undefined)).toBeUndefined();
+  });
+});
+
+describe('monthStart', () => {
+  it.each([0, 1, 50, 99, 100, 1958, 2026])('é o dia 1º do mês no ano %i, sem virar 19xx', (year) => {
+    const date = monthStart(year, 2);
+    expect([date.getFullYear(), date.getMonth(), date.getDate()]).toEqual([year, 2, 1]);
   });
 });
 
@@ -62,17 +71,36 @@ describe('maskDateInput', () => {
   });
 });
 
+describe('fullDateText', () => {
+  it('reconhece aaaa-mm-dd, d/m/aaaa e dd/mm/aaaa', () => {
+    expect(fullDateText('2012-10-05')).toBe('05/10/2012');
+    expect(fullDateText(' 5/1/2026 ')).toBe('05/01/2026');
+    expect(fullDateText('05/10/2026')).toBe('05/10/2026');
+  });
+
+  // o teclado numérico do celular não tem barra para pôr de volta a que se apagou
+  it('lê oito dígitos como ddmmaaaa, com barra faltando ou fora do lugar', () => {
+    for (const text of ['05102026', '0510/2026', '05/102026', '051/02026', ' 05102026 ']) {
+      expect(fullDateText(text)).toBe('05/10/2026');
+    }
+  });
+
+  it('não lê o que não é uma data inteira', () => {
+    expect(fullDateText('0510202')).toBeUndefined();
+    expect(fullDateText('05-10-2026')).toBeUndefined();
+    expect(fullDateText('05102026a')).toBeUndefined();
+    expect(fullDateText('10/2026')).toBeUndefined();
+    expect(fullDateText('5/1/26')).toBeUndefined();
+    expect(fullDateText('05/10/22026')).toBeUndefined();
+  });
+});
+
 describe('defaultDateRangePresets', () => {
   const presets = defaultDateRangePresets(new Date(2026, 9, 20));
   const range = (label: string) => presets.find((preset) => preset.label === label)?.range;
 
   it('traz os quatro atalhos, na ordem', () => {
-    expect(presets.map((preset) => preset.label)).toEqual([
-      'Últimos 7 dias',
-      'Este mês',
-      'Mês passado',
-      'Este ano',
-    ]);
+    expect(presets.map((preset) => preset.label)).toEqual(['Últimos 7 dias', 'Este mês', 'Mês passado', 'Este ano']);
   });
 
   it('calcula cada intervalo a partir de hoje', () => {

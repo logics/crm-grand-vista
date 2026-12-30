@@ -1,4 +1,6 @@
-// Datas do `DateRangePicker`. O valor trafega como string ISO `aaaa-mm-dd` (a
+import { type Matcher, dateMatchModifiers } from 'react-day-picker';
+
+// Datas do `DateRangePicker` e do `DatePicker`. O valor trafega como string ISO `aaaa-mm-dd` (a
 // mesma que o Zod valida na borda e o Postgres guarda em `date`), nunca como
 // `Date`: a string não tem fuso, então o dia não anda uma casa para trás
 // entre o navegador e a API. O `Date` só existe aqui dentro, em hora local,
@@ -19,6 +21,13 @@ export function toIsoDate(date: Date): string {
   return `${pad(date.getFullYear(), 4)}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+/** Primeiro dia do mês (0 a 11), em hora local; anos abaixo de 100 não viram 19xx. */
+export function monthStart(year: number, month: number): Date {
+  const date = new Date(2000, month, 1);
+  date.setFullYear(year);
+  return date;
+}
+
 /** A data local de uma string `aaaa-mm-dd`; `undefined` se não existir no calendário. */
 export function parseIsoDate(iso: string | undefined): Date | undefined {
   const match = iso && /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
@@ -28,6 +37,12 @@ export function parseIsoDate(iso: string | undefined): Date | undefined {
   date.setFullYear(year); // anos abaixo de 100 não viram 19xx
   const real = date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
   return real ? date : undefined;
+}
+
+/** `aaaa-mm-dd` de um dia que existe e que os `disabled` do Calendar deixam escolher. */
+export function isSelectableDay(iso: string, disabled?: Matcher | Matcher[]): boolean {
+  const date = parseIsoDate(iso);
+  return date !== undefined && (disabled === undefined || !dateMatchModifiers(date, disabled));
 }
 
 /** `aaaa-mm-dd` → `dd/mm/aaaa`; vazio se não houver data. */
@@ -57,6 +72,23 @@ export function maskDateInput(next: string, previous: string): string {
   digits = digits.slice(0, 8);
   const parts = [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4)].filter(Boolean);
   return parts.join('/');
+}
+
+/**
+ * Data inteira em `d/m/aaaa`, `dd/mm/aaaa` ou `aaaa-mm-dd`, escrita como o campo
+ * a mostra (`dd/mm/aaaa`); `undefined` para o resto. Exatamente oito dígitos com
+ * barra faltando ou fora do lugar são `ddmmaaaa`: o teclado numérico do celular
+ * não tem barra para pôr de volta a que se apagou. Não confere se o dia existe.
+ */
+export function fullDateText(input: string): string | undefined {
+  const text = input.trim();
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (iso) return `${iso[3]}/${iso[2]}/${iso[1]}`;
+  const short = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
+  if (short) return `${short[1]!.padStart(2, '0')}/${short[2]!.padStart(2, '0')}/${short[3]}`;
+  const digits = /^[\d/]+$/.test(text) ? text.replace(/\//g, '') : '';
+  if (digits.length === 8) return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+  return undefined;
 }
 
 /** Atalhos do período, relativos a `today`: últimos 7 dias, este mês, mês passado, este ano. */

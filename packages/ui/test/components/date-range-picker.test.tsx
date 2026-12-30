@@ -27,6 +27,83 @@ const day = (label: RegExp) =>
   screen.getByRole('button', { name: new RegExp(`(?:^|\\D)${label.source}`) });
 
 describe('DateRangePicker', () => {
+  it('desabilitar com o calendário aberto o fecha', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<DateRangePicker aria-label="Período" />);
+    await user.click(from());
+    rerender(<DateRangePicker aria-label="Período" disabled />);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('desabilitar no meio da escolha descarta o início sem fim', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const at = (disabled: boolean) => (
+      <DateRangePicker
+        aria-label="Período"
+        today={today}
+        value={{ from: '2026-10-05', to: '2026-10-09' }}
+        disabled={disabled}
+        onChange={onChange}
+      />
+    );
+    const { rerender } = render(at(false));
+    await user.click(from());
+    await user.click(day(/12 de outubro de 2026/));
+    rerender(at(true));
+    expect(from()).toHaveValue('05/10/2026');
+    expect(to()).toHaveValue('09/10/2026');
+    rerender(at(false));
+    await user.click(from());
+    await user.click(day(/15 de outubro de 2026/));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('abrir pelo botão com o teclado leva o foco ao calendário, que o botão passa a fechar', async () => {
+    const user = userEvent.setup();
+    render(<DateRangePicker aria-label="Período" today={today} />);
+    screen.getByRole('button', { name: 'Abrir calendário' }).focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
+    await user.click(screen.getByRole('button', { name: 'Fechar calendário' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('o calendário rola dentro da altura livre, e o botão desabilitado não soma transparência', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<DateRangePicker aria-label="Período" />);
+    await user.click(from());
+    expect(screen.getByRole('dialog')).toHaveClass('max-h-(--radix-popover-content-available-height)');
+    rerender(<DateRangePicker aria-label="Período" disabled />);
+    expect(screen.getByRole('button', { name: 'Abrir calendário' })).toHaveClass('disabled:opacity-100');
+  });
+
+  it('clique na área vazia da moldura foca o campo em que se estava, sem sair dele', async () => {
+    const user = userEvent.setup();
+    const onBlur = vi.fn();
+    render(<DateRangePicker aria-label="Período" onBlur={onBlur} />);
+    const frame = screen.getByRole('group', { name: 'Período' });
+    await user.click(frame);
+    expect(from()).toHaveFocus();
+    await user.click(to());
+    await user.click(frame);
+    expect(to()).toHaveFocus();
+    expect(onBlur).not.toHaveBeenCalled();
+  });
+
+  it('apertar um botão da moldura não tira o foco do campo em que se estava', async () => {
+    const user = userEvent.setup();
+    const onBlur = vi.fn();
+    render(<DateRangePicker aria-label="Período" onBlur={onBlur} />);
+    await user.click(to());
+    await user.keyboard('05/1{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Abrir calendário' }));
+    expect(to()).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Fechar calendário' }));
+    expect(to()).toHaveFocus();
+    expect(onBlur).not.toHaveBeenCalled();
+  });
+
   it('mostra início → fim no formato dd/mm/aaaa', () => {
     render(<DateRangePicker aria-label="Período" defaultValue={{ from: '2026-10-05', to: '2026-10-09' }} />);
     expect(from()).toHaveValue('05/10/2026');
@@ -245,6 +322,22 @@ describe('DateRangePicker', () => {
     await user.tab();
     await user.tab();
     expect(screen.getByRole('button', { name: 'fora' })).toHaveFocus();
+    expect(onBlur).toHaveBeenCalledOnce();
+  });
+
+  it('o foco que sai de dentro do calendário também avisa o onBlur', async () => {
+    const user = userEvent.setup();
+    const onBlur = vi.fn();
+    render(
+      <>
+        <DateRangePicker aria-label="Período" today={today} onBlur={onBlur} />
+        <button type="button">fora</button>
+      </>,
+    );
+    from().focus();
+    await user.keyboard('{ArrowDown}');
+    expect(onBlur).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'fora' }));
     expect(onBlur).toHaveBeenCalledOnce();
   });
 
