@@ -1,5 +1,8 @@
 import {
+  compareDecimal,
   createVocabularyEntrySchema,
+  CROP_BAG_WEIGHT_LOCKED_MESSAGE,
+  DEFAULT_BAG_WEIGHT_KG,
   type CreateVocabularyEntryInput,
   type VocabularyDefinition,
   type VocabularyEntry,
@@ -7,9 +10,28 @@ import {
   VOCABULARY_NAME_TAKEN_MESSAGE,
   vocabularyMeaningRequiredMessage,
 } from '@crm/shared';
-import { Button, Checkbox, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, Input, MunicipalityPicker, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@crm/ui';
+import {
+  Button,
+  Checkbox,
+  DecimalInput,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  Input,
+  MunicipalityPicker,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@crm/ui';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Controller, useForm, type Control } from 'react-hook-form';
+import { Controller, useForm, useWatch, type Control } from 'react-hook-form';
 import { useTenantSlug } from '../../shell/tenant-query.js';
 import { resolveMunicipalityItems, searchMunicipalities } from '../municipalities/municipality-source.js';
 
@@ -58,14 +80,17 @@ export function VocabularyEntryDialog({ entry, vocabulary, title, onClose, onSub
     control,
     handleSubmit,
     setError,
+    resetField,
     formState: { errors, isSubmitting, dirtyFields },
   } = useForm<CreateVocabularyEntryInput>({
     resolver: zodResolver(createVocabularyEntrySchema),
     defaultValues: {
       name: entry?.name ?? '',
       systemMeaning: entry?.systemMeaning,
-      // Cultura nova nasce marcada, como na API.
-      ...(vocabulary.tradedInBags ? { tradedInBags: entry?.tradedInBags ?? true } : {}),
+      // Cultura nova nasce marcada e com a saca de 60 kg, como na API.
+      ...(vocabulary.tradedInBags
+        ? { tradedInBags: entry?.tradedInBags ?? true, bagWeightKg: entry?.bagWeightKg ?? DEFAULT_BAG_WEIGHT_KG }
+        : {}),
       ...(vocabulary.servedMunicipalities
         ? { municipalities: entry?.municipalities?.map((municipality) => municipality.ibgeCode) ?? [] }
         : {}),
@@ -73,6 +98,7 @@ export function VocabularyEntryDialog({ entry, vocabulary, title, onClose, onSub
   });
 
   const meanings = vocabulary.systemMeaning?.options;
+  const tradedInBags = useWatch({ control, name: 'tradedInBags' });
   // O leitor de tela anuncia o que o diálogo edita: nos cadastros com campo extra, não é só o nome.
   const description = vocabulary.tradedInBags
     ? 'Informe o nome e se a cultura é negociada em saca.'
@@ -85,20 +111,29 @@ export function VocabularyEntryDialog({ entry, vocabulary, title, onClose, onSub
       setError('systemMeaning', { message: vocabularyMeaningRequiredMessage });
       return;
     }
+    // Desmarcada, o peso não vai no pedido: o gravado fica como está.
+    const bagWeightKg = input.tradedInBags ? input.bagWeightKg : undefined;
+    const weightChanged =
+      bagWeightKg !== undefined && compareDecimal(bagWeightKg, entry?.bagWeightKg ?? DEFAULT_BAG_WEIGHT_KG) !== 0;
     try {
       // O significado só vai na criação: no PATCH ele é recusado.
-      // A marcação só vai se a caixa mudou: reenviar o valor lido ao abrir desfaria a mudança de outra pessoa.
+      // Marcação e peso só vão se mudaram: reenviar o valor lido ao abrir desfaria a mudança de outra pessoa.
       await onSubmit(
         entry
           ? {
               name: input.name,
               municipalities: input.municipalities,
               tradedInBags: dirtyFields.tradedInBags ? input.tradedInBags : undefined,
+              bagWeightKg: weightChanged ? bagWeightKg : undefined,
             }
-          : input,
+          : { ...input, bagWeightKg },
       );
     } catch (failure) {
       const message = failure instanceof Error ? failure.message : 'Não foi possível salvar. Tente de novo.';
+      if (message === CROP_BAG_WEIGHT_LOCKED_MESSAGE) {
+        setError('bagWeightKg', { message }, { shouldFocus: true });
+        return;
+      }
       // O erro toma o lugar da dica no `Field`; no nome repetido, a orientação é justamente a saída.
       const nameTaken = message === VOCABULARY_NAME_TAKEN_MESSAGE || message === VOCABULARY_NAME_TAKEN_INACTIVE_MESSAGE;
       setError('name', {
@@ -157,7 +192,7 @@ export function VocabularyEntryDialog({ entry, vocabulary, title, onClose, onSub
                 render={({ field }) => (
                   <Field
                     orientation="horizontal"
-                    label="Negociada em saca de 60 kg"
+                    label="Negociada em saca"
                     hint="Só as marcadas podem ser cultura de referência da fazenda."
                   >
                     {/* O pseudo-elemento leva o alvo de toque da caixa de 16 a 48, sem mudar o desenho. */}
@@ -166,11 +201,38 @@ export function VocabularyEntryDialog({ entry, vocabulary, title, onClose, onSub
                       ref={field.ref}
                       onBlur={field.onBlur}
                       checked={field.value ?? false}
-                      onCheckedChange={(checked) => field.onChange(checked === true)}
+                      onCheckedChange={(checked) => {
+                        field.onChange(checked === true);
+                        // O campo do peso some: o que foi digitado nele não pode barrar o envio.
+                        if (checked !== true) resetField('bagWeightKg');
+                      }}
                     />
                   </Field>
                 )}
               />
+            )}
+            {vocabulary.tradedInBags && tradedInBags && (
+              <Field
+                label="Peso da saca"
+                required
+                hint="Trava depois que a cultura for usada na avaliação de uma fazenda."
+                error={errors.bagWeightKg?.message}
+              >
+                <Controller
+                  control={control}
+                  name="bagWeightKg"
+                  render={({ field }) => (
+                    <DecimalInput
+                      ref={field.ref}
+                      scale={2}
+                      suffix="kg"
+                      value={field.value ?? null}
+                      onChange={field.onChange}
+                      onBlur={field.onBlur}
+                    />
+                  )}
+                />
+              </Field>
             )}
             {vocabulary.servedMunicipalities && (
               <ServedMunicipalitiesField control={control} error={errors.municipalities?.message} />

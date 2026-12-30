@@ -155,16 +155,17 @@ describe('cadastro auxiliar de status comercial', () => {
 });
 
 describe('marcação de cultura negociada em saca', () => {
-  /** A lista com uma cultura marcada e outra não, guardando o corpo de cada escrita. */
-  function stubMarking() {
+  /** A lista com culturas marcadas e uma desmarcada, guardando o corpo de cada escrita. */
+  function stubMarking(reply?: () => Response) {
     const writes: { method: string; body: unknown }[] = [];
     stubFakeApi({
       session: session(),
       permissions: ['configuracoes.gerenciar'],
       records: {
         [LIST_PATH]: page([
-          { id: '1', name: 'Soja', active: true, tradedInBags: true },
-          { id: '2', name: 'Pecuária', active: true, tradedInBags: false },
+          { id: '1', name: 'Soja', active: true, tradedInBags: true, bagWeightKg: '60.00' },
+          { id: '2', name: 'Pecuária', active: true, tradedInBags: false, bagWeightKg: '60.00' },
+          { id: '4', name: 'Arroz', active: true, tradedInBags: true, bagWeightKg: '49.50' },
         ] as never),
       },
     });
@@ -175,21 +176,42 @@ describe('marcação de cultura negociada em saca', () => {
         const method = init?.method ?? 'GET';
         if (method !== 'POST' && method !== 'PATCH') return fallback(input, init);
         writes.push({ method, body: JSON.parse(String(init?.body)) });
-        return json({ id: '3', name: 'Sorgo', active: true, tradedInBags: false }, method === 'POST' ? 201 : 200);
+        return (
+          reply?.() ??
+          json({ id: '3', name: 'Sorgo', active: true, tradedInBags: false, bagWeightKg: '60.00' }, method === 'POST' ? 201 : 200)
+        );
       }),
     );
     return writes;
   }
 
-  const bags = () => screen.getByRole('checkbox', { name: 'Negociada em saca de 60 kg' });
+  const bags = () => screen.getByRole('checkbox', { name: 'Negociada em saca' });
+  const weight = () => screen.getByRole('textbox', { name: 'Peso da saca' });
+  const noWeight = () => expect(screen.queryByRole('textbox', { name: 'Peso da saca' })).not.toBeInTheDocument();
 
-  it('mostra a coluna na tabela', async () => {
+  const openEdit = async (name: string) => {
+    const writes = stubMarking();
+    renderApp(LIST_PATH);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: `Editar ${name}` }));
+    return { writes, user };
+  };
+  const save = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Salvar' }));
+  const retype = async (user: ReturnType<typeof userEvent.setup>, value: string) => {
+    await user.clear(weight());
+    if (value) await user.type(weight(), value);
+  };
+
+  it('mostra a coluna na tabela, com o peso das marcadas', async () => {
     stubMarking();
     renderApp(LIST_PATH);
 
     expect(await screen.findByRole('columnheader', { name: 'Negociada em saca' })).toBeInTheDocument();
-    expect(screen.getByRole('row', { name: /Soja/ })).toHaveTextContent('Sim');
+    expect(screen.getByRole('row', { name: /Soja/ })).toHaveTextContent('Sim, 60 kg');
+    expect(screen.getByRole('row', { name: /Arroz/ })).toHaveTextContent('Sim, 49,5 kg');
     expect(screen.getByRole('row', { name: /Pecuária/ })).toHaveTextContent('Não');
+    expect(screen.getByRole('row', { name: /Pecuária/ })).not.toHaveTextContent('kg');
+    expect(screen.queryByRole('columnheader', { name: 'Peso da saca' })).not.toBeInTheDocument();
   });
 
   it('a cultura nova nasce marcada no diálogo e grava o que ficar', async () => {
@@ -239,7 +261,7 @@ describe('marcação de cultura negociada em saca', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Nova cultura' }));
 
-    expect(await screen.findByRole('checkbox', { name: 'Negociada em saca de 60 kg' })).toHaveAccessibleDescription(
+    expect(await screen.findByRole('checkbox', { name: 'Negociada em saca' })).toHaveAccessibleDescription(
       'Só as marcadas podem ser cultura de referência da fazenda.',
     );
   });
@@ -253,6 +275,99 @@ describe('marcação de cultura negociada em saca', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'Editar cultura' });
     expect(dialog).toHaveAccessibleDescription('Informe o nome e se a cultura é negociada em saca.');
+  });
+
+  it('a cultura nova traz 60 kg no campo do peso, que some com a caixa desmarcada', async () => {
+    const writes = stubMarking();
+    renderApp(LIST_PATH);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Nova cultura' }));
+    await user.type(await screen.findByRole('textbox', { name: /Nome/ }), 'Sorgo');
+    expect(weight()).toHaveValue('60');
+    expect(weight()).toHaveAccessibleDescription('Trava depois que a cultura for usada na avaliação de uma fazenda.');
+    expect(screen.getByRole('dialog')).toHaveTextContent('kg');
+    await user.click(bags());
+    noWeight();
+    await user.click(bags());
+    await save(user);
+
+    await waitFor(() =>
+      expect(writes).toEqual([{ method: 'POST', body: { name: 'Sorgo', tradedInBags: true, bagWeightKg: '60' } }]),
+    );
+  });
+
+  it('a edição abre com o peso gravado e só o leva no PATCH se mudou', async () => {
+    const { writes, user } = await openEdit('Arroz');
+    expect(weight()).toHaveValue('49,5');
+
+    // apagar e redigitar o mesmo número não é mudar o peso
+    await retype(user, '49,50');
+    await save(user);
+
+    await waitFor(() => expect(writes).toEqual([{ method: 'PATCH', body: { name: 'Arroz' } }]));
+  });
+
+  it('o peso mudado vai no PATCH', async () => {
+    const { writes, user } = await openEdit('Soja');
+
+    await retype(user, '50,25');
+    await save(user);
+
+    await waitFor(() => expect(writes).toEqual([{ method: 'PATCH', body: { name: 'Soja', bagWeightKg: '50.25' } }]));
+  });
+
+  // Desmarcar não apaga o peso gravado: o campo escondido não vai no pedido, nem o impede.
+  it.each(['45', '0', ''])('desmarcada com "%s" no campo, o PATCH não leva o peso', async (typed) => {
+    const { writes, user } = await openEdit('Arroz');
+
+    await retype(user, typed);
+    await user.click(bags());
+    noWeight();
+    await save(user);
+
+    await waitFor(() => expect(writes).toEqual([{ method: 'PATCH', body: { name: 'Arroz', tradedInBags: false } }]));
+  });
+
+  it('marcar de novo mostra o peso gravado', async () => {
+    const { user } = await openEdit('Arroz');
+
+    await retype(user, '45');
+    await user.click(bags());
+    await user.click(bags());
+
+    expect(weight()).toHaveValue('49,5');
+  });
+
+  it.each([
+    ['', 'Informe o peso da saca.'],
+    ['0', 'O peso da saca deve ser maior que zero.'],
+  ])('com "%s" no peso, o erro fica no campo e nada é enviado', async (typed, message) => {
+    const { writes, user } = await openEdit('Soja');
+
+    await retype(user, typed);
+    await save(user);
+
+    await waitFor(() => expect(weight()).toHaveAccessibleDescription(message));
+    expect(weight()).toBeInvalid();
+    expect(writes).toEqual([]);
+  });
+
+  it('a recusa da trava aparece no campo do peso, com o diálogo aberto', async () => {
+    const message = 'O peso da saca não pode mudar: há fazenda avaliada em sacas desta cultura.';
+    stubMarking(() => json({ error: { code: 'conflict', message } }, 409));
+    renderApp(LIST_PATH);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Editar Soja' }));
+    await retype(user, '50');
+    await save(user);
+
+    await waitFor(() => expect(weight()).toHaveAccessibleDescription(message));
+    expect(weight()).toBeInvalid();
+    expect(weight()).toHaveFocus();
+    expect(screen.getByRole('textbox', { name: /Nome/ })).not.toBeInvalid();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 });
 
@@ -269,7 +384,8 @@ describe('cadastro auxiliar de praças', () => {
     expect(await screen.findByRole('textbox', { name: /Nome/ })).toHaveAccessibleDescription(
       'Inclua a UF, como em Sorriso — MT. Há nomes repetidos entre estados.',
     );
-    expect(screen.queryByRole('checkbox', { name: 'Negociada em saca de 60 kg' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Negociada em saca' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Peso da saca' })).not.toBeInTheDocument();
   });
 
   it('a ação é "Editar", e o diálogo se anuncia com o nome e os municípios', async () => {

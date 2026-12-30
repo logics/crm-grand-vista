@@ -1,9 +1,4 @@
-import {
-  type VocabularyKey,
-  type VocabularyOption,
-  type VocabularyOptionsPage,
-  vocabularyOptionsPageSchema,
-} from '@crm/shared';
+import { type VocabularyKey, type VocabularyOption, type VocabularyOptionsPage, vocabularyOptionsPageSchema } from '@crm/shared';
 import type { VocabularyPickerMode } from '@crm/ui';
 import { api } from '../../lib/api.js';
 
@@ -22,7 +17,7 @@ async function readPage(response: Response): Promise<VocabularyOptionsPage> {
 
 /** Recortes da busca além do modo; a hidratação dos ids gravados os ignora. */
 type OptionsFilter = {
-  /** Só em cultura: as negociadas em saca de 60 kg. */
+  /** Só em cultura: as negociadas em saca. */
   tradedInBags?: boolean;
 };
 
