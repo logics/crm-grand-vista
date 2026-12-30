@@ -76,9 +76,9 @@ function refusalResponse(result: { reason: string; message?: string }) {
 const unexpectedMunicipalities = (key: VocabularyKey, municipalities: unknown) =>
   municipalities !== undefined && !findVocabulary(key)?.servedMunicipalities;
 
-/** A marcação de saca, gravada ou filtrada, só vale em cultura. */
-const unexpectedTradedInBags = (key: VocabularyKey, tradedInBags: unknown) =>
-  tradedInBags !== undefined && !findVocabulary(key)?.tradedInBags;
+/** A marcação de saca, gravada ou filtrada, e o peso da saca só valem em cultura. */
+const unexpectedBagFields = (key: VocabularyKey, ...values: unknown[]) =>
+  values.some((value) => value !== undefined) && !findVocabulary(key)?.tradedInBags;
 
 /** Cadastro fora do registro é 404, antes de validar corpo ou tocar o banco. */
 const resolveVocabulary = createMiddleware<VocabularyEnv>(async (c, next) => {
@@ -128,7 +128,7 @@ export function createSettingsRoutes() {
       async (c) => {
         const key = c.var.vocabulary;
         const query = c.req.valid('query');
-        if (unexpectedTradedInBags(key, query.tradedInBags)) {
+        if (unexpectedBagFields(key, query.tradedInBags)) {
           return c.json(validationError(VOCABULARY_TRADED_IN_BAGS_UNEXPECTED_MESSAGE), 400);
         }
         return c.json(await c.var.withTenant((tx) => listOptions(tx, key, query)), 200);
@@ -175,7 +175,7 @@ export function createSettingsRoutes() {
         if (unexpectedMunicipalities(key, input.municipalities)) {
           return c.json(validationError(VOCABULARY_MUNICIPALITIES_UNEXPECTED_MESSAGE), 400);
         }
-        if (unexpectedTradedInBags(key, input.tradedInBags)) {
+        if (unexpectedBagFields(key, input.tradedInBags, input.bagWeightKg)) {
           return c.json(validationError(VOCABULARY_TRADED_IN_BAGS_UNEXPECTED_MESSAGE), 400);
         }
 
@@ -218,7 +218,7 @@ export function createSettingsRoutes() {
         if (unexpectedMunicipalities(key, input.municipalities)) {
           return c.json(validationError(VOCABULARY_MUNICIPALITIES_UNEXPECTED_MESSAGE), 400);
         }
-        if (unexpectedTradedInBags(key, input.tradedInBags)) {
+        if (unexpectedBagFields(key, input.tradedInBags, input.bagWeightKg)) {
           return c.json(validationError(VOCABULARY_TRADED_IN_BAGS_UNEXPECTED_MESSAGE), 400);
         }
 

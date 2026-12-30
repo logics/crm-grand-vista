@@ -38,6 +38,7 @@ import {
 import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { defineList, escapeLike, paginatedQuery, searchClause } from '../../listing/query.js';
 import { withoutDataScope } from '../../authorization/data-scope.js';
+import { bagWeightRefusal } from './crop-bag-weight.js';
 import {
   checkServedMunicipalities,
   loadServedMunicipalities,
@@ -76,6 +77,7 @@ const ENTRY_COLUMNS = (table: Table) => ({
   active: table.active,
   ...(table.systemMeaning ? { systemMeaning: table.systemMeaning } : {}),
   ...(table.tradedInBags ? { tradedInBags: table.tradedInBags } : {}),
+  ...(table.bagWeightKg ? { bagWeightKg: table.bagWeightKg } : {}),
 });
 
 /** A leitura do banco, na forma que `serializeVocabularyEntry` aceita. */
@@ -222,6 +224,7 @@ export async function createEntry(
   const values: Record<string, unknown> = { tenantId: actor.tenantId, name: input.name };
   if (vocabulary.systemMeaning) values.systemMeaning = input.systemMeaning;
   if (input.tradedInBags !== undefined) values.tradedInBags = input.tradedInBags;
+  if (input.bagWeightKg !== undefined) values.bagWeightKg = input.bagWeightKg;
 
   if (vocabulary.orderMode === 'manual') {
     await lockVocabulary(tx, actor.tenantId, key);
@@ -287,6 +290,7 @@ export async function updateEntry(
   if (input.name !== undefined) changes.name = input.name;
   if (input.active !== undefined) changes.active = input.active;
   if (input.tradedInBags !== undefined) changes.tradedInBags = input.tradedInBags;
+  if (input.bagWeightKg !== undefined) changes.bagWeightKg = input.bagWeightKg;
 
   if (changes.name !== undefined) {
     const conflict = await findNameConflict(tx, table, changes.name, id);
@@ -295,6 +299,12 @@ export async function updateEntry(
 
   if (changes.active === false) {
     const blocked = await guardLastActiveMeaning(tx, key, table, id);
+    if (blocked) return refused(blocked);
+  }
+
+  // Antes de qualquer escrita: a recusa devolve resultado, e a transação seguiria para o commit.
+  if (changes.bagWeightKg !== undefined) {
+    const blocked = await bagWeightRefusal(tx, id, changes.bagWeightKg);
     if (blocked) return refused(blocked);
   }
 
