@@ -250,7 +250,7 @@ function changesOf(farm: Farm, values: z.output<typeof farmFormSchema>): UpdateF
   if ((values.tradingPostId ?? null) !== (farm.tradingPost?.id ?? null)) changes.tradingPostId = values.tradingPostId ?? null;
   if (!sameArea(values.totalAreaHa, farm.totalAreaHa)) changes.totalAreaHa = values.totalAreaHa;
   if (!sameArea(values.usableAreaHa, farm.usableAreaHa)) changes.usableAreaHa = values.usableAreaHa ?? null;
-  // A precificação vai inteira ou não vai: o modo manda no bloco (a API grava as seis colunas num save só).
+  // A precificação vai inteira ou não vai: o modo manda no bloco (a API grava as sete colunas num save só).
   const pricing = pricingBlockOf(values);
   if (pricingChanged(farm, pricing)) Object.assign(changes, pricing);
   if (ownersChanged(farm.owners, values.owners)) changes.owners = values.owners;
@@ -330,6 +330,10 @@ function FarmForm({ farm }: { farm: FarmDetail | null }) {
   const [pricingMode, setPricingMode] = useState<PricingMode | null>(farm?.pricingMode ?? null);
   const [bagsUnit, setBagsUnit] = useState<ValuationBagsUnit | null>(farm?.valuationBagsUnit ?? null);
   const [pendingModeChange, setPendingModeChange] = useState<(() => void) | null>(null);
+  // Com a lista aberta, a confirmação espera o seletor terminar de fechar. Aberta dentro da tecla, o mesmo Enter
+  // acionaria o "Cancelar", e o foco não teria para onde voltar: a opção escolhida sai da tela.
+  const modeListOpen = useRef(false);
+  const modeChangeToConfirm = useRef<(() => void) | null>(null);
   // Os campos de preço só existem no modo deles: guardam valor e `onChange` enquanto estão na tela.
   const pricingFields = useRef<Partial<Record<PricingFieldName, { value: unknown; clear: () => void }>>>({});
   const track = (name: PricingFieldName, value: unknown, onChange: (value: null) => void) => {
@@ -658,6 +662,9 @@ function FarmForm({ farm }: { farm: FarmDetail | null }) {
         render: (field) => (
           <Select
             value={field.value ?? NO_PRICE}
+            onOpenChange={(open) => {
+              modeListOpen.current = open;
+            }}
             onValueChange={(value) => {
               const next = value === NO_PRICE ? null : (value as PricingMode);
               if (next === pricingMode) return;
@@ -668,14 +675,23 @@ function FarmForm({ farm }: { farm: FarmDetail | null }) {
                 setPricingMode(next);
                 field.onChange(next);
               };
-              if (hasPricingValue()) setPendingModeChange(() => apply);
-              else apply();
+              if (!hasPricingValue()) apply();
+              else if (modeListOpen.current) modeChangeToConfirm.current = apply;
+              // Digitando com a lista fechada: o foco já está no seletor.
+              else setPendingModeChange(() => apply);
             }}
           >
             <SelectTrigger aria-label={fields.pricing_mode.label} onBlur={field.onBlur}>
               <SelectValue />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent
+              // O Radix devolve o foco ao seletor logo depois desta chamada, antes de o diálogo aparecer.
+              onCloseAutoFocus={() => {
+                const apply = modeChangeToConfirm.current;
+                modeChangeToConfirm.current = null;
+                if (apply) setPendingModeChange(() => apply);
+              }}
+            >
               <SelectItem value={NO_PRICE}>Sem preço</SelectItem>
               {PRICING_MODES.map((mode) => (
                 <SelectItem key={mode} value={mode}>
@@ -1012,7 +1028,9 @@ function FarmForm({ farm }: { farm: FarmDetail | null }) {
           if (!open) setPendingModeChange(null);
         }}
         title="Trocar o modo de precificação?"
-        description="O preço informado no modo atual será apagado ao salvar. O histórico de alterações guarda o valor anterior."
+        description={`Os dados de preço do modo atual serão apagados ao salvar.${
+          farm ? ' O histórico de alterações guarda os valores anteriores.' : ''
+        }`}
         confirmLabel="Trocar modo"
         onConfirm={() => pendingModeChange?.()}
       />

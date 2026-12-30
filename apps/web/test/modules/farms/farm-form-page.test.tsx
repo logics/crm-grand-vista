@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '../../support/dom.js';
 import { FIELD_REGISTRY } from '@crm/shared';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { session, stubFakeApi } from '../../support/fake-api.js';
@@ -376,6 +376,75 @@ describe('formulário de fazenda: precificação', () => {
     await user.click(await screen.findByRole('combobox', { name: 'Modo de precificação' }));
     await user.click(await screen.findByRole('option', { name }));
   };
+
+  const modeSelect = () => screen.getByRole('combobox', { name: 'Modo de precificação' });
+
+  /** A edição de uma fazenda em reais, já carregada: trocar de modo ali pede confirmação. */
+  const openFilled = async () => {
+    openWithWrites('/e/grand-vista/farms/f1/edit', { areaDisplayUnit: 'hectare' }, inReais);
+    await screen.findByDisplayValue('80.000.000,00');
+    return userEvent.setup();
+  };
+
+  // O navegador aciona o botão focado com o mesmo Enter que escolheu a opção; o jsdom não, então o que se prova aqui
+  // é que o diálogo ainda não existe enquanto a tecla está em curso.
+  it('escolher o modo com Enter só abre a confirmação depois da tecla', async () => {
+    const user = await openFilled();
+
+    await user.click(modeSelect());
+    fireEvent.keyDown(await screen.findByRole('option', { name: 'Em sacas' }), { key: 'Enter' });
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Trocar o modo de precificação?');
+  });
+
+  it.each([
+    ['cancelar', (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Cancelar' }))],
+    ['fechar com Esc', (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Escape}')],
+    ['confirmar', (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Trocar modo' }))],
+  ])('ao %s a confirmação, o foco volta ao seletor de modo', async (_, close) => {
+    const user = await openFilled();
+
+    await pickMode(user, 'Em sacas');
+    await screen.findByRole('dialog');
+    await close(user);
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(modeSelect()).toHaveFocus());
+  });
+
+  it('trocar o modo pelo teclado com a lista fechada também pede confirmação', async () => {
+    const user = await openFilled();
+
+    modeSelect().focus();
+    await user.keyboard('e');
+
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Trocar o modo de precificação?');
+  });
+
+  it('na edição, a confirmação fala dos dados de preço e do histórico', async () => {
+    const user = await openFilled();
+
+    await pickMode(user, 'Em sacas');
+
+    expect(await screen.findByRole('dialog')).toHaveAccessibleDescription(
+      'Os dados de preço do modo atual serão apagados ao salvar. O histórico de alterações guarda os valores anteriores.',
+    );
+  });
+
+  it('no cadastro, com só a base escolhida, a confirmação não promete histórico', async () => {
+    openWithWrites('/e/grand-vista/farms/new', { areaDisplayUnit: 'hectare' });
+    const user = userEvent.setup();
+
+    await pickMode(user, 'Em sacas');
+    await user.click(screen.getByRole('combobox', { name: 'Base da avaliação' }));
+    await user.click(await screen.findByRole('option', { name: 'Área útil' }));
+    await pickMode(user, 'Em reais');
+
+    expect(await screen.findByRole('dialog')).toHaveAccessibleDescription(
+      'Os dados de preço do modo atual serão apagados ao salvar.',
+    );
+  });
 
   it('editar fazenda avaliada em sacas por alqueire sem tocar em área nem preço, exibida em alqueire, só envia o nome', async () => {
     const api = openWithWrites('/e/grand-vista/farms/f1/edit', { areaDisplayUnit: 'alqueire' }, inBags);
