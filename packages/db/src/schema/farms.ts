@@ -62,6 +62,8 @@ export const farms = pgTable(
     /** Congela o tipo do alqueire da avaliação; só existe com a unidade por alqueire. */
     valuationBagsAlqueireType: text('valuation_bags_alqueire_type'),
     valuationCropId: uuid('valuation_crop_id').references(() => crops.id, { onDelete: 'restrict' }),
+    /** Sobre qual área a avaliação em sacas vale; o schema Zod e o serviço a amarram ao modo, sem `CHECK` cruzado. */
+    valuationAreaBasis: text('valuation_area_basis'),
     /** Sem uso até `fase-1-campos-personalizados`. */
     customFields: jsonb('custom_fields').notNull().default({}),
     ...timestamps,
@@ -86,6 +88,7 @@ export const farms = pgTable(
     check('farms_valuation_bags_check', sql`${t.valuationBags} > 0`),
     check('farms_valuation_bags_unit_check', sql`${t.valuationBagsUnit} in ('per_hectare', 'per_alqueire')`),
     check('farms_valuation_bags_alqueire_type_check', sql`${t.valuationBagsAlqueireType} in ('goiano', 'paulista', 'norte')`),
+    check('farms_valuation_area_basis_check', sql`${t.valuationAreaBasis} in ('total', 'usable')`),
     // Cada cláusula do OR é protegida contra modo nulo: `NULL = 'brl'` daria NULL, e um CHECK aceita NULL.
     check(
       'farms_pricing_check',
