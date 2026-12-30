@@ -42,6 +42,7 @@ export * from './components/confirm-dialog.js';
 export * from './components/contact-picker.js';
 export * from './components/contact-shortcuts.js';
 export * from './components/data-table.js';
+export * from './components/date-picker.js';
 export * from './components/date-range-picker.js';
 export * from './components/document-manager.js';
 export * from './components/duplicate-warning.js';

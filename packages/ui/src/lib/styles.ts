@@ -66,6 +66,34 @@ export const fieldFrameSurface = [
   'has-disabled:cursor-not-allowed has-disabled:bg-surface-sunken has-disabled:opacity-45',
 ].join(' ');
 
+/**
+ * O `<input>` dentro de uma moldura (`fieldFrameSurface`): sem fundo e sem o
+ * anel global de `:focus-visible` (`base.css`), porque quem acende é a moldura.
+ */
+export const frameInput =
+  'h-full min-w-0 flex-1 bg-transparent text-text-body outline-none focus-visible:shadow-none placeholder:text-text-faint disabled:cursor-not-allowed';
+
+// Disposição da moldura que leva o `<input>` e os botões de limpar e abrir (DatePicker, DateRangePicker).
+export const frameWithActions = 'flex items-center gap-4 rounded-input pl-5 pr-2';
+
+/** Botão dentro da moldura: desabilitado, quem apaga é a moldura; somar as duas transparências some com o glifo. */
+export const frameAction = 'disabled:opacity-100';
+
+/** Título do mês no calendário, que abre a lista de anos, e o título das listas que volta dela. */
+export const calendarTitle = `relative inline-flex h-control-height-sm cursor-pointer items-center gap-2 rounded-pill px-4 text-sm font-medium capitalize text-text-heading transition-control hover:bg-surface-hover ${focusRing}`;
+
+/** Ano ou mês na grade do calendário: a mesma pílula do dia, na largura da coluna. */
+export const calendarCell = `inline-flex h-control-height-sm w-full cursor-pointer items-center justify-center rounded-pill text-sm capitalize transition-control hover:bg-surface-hover ${disabledControl} ${focusRing}`;
+
+/** O mês no toque, com o alvo de 44 px: são quatro linhas, e há altura de sobra para elas. */
+export const calendarMonthCell = 'pointer-coarse:h-hit-target';
+
+/** O ano ou o mês marcado, com o preenchimento do dia escolhido. */
+export const calendarCellMarked = 'bg-brand-primary text-brand-on-primary hover:bg-brand-primary-hover';
+
+/** Painel do calendário: não passa da altura livre da janela (celular deitado), rola dentro. */
+export const calendarPanel = 'max-h-(--radix-popover-content-available-height) overflow-y-auto';
+
 /** Altura e texto de campo, por tamanho. */
 export const fieldSize = {
   sm: 'h-control-height-sm text-sm',

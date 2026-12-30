@@ -1,13 +1,7 @@
-import { type Matcher, dateMatchModifiers } from 'react-day-picker';
-import {
-  type ComponentProps,
-  type FocusEvent,
-  type KeyboardEvent,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import type { Matcher } from 'react-day-picker';
+import { type ComponentProps, useMemo, useRef, useState } from 'react';
 import { useBelowBreakpoint } from '../lib/breakpoints.js';
+import { useCalendarPopover } from '../lib/calendar-popover.js';
 import { cn } from '../lib/cn.js';
 import {
   type DateRangePreset,
@@ -15,13 +9,23 @@ import {
   currentDay,
   defaultDateRangePresets,
   formatDisplayDate,
+  isSelectableDay,
   maskDateInput,
   parseDisplayDate,
   parseIsoDate,
   toIsoDate,
 } from '../lib/date-range.js';
 import { useFieldControl, useFieldLabelId } from '../lib/field-control.js';
-import { type FieldSize, fieldFrameSurface, fieldSize, focusRing } from '../lib/styles.js';
+import {
+  calendarPanel,
+  type FieldSize,
+  fieldFrameSurface,
+  fieldSize,
+  focusRing,
+  frameAction,
+  frameInput,
+  frameWithActions,
+} from '../lib/styles.js';
 import { Calendar } from '../primitives/calendar.js';
 import { Popover, PopoverAnchor, PopoverContent } from '../primitives/popover.js';
 import { Icon } from './icon.js';
@@ -116,25 +120,28 @@ export function DateRangePicker({
   const [anchor, setAnchor] = useState<string>();
   /** Dia sob o mouse (ou o foco) depois do primeiro clique: o fim provisório da prévia. */
   const [hovered, setHovered] = useState<string>();
-  const [open, setOpen] = useState(defaultOpen);
   /** Mês mostrado, quando o usuário o navegou ou o valor o moveu; sem ele, o do início do valor. */
   const [shownMonth, setMonth] = useState<Date>();
   const [synced, setSynced] = useState(value);
 
-  const groupRef = useRef<HTMLDivElement>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
   const inputs = useRef<Record<Side, HTMLInputElement | null>>({ from: null, to: null });
-  const focusCalendarOnOpen = useRef(false);
-  const interactedOutside = useRef(false);
+  // fechar descarta o que não foi confirmado: texto solto e início sem fim
+  const { open, setOpen, close, toggle, fieldRef, onKeyDown, onFieldBlur, onFrameMouseDown, contentProps } = useCalendarPopover({
+    defaultOpen,
+    disabled,
+    onBlur,
+    discard: () => {
+      setTexts(textsOf(value));
+      setAnchor(undefined);
+    },
+    focusField: () => inputs.current.from?.focus(),
+  });
 
   const today = useMemo(() => todayProp ?? currentDay(), [todayProp]);
   const month = shownMonth ?? parseIsoDate(value.from) ?? today;
   const shortcuts = useMemo(() => presets ?? defaultDateRangePresets(today), [presets, today]);
 
-  const isDisabledDate = (iso: string) => {
-    const date = parseIsoDate(iso);
-    return !date || (disabledDates !== undefined && dateMatchModifiers(date, disabledDates));
-  };
+  const isDisabledDate = (iso: string) => !isSelectableDay(iso, disabledDates);
 
   // O valor mudou (clique, atalho, digitação aceita ou o formulário o trocou):
 // o texto e o calendário o seguem.
@@ -151,13 +158,6 @@ export function DateRangePicker({
       onChange?.(range);
     }
     setTexts(textsOf(range));
-    setAnchor(undefined);
-  };
-
-  /** Fecha o calendário e descarta o que não foi confirmado: texto solto e início sem fim. */
-  const close = () => {
-    setOpen(false);
-    setTexts(textsOf(value));
     setAnchor(undefined);
   };
 
@@ -185,25 +185,6 @@ export function DateRangePicker({
     const [from, to] = anchor <= iso ? [anchor, iso] : [iso, anchor];
     commit({ from, to });
     setOpen(false);
-  };
-
-  const focusCalendar = () => {
-    contentRef.current?.querySelector<HTMLButtonElement>('table button[tabindex="0"]')?.focus();
-  };
-
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== 'ArrowDown') return;
-    event.preventDefault();
-    if (open) return focusCalendar();
-    focusCalendarOnOpen.current = true;
-    setOpen(true);
-  };
-
-  const onGroupBlur = (event: FocusEvent) => {
-    const next = event.relatedTarget as Node | null;
-    if (next && (groupRef.current?.contains(next) || contentRef.current?.contains(next))) return;
-    onBlur?.();
-    if (!open) setTexts(textsOf(value));
   };
 
   const complete = parseIsoDate(anchor ? undefined : value.from) && parseIsoDate(value.to);
@@ -245,10 +226,7 @@ export function DateRangePicker({
       value={texts[side]}
       onChange={(event) => type(side, event.target.value)}
       onKeyDown={onKeyDown}
-      className={cn(
-        'h-full min-w-0 flex-1 bg-transparent text-center text-text-body outline-none focus-visible:shadow-none',
-        'placeholder:text-text-faint disabled:cursor-not-allowed',
-      )}
+      className={cn(frameInput, 'text-center')}
     />
   );
 
@@ -259,14 +237,15 @@ export function DateRangePicker({
     >
       <PopoverAnchor asChild>
         <div
-          ref={groupRef}
+          ref={fieldRef}
           role="group"
           data-slot="date-range-picker"
           aria-label={ariaLabel}
           aria-labelledby={ariaLabelledBy ?? (ariaLabel ? undefined : labelId)}
           onClick={() => !disabled && setOpen(true)}
-          onBlur={onGroupBlur}
-          className={cn(fieldFrameSurface, fieldSize[size], 'flex items-center gap-4 rounded-input pl-5 pr-2', className)}
+          onMouseDown={onFrameMouseDown}
+          onBlur={onFieldBlur}
+          className={cn(fieldFrameSurface, fieldSize[size], frameWithActions, className)}
         >
           {input('from')}
           <Icon name="arrow-right" size="sm" className="shrink-0 text-text-faint" />
@@ -276,6 +255,7 @@ export function DateRangePicker({
               icon="x"
               label="Limpar período"
               size="sm"
+              className={frameAction}
               onClick={(event) => {
                 event.stopPropagation();
                 commit({});
@@ -285,39 +265,27 @@ export function DateRangePicker({
           )}
           <IconButton
             icon="calendar"
-            label="Abrir calendário"
+            label={open ? 'Fechar calendário' : 'Abrir calendário'}
             size="sm"
+            className={frameAction}
             disabled={disabled}
             aria-haspopup="dialog"
             aria-expanded={open}
             onClick={(event) => {
               event.stopPropagation();
-              if (open) close();
-              else setOpen(true);
+              toggle(event);
             }}
           />
         </div>
       </PopoverAnchor>
       <PopoverContent
-        ref={contentRef}
+        {...contentProps}
         align="start"
         aria-label="Escolher período"
-        className="flex w-auto p-0 max-mobile:max-w-[calc(100vw-var(--space-8))] max-mobile:flex-col"
-        onOpenAutoFocus={(event) => {
-          // o foco fica no campo, para seguir digitando; só a seta para baixo o leva ao calendário
-          event.preventDefault();
-          if (focusCalendarOnOpen.current) focusCalendar();
-          focusCalendarOnOpen.current = false;
-        }}
-        onInteractOutside={(event) => {
-          if (groupRef.current?.contains(event.target as Node)) return event.preventDefault();
-          interactedOutside.current = true;
-        }}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          if (interactedOutside.current) interactedOutside.current = false;
-          else if (!groupRef.current?.contains(document.activeElement)) inputs.current.from?.focus();
-        }}
+        className={cn(
+          calendarPanel,
+          'flex w-auto p-0 max-mobile:max-w-[calc(100vw-var(--space-8))] max-mobile:flex-col',
+        )}
       >
         {shortcuts.length > 0 && (
           <div
