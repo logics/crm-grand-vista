@@ -236,7 +236,7 @@ describe('provisionamento de empresa', () => {
     expect(seeded.statuses).toEqual(TENANT_SEED.commercialStatuses);
     expect(seeded.statuses.at(-1)).toEqual({ name: 'Desativada', systemMeaning: 'inactive' });
     expect(seeded.categories.map((row) => row.name).sort()).toEqual([...TENANT_SEED.documentCategories].sort());
-    // Pecuária, cana e algodão não se negociam em saca de 60 kg.
+    // Pecuária, cana e algodão não se negociam em saca.
     expect(Object.fromEntries(seeded.crops.map((row) => [row.name, row.tradedInBags]))).toEqual({
       Soja: true,
       Milho: true,
