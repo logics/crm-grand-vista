@@ -218,6 +218,27 @@ describe('precificação no schema', () => {
     expect(pathsOf(updateFarmSchema, { pricingMode: 'brl' })).toContain('askingPrice');
   });
 
+  it('a base da avaliação é opcional em sacas e aceita área total ou área útil', () => {
+    for (const valuationAreaBasis of ['total', 'usable', null, undefined]) {
+      expect(createFarmSchema.safeParse({ ...base, ...bags, valuationAreaBasis }).success).toBe(true);
+    }
+    expect(pathsOf(createFarmSchema, { ...base, ...bags, valuationAreaBasis: 'reserva' })).toContain('valuationAreaBasis');
+  });
+
+  it.each([
+    ['sem preço', {}],
+    ['em reais', { pricingMode: 'brl', askingPrice: '10' }],
+  ])('recusa a base da avaliação em fazenda %s', (_label, pricing) => {
+    expect(pathsOf(createFarmSchema, { ...base, ...pricing, valuationAreaBasis: 'total' })).toContain('valuationAreaBasis');
+    expect(pathsOf(updateFarmSchema, { pricingMode: null, ...pricing, valuationAreaBasis: 'usable' })).toContain(
+      'valuationAreaBasis',
+    );
+  });
+
+  it('update recusa a base da avaliação sem o modo, no campo do modo', () => {
+    expect(pathsOf(updateFarmSchema, { valuationAreaBasis: 'usable' })).toContain('pricingMode');
+  });
+
   it('o schema do formulário confere o mesmo conjunto', () => {
     const form = { ...base, responsibleUserId: CROP, owners: [] };
     expect(farmFormSchema.safeParse({ ...form, ...bags }).success).toBe(true);

@@ -199,6 +199,8 @@ export {
   priceDerivatives,
   priceDerivativesSchema,
   PRICING_MODE_LABELS,
+  VALUATION_AREA_BASES,
+  VALUATION_AREA_BASIS_LABELS,
   VALUATION_BAGS_UNITS,
   VALUATION_BAGS_UNIT_LABELS,
   contactFarmPageSchema,
@@ -220,6 +222,7 @@ export {
   farmOptionsPageSchema,
   farmOptionsQuerySchema,
   farmPriceSummary,
+  farmValuationText,
   FARM_NO_PRICE_WITH_PRICE_MESSAGE,
   FARM_REGION_INVALID_MESSAGE,
   FARM_OPTIONS_PAGE_SIZE,
@@ -254,6 +257,7 @@ export type {
   PriceDerivatives,
   PricingMode,
   UpdateFarmInput,
+  ValuationAreaBasis,
   ValuationBagsUnit,
 } from './farm.js';
 export {
