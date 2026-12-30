@@ -55,7 +55,7 @@ Não há componentes duplicados: cada componente aparece uma vez só. Não exist
 | Apresentação e domínio: `FarmCard`, `StatCard`, `CompatibilityGauge`, `Wordmark`, `SidebarNav`, `TopBar`, `StageStepper`, `Badge`, `Tag`, `ProgressBar`, `EmptyState`, `AuditTimeline`, `SpecList`, `Icon`, `IconButton`, `Card`, `Field`, `SearchBar`, `OpportunityCard`, `KanbanBoard`, `ChecklistPanel` | **Escritos à mão em TSX + Tailwind**, usando o `.jsx` do export como referência visual e o `.prompt.md` como especificação de comportamento |
 | `components/*.jsx` do export | **Nunca importados** |
 
-A **API** dos primitivos é a do shadcn/Radix, em partes compostas (`Dialog` + `DialogTrigger` + `DialogContent` + `DialogTitle`…, `Checkbox` com `checked`/`onCheckedChange`), não a do export (`<Dialog title footer onClose>`, `<Checkbox label onChange>`). Do export vêm a aparência e as variantes (`sheet` no diálogo, `segmented`/`underline` nas abas). Por isso as regras de props de `Dialog`, `Checkbox`, `Switch`, `TabItem` e `SelectOption` (no shadcn, `SelectItem`) saíram da config oxlint de aderência: descreviam a API do export, e as props do Radix são verificadas pelo TypeScript. Rótulo e descrição ao lado de `Checkbox` e `Switch` (o `label`/`description` do export) ficam com quem compõe o campo — o `Field`. Combobox e DatePicker não são primitivos à parte: chegam como composição (Command + Popover, Calendar + Popover) no `AsyncCombobox`, no `DateRangePicker` e no `DateInput`.
+A **API** dos primitivos é a do shadcn/Radix, em partes compostas (`Dialog` + `DialogTrigger` + `DialogContent` + `DialogTitle`…, `Checkbox` com `checked`/`onCheckedChange`), não a do export (`<Dialog title footer onClose>`, `<Checkbox label onChange>`). Do export vêm a aparência e as variantes (`sheet` no diálogo, `segmented`/`underline` nas abas). Por isso as regras de props de `Dialog`, `Checkbox`, `Switch`, `TabItem` e `SelectOption` (no shadcn, `SelectItem`) saíram da config oxlint de aderência: descreviam a API do export, e as props do Radix são verificadas pelo TypeScript. Rótulo e descrição ao lado de `Checkbox` e `Switch` (o `label`/`description` do export) ficam com quem compõe o campo — o `Field`. Combobox e DatePicker não são primitivos à parte: chegam como composição (Command + Popover, Calendar + Popover) no `AsyncCombobox`, no `DateRangePicker` e no `DatePicker`.
 
 Todo glifo passa pelo `Icon`, primitivos inclusive, para que a fonte dos glifos troque num lugar só. O `Icon` do export buscava o SVG numa CDN por um nome livre; o de `packages/ui` empacota os glifos do `lucide-react` (o mesmo conjunto Lucide) num registro de nomes kebab-case (`map-pin`, `tractor`), verificado pelo TypeScript — glifo novo entra no registro. Tamanhos, cores e medidas que o export escrevia em px (`size={18}`, `color`, `padding="20px"`, `height={6}`) viram escalas nomeadas sobre os tokens (`size="lg"`, classe de cor, `padding="none"`, `height="md"`).
 
@@ -110,7 +110,7 @@ Esta spec **não** pede que sejam construídos agora: eles pertencem às specs d
 
 ### DateRangePicker
 
-Seletor de período (Calendar + Popover, sem dependência nova), com o comportamento do `RangePicker` do AntDesign. A spec do componente fica aqui, no Design System, porque filtros e relatórios de vários módulos o consomem. A data única é o `DateInput`, sobre a mesma base.
+Seletor de período (Calendar + Popover, sem dependência nova), com o comportamento do `RangePicker` do AntDesign. A spec do componente fica aqui, no Design System, porque filtros e relatórios de vários módulos o consomem. A data única é o `DatePicker`, sobre a mesma base.
 
 - **Valor:** `{ from?: string; to?: string }` em ISO `aaaa-mm-dd` (o mesmo formato que o Zod valida e o `date` do Postgres guarda), nunca `Date`: a string não tem fuso e o dia não anda uma casa entre navegador e API. Só muda com o intervalo **completo e válido**, ou `{}` ao limpar; a obrigatoriedade das duas pontas é do schema do formulário.
 - **Campo:** dois campos de texto com máscara `dd/mm/aaaa` e uma seta entre eles. Digitação incompleta, inexistente, invertida ou em dia desabilitado não altera o valor (a ponta fica `aria-invalid`) e o texto volta ao valor quando o foco sai. Digitar e o calendário andam juntos.
@@ -119,10 +119,10 @@ Seletor de período (Calendar + Popover, sem dependência nova), com o comportam
 - **Atalhos** (`presets`): últimos 7 dias, este mês, mês passado e este ano por padrão; configuráveis, `[]` esconde a coluna. Atalho com dia desabilitado fica desabilitado.
 - **Datas desabilitadas** (`disabledDates`): qualquer `Matcher` do react-day-picker (antes/depois, intervalo, dia da semana, função). `disabled` é o campo inteiro, como nos outros controles.
 - **Teclado:** digitar, clicar ou a seta para baixo abrem; a seta para baixo leva o foco ao calendário, onde as setas andam pelos dias; Esc fecha e devolve o foco ao campo.
-- **Foco:** clicar na área vazia da moldura leva o foco ao campo, sem contar como saída dele, e apertar um botão da moldura não tira o foco que está no campo (no Safari o botão não o receberia). Ao fechar, o calendário só devolve o foco que estava nele ou que se perdeu (`body`): não o tira de onde a pessoa ou o formulário o pôs. Vale também no `DateInput`.
+- **Foco:** clicar na área vazia da moldura leva o foco ao campo, sem contar como saída dele, e apertar um botão da moldura não tira o foco que está no campo (no Safari o botão não o receberia). Ao fechar, o calendário só devolve o foco que estava nele ou que se perdeu (`body`): não o tira de onde a pessoa ou o formulário o pôs. Vale também no `DatePicker`.
 - **Formulário:** controlado por `value`/`onChange`/`onBlur`, pronto para o `Controller` do React Hook Form. Dentro do `Field`, ele nomeia o grupo e o erro marca as duas pontas como inválidas. `size` e a superfície seguem `fieldSize` e `fieldFrameSurface`.
 
-### DateInput
+### DatePicker
 
 Campo de uma data só, pedido pela spec de cotações (`fase-1-cotacoes.md`) e reaproveitado pelas Fases 2 e 3. Mesma base do `DateRangePicker`: calendário num `Popover` (um mês), mesmo teclado, mesmo foco, mesmas superfícies. A digitação não é a mesma: aqui não há máscara.
 

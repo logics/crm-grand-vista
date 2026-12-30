@@ -110,8 +110,8 @@
         "message": "<DateRangePicker> size aceita só 'sm' | 'md' | 'lg'."
       },
       {
-        "selector": "JSXOpeningElement[name.name='DateInput'] > JSXAttribute[name.name='size'] > Literal[value!=/^(?:sm|md|lg)$/]",
-        "message": "<DateInput> size aceita só 'sm' | 'md' | 'lg'."
+        "selector": "JSXOpeningElement[name.name='DatePicker'] > JSXAttribute[name.name='size'] > Literal[value!=/^(?:sm|md|lg)$/]",
+        "message": "<DatePicker> size aceita só 'sm' | 'md' | 'lg'."
       },
       {
         "selector": "JSXOpeningElement[name.name='AreaInput'] > JSXAttribute[name.name='unit'] > Literal[value!=/^(?:hectare|alqueire)$/]",

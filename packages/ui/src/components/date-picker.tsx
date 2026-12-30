@@ -64,9 +64,9 @@ import { IconButton } from './icon-button.js';
 // já era `null` não o alcança. Para limpar o campo, troque a `key` dele.
 
 /** Por que o texto do campo não virou um dia. */
-export type DateInputProblem = 'incomplete' | 'nonexistent' | 'out-of-range';
+export type DatePickerProblem = 'incomplete' | 'nonexistent' | 'out-of-range';
 
-export type DateInputProps = Pick<
+export type DatePickerProps = Pick<
   ComponentProps<'input'>,
   'id' | 'name' | 'aria-label' | 'aria-labelledby' | 'aria-describedby' | 'aria-invalid' | 'aria-required'
 > & {
@@ -81,7 +81,7 @@ export type DateInputProps = Pick<
    * Recebe o motivo quando o texto do campo é recusado, e `null` quando deixa de
    * ser. A data incompleta só é apontada ao sair do campo ou no Enter.
    */
-  onInvalid?: (problem: DateInputProblem | null) => void;
+  onInvalid?: (problem: DatePickerProblem | null) => void;
   /** Foco saiu do campo e do calendário (o "tocado" do React Hook Form). */
   onBlur?: () => void;
   /** Primeiro e último dia que se pode escolher, em `aaaa-mm-dd`, inclusive. Sem `min`, 01/01/1900. */
@@ -107,8 +107,8 @@ const textOf = (value: string | null) => formatDisplayDate(value ?? undefined);
 const firstDay = new Date(1900, 0, 1);
 
 /** O dia que o texto diz, se ele serve; senão, o motivo. */
-function readText(text: string, outOfBounds: Matcher[]): { date: string | null; problem: DateInputProblem | null } {
-  const refused = (problem: DateInputProblem) => ({ date: null, problem });
+function readText(text: string, outOfBounds: Matcher[]): { date: string | null; problem: DatePickerProblem | null } {
+  const refused = (problem: DatePickerProblem) => ({ date: null, problem });
   if (!text) return { date: null, problem: null };
   const full = fullDateText(text);
   if (!full) return refused('incomplete');
@@ -117,7 +117,7 @@ function readText(text: string, outOfBounds: Matcher[]): { date: string | null; 
   return isSelectableDay(date, outOfBounds) ? { date, problem: null } : refused('out-of-range');
 }
 
-export function DateInput({
+export function DatePicker({
   ref,
   name,
   value: valueProp,
@@ -134,7 +134,7 @@ export function DateInput({
   defaultOpen = false,
   className,
   ...fieldProps
-}: DateInputProps) {
+}: DatePickerProps) {
   const control = useFieldControl(fieldProps);
   const [inner, setInner] = useState(() => emptyToNull(defaultValue));
   // uma vez controlado, `undefined` é vazio (o `reset` do formulário), não a volta ao estado interno
@@ -182,8 +182,8 @@ export function DateInput({
   const pending = shownDate !== null && delivered === null;
   const refusal = pending ? 'out-of-range' : problem === 'incomplete' && !settled ? null : problem;
   const reported = disabled ? null : refusal;
-  const lastReported = useRef<DateInputProblem | null>(null);
-  const report = (next: DateInputProblem | null) => {
+  const lastReported = useRef<DatePickerProblem | null>(null);
+  const report = (next: DatePickerProblem | null) => {
     if (next === lastReported.current) return;
     lastReported.current = next;
     onInvalid?.(next);
@@ -297,7 +297,7 @@ export function DateInput({
       <PopoverAnchor asChild>
         <div
           ref={fieldRef}
-          data-slot="date-input"
+          data-slot="date-picker"
           onClick={() => !disabled && setOpen(true)}
           onMouseDown={onFrameMouseDown}
           onBlur={onFieldBlur}
@@ -306,7 +306,7 @@ export function DateInput({
           <input
             {...control}
             ref={inputRef}
-            data-slot="date-input-control"
+            data-slot="date-picker-control"
             type="text"
             inputMode="numeric"
             autoComplete="off"

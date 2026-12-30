@@ -73,7 +73,7 @@ export const fieldFrameSurface = [
 export const frameInput =
   'h-full min-w-0 flex-1 bg-transparent text-text-body outline-none focus-visible:shadow-none placeholder:text-text-faint disabled:cursor-not-allowed';
 
-// Disposição da moldura que leva o `<input>` e os botões de limpar e abrir (DateInput, DateRangePicker).
+// Disposição da moldura que leva o `<input>` e os botões de limpar e abrir (DatePicker, DateRangePicker).
 export const frameWithActions = 'flex items-center gap-4 rounded-input pl-5 pr-2';
 
 /** Botão dentro da moldura: desabilitado, quem apaga é a moldura; somar as duas transparências some com o glifo. */

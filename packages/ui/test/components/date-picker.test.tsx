@@ -5,7 +5,7 @@ import { userEvent } from '@testing-library/user-event';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { DateInput, type DateInputProblem, Dialog, DialogContent, DialogTitle, Field } from '../../src/index.js';
+import { DatePicker, type DatePickerProblem, Dialog, DialogContent, DialogTitle, Field } from '../../src/index.js';
 import { classesWithoutCss } from '../support/classes.js';
 import { compileStyles } from '../support/tailwind.js';
 
@@ -13,7 +13,7 @@ function Controlled({ initial = null }: { initial?: string | null }) {
   const [value, setValue] = useState<string | null>(initial);
   return (
     <>
-      <DateInput aria-label="Data" today="2026-10-20" value={value} onChange={setValue} />
+      <DatePicker aria-label="Data" today="2026-10-20" value={value} onChange={setValue} />
       <output aria-label="valor">{JSON.stringify(value)}</output>
     </>
   );
@@ -24,9 +24,9 @@ const value = () => screen.getByLabelText('valor').textContent;
 // âncora no número: sem ela, "5 de outubro" também casa com "15 de outubro"
 const day = (label: RegExp) => screen.getByRole('button', { name: new RegExp(`(?:^|\\D)${label.source}`) });
 
-describe('DateInput', () => {
+describe('DatePicker', () => {
   it('mostra o dia no formato dd/mm/aaaa', () => {
-    render(<DateInput aria-label="Data" defaultValue="2026-10-05" />);
+    render(<DatePicker aria-label="Data" defaultValue="2026-10-05" />);
     expect(field()).toHaveValue('05/10/2026');
     expect(field()).toHaveAttribute('placeholder', 'dd/mm/aaaa');
   });
@@ -56,14 +56,14 @@ describe('DateInput', () => {
 
   it('começa vazio: não preenche o campo com o dia de hoje', () => {
     const onChange = vi.fn();
-    render(<DateInput aria-label="Data" today="2026-10-20" onChange={onChange} />);
+    render(<DatePicker aria-label="Data" today="2026-10-20" onChange={onChange} />);
     expect(field()).toHaveValue('');
     expect(onChange).not.toHaveBeenCalled();
   });
 
   it('com o campo vazio, abre no mês do `today` informado e o destaca', async () => {
     const user = userEvent.setup();
-    render(<DateInput aria-label="Data" today="2027-01-05" />);
+    render(<DatePicker aria-label="Data" today="2027-01-05" />);
     await user.click(field());
     expect(screen.getByRole('grid', { name: /janeiro.*2027/i })).toBeInTheDocument();
     expect(day(/5 de janeiro de 2027/)).toHaveAttribute('data-today');
@@ -71,12 +71,12 @@ describe('DateInput', () => {
 
   it('segue o valor controlado quando o formulário o troca, inclusive o mês do calendário', async () => {
     const user = userEvent.setup();
-    const { rerender } = render(<DateInput aria-label="Data" value="2026-10-05" />);
-    rerender(<DateInput aria-label="Data" value="2027-02-18" />);
+    const { rerender } = render(<DatePicker aria-label="Data" value="2026-10-05" />);
+    rerender(<DatePicker aria-label="Data" value="2027-02-18" />);
     expect(field()).toHaveValue('18/02/2027');
     await user.click(field());
     expect(day(/18 de fevereiro de 2027/)).toHaveAttribute('data-selected-single');
-    rerender(<DateInput aria-label="Data" value="" />);
+    rerender(<DatePicker aria-label="Data" value="" />);
     expect(field()).toHaveValue('');
   });
 
@@ -116,7 +116,7 @@ describe('DateInput', () => {
   it('fora de min e max não se escolhe no calendário nem se digita; as pontas valem', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    render(<DateInput aria-label="Data" min="2026-10-10" max="2026-10-20" today="2026-10-15" onChange={onChange} />);
+    render(<DatePicker aria-label="Data" min="2026-10-10" max="2026-10-20" today="2026-10-15" onChange={onChange} />);
     await user.click(field());
     expect(day(/9 de outubro de 2026/)).toBeDisabled();
     expect(day(/21 de outubro de 2026/)).toBeDisabled();
@@ -130,9 +130,9 @@ describe('DateInput', () => {
   });
 
   it('valor de fora que não serve aparece marcado como inválido', () => {
-    const { rerender } = render(<DateInput aria-label="Data" value="2026-10-25" max="2026-10-20" />);
+    const { rerender } = render(<DatePicker aria-label="Data" value="2026-10-25" max="2026-10-20" />);
     expect(field()).toHaveAttribute('aria-invalid', 'true');
-    rerender(<DateInput aria-label="Data" value="2026-02-30" />);
+    rerender(<DatePicker aria-label="Data" value="2026-02-30" />);
     expect(field()).toHaveAttribute('aria-invalid', 'true');
   });
 
@@ -155,7 +155,7 @@ describe('DateInput', () => {
     const onBlur = vi.fn();
     render(
       <>
-        <DateInput aria-label="Data" onBlur={onBlur} />
+        <DatePicker aria-label="Data" onBlur={onBlur} />
         <button type="button">fora</button>
       </>,
     );
@@ -174,7 +174,7 @@ describe('DateInput', () => {
     const onBlur = vi.fn();
     render(
       <>
-        <DateInput aria-label="Data" defaultValue="2026-10-14" onBlur={onBlur} />
+        <DatePicker aria-label="Data" defaultValue="2026-10-14" onBlur={onBlur} />
         <button type="button">fora</button>
       </>,
     );
@@ -193,7 +193,7 @@ describe('DateInput', () => {
     const onSubmit = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
     render(
       <form onSubmit={onSubmit}>
-        <DateInput aria-label="Data" defaultValue="2026-12-29" max="2027-01-20" />
+        <DatePicker aria-label="Data" defaultValue="2026-12-29" max="2027-01-20" />
         <button type="submit">Salvar</button>
       </form>,
     );
@@ -214,14 +214,14 @@ describe('DateInput', () => {
     ['max', { max: '2026-08-20' }, /agosto.*2026/i],
   ])('vazio e com `%s` longe de hoje, abre num mês com dia escolhível', async (_, limits, month) => {
     const user = userEvent.setup();
-    render(<DateInput aria-label="Data" today="2026-10-15" {...limits} />);
+    render(<DatePicker aria-label="Data" today="2026-10-15" {...limits} />);
     await user.click(field());
     expect(screen.getByRole('grid', { name: month })).toBeInTheDocument();
   });
 
   it('desabilitado: não abre, não se digita e não se limpa', async () => {
     const user = userEvent.setup();
-    render(<DateInput aria-label="Data" disabled defaultValue="2026-10-05" />);
+    render(<DatePicker aria-label="Data" disabled defaultValue="2026-10-05" />);
     await user.click(field());
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(field()).toBeDisabled();
@@ -232,7 +232,7 @@ describe('DateInput', () => {
   it('o Field nomeia, descreve e marca o campo', () => {
     render(
       <Field label="Data da cotação" error="Informe a data." required>
-        <DateInput />
+        <DatePicker />
       </Field>,
     );
     const input = screen.getByRole('textbox', { name: /Data da cotação/ });
@@ -254,7 +254,7 @@ describe('DateInput', () => {
             rules={{ required: 'Informe a data.' }}
             render={({ field: { value, ...rest }, fieldState }) => (
               <Field label="Data" error={fieldState.error?.message}>
-                <DateInput {...rest} value={value} />
+                <DatePicker {...rest} value={value} />
               </Field>
             )}
           />
@@ -298,10 +298,10 @@ describe('DateInput', () => {
 /** Campo controlado que conta o que o formulário recebe: o valor e o motivo da recusa. */
 function Watched({ initial = null, ...props }: { initial?: string | null; min?: string; max?: string }) {
   const [value, setValue] = useState<string | null>(initial);
-  const [problem, setProblem] = useState<DateInputProblem | null>(null);
+  const [problem, setProblem] = useState<DatePickerProblem | null>(null);
   return (
     <>
-      <DateInput {...props} aria-label="Data" today="2026-10-20" value={value} onChange={setValue} onInvalid={setProblem} />
+      <DatePicker {...props} aria-label="Data" today="2026-10-20" value={value} onChange={setValue} onInvalid={setProblem} />
       <output aria-label="valor">{JSON.stringify(value)}</output>
       <output aria-label="motivo">{problem ?? '—'}</output>
       <button type="button">fora</button>
@@ -320,7 +320,7 @@ const select = (start: number, end = start) => {
 };
 const caret = () => (field() as HTMLInputElement).selectionStart;
 
-describe('DateInput: o valor entregue é o que está à vista', () => {
+describe('DatePicker: o valor entregue é o que está à vista', () => {
   it.each([
     ['inexistente', '31022026', '31/02/2026', 'nonexistent'],
     ['fora dos limites', '21102026', '21/10/2026', 'out-of-range'],
@@ -362,7 +362,7 @@ describe('DateInput: o valor entregue é o que está à vista', () => {
     const calls: string[] = [];
     render(
       <>
-        <DateInput aria-label="Data" onInvalid={(reason) => calls.push(`motivo:${reason}`)} onBlur={() => calls.push('saiu')} />
+        <DatePicker aria-label="Data" onInvalid={(reason) => calls.push(`motivo:${reason}`)} onBlur={() => calls.push('saiu')} />
         <button type="button">fora</button>
       </>,
     );
@@ -397,7 +397,7 @@ describe('DateInput: o valor entregue é o que está à vista', () => {
     const onSave = vi.fn();
     function Form() {
       const [value, setValue] = useState<string | null>('2026-10-05');
-      const [reason, setReason] = useState<DateInputProblem | null>(null);
+      const [reason, setReason] = useState<DatePickerProblem | null>(null);
       return (
         <form
           onSubmit={(event) => {
@@ -405,7 +405,7 @@ describe('DateInput: o valor entregue é o que está à vista', () => {
             if (!reason) onSave(value);
           }}
         >
-          <DateInput aria-label="Data" value={value} onChange={setValue} onInvalid={setReason} />
+          <DatePicker aria-label="Data" value={value} onChange={setValue} onInvalid={setReason} />
           <button type="submit">Salvar</button>
         </form>
       );
@@ -425,7 +425,7 @@ describe('DateInput: o valor entregue é o que está à vista', () => {
     const onChange = vi.fn();
     const onInvalid = vi.fn();
     const at = (max: string) => (
-      <DateInput aria-label="Data" defaultValue="2026-10-15" max={max} onChange={onChange} onInvalid={onInvalid} />
+      <DatePicker aria-label="Data" defaultValue="2026-10-15" max={max} onChange={onChange} onInvalid={onInvalid} />
     );
     const { rerender } = render(at('2026-10-20'));
     rerender(at('2026-10-10'));
@@ -441,7 +441,7 @@ describe('DateInput: o valor entregue é o que está à vista', () => {
   it.each([false, true])('limite que chega depois não apaga a data gravada (desabilitado: %s)', (disabled) => {
     const onChange = vi.fn();
     const at = (min?: string) => (
-      <DateInput aria-label="Data" value="2020-03-01" min={min} disabled={disabled} onChange={onChange} />
+      <DatePicker aria-label="Data" value="2020-03-01" min={min} disabled={disabled} onChange={onChange} />
     );
     const { rerender } = render(at());
     rerender(at('2025-01-01'));
@@ -455,10 +455,10 @@ describe('DateInput: o valor entregue é o que está à vista', () => {
     const onSubmit = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
     function Form({ max }: { max: string }) {
       const [value, setValue] = useState<string | null>(null);
-      const [reason, setReason] = useState<DateInputProblem | null>(null);
+      const [reason, setReason] = useState<DatePickerProblem | null>(null);
       return (
         <form onSubmit={onSubmit}>
-          <DateInput
+          <DatePicker
             aria-label="Data"
             max={max}
             value={value}
@@ -535,7 +535,7 @@ describe('DateInput: o valor entregue é o que está à vista', () => {
   it('desabilitar tira o texto recusado e o motivo, que não voltam ao reabilitar', async () => {
     const user = userEvent.setup();
     const onInvalid = vi.fn();
-    const at = (disabled: boolean) => <DateInput aria-label="Data" disabled={disabled} onInvalid={onInvalid} />;
+    const at = (disabled: boolean) => <DatePicker aria-label="Data" disabled={disabled} onInvalid={onInvalid} />;
     const { rerender } = render(at(false));
     await user.type(field(), '31022026');
     rerender(at(true));
@@ -550,7 +550,7 @@ describe('DateInput: o valor entregue é o que está à vista', () => {
   it('desabilitado, o valor de fora que não serve aparece sem motivo nem marca', () => {
     const onInvalid = vi.fn();
     const at = (disabled: boolean) => (
-      <DateInput aria-label="Data" value="2026-10-25" max="2026-10-20" disabled={disabled} onInvalid={onInvalid} />
+      <DatePicker aria-label="Data" value="2026-10-25" max="2026-10-20" disabled={disabled} onInvalid={onInvalid} />
     );
     const { rerender } = render(at(true));
     expect(onInvalid).not.toHaveBeenCalled();
@@ -563,7 +563,7 @@ describe('DateInput: o valor entregue é o que está à vista', () => {
   it('o formulário que demora recebe de novo a data apagada e redigitada', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    const at = (date: string | null) => <DateInput aria-label="Data" value={date} onChange={onChange} />;
+    const at = (date: string | null) => <DatePicker aria-label="Data" value={date} onChange={onChange} />;
     const { rerender } = render(at('2026-10-05'));
     select(10);
     await user.keyboard('{Backspace}6');
@@ -579,7 +579,7 @@ describe('DateInput: o valor entregue é o que está à vista', () => {
     const onSubmit = vi.fn();
     function Form() {
       const { control, handleSubmit, reset } = useForm<{ date: string | null }>({ defaultValues: { date: null } });
-      const [reason, setReason] = useState<DateInputProblem | null>(null);
+      const [reason, setReason] = useState<DatePickerProblem | null>(null);
       const [round, setRound] = useState(0);
       return (
         <form onSubmit={handleSubmit(onSubmit)}>
@@ -588,7 +588,7 @@ describe('DateInput: o valor entregue é o que está à vista', () => {
             control={control}
             rules={{ validate: () => !reason || reason }}
             render={({ field: { value, ...rest } }) => (
-              <DateInput key={round} {...rest} aria-label="Data" value={value} onInvalid={setReason} />
+              <DatePicker key={round} {...rest} aria-label="Data" value={value} onInvalid={setReason} />
             )}
           />
           <output aria-label="motivo">{reason ?? '—'}</output>
@@ -620,7 +620,7 @@ describe('DateInput: o valor entregue é o que está à vista', () => {
   it('valor de fora que não serve é apontado, mas não é apagado', () => {
     const onChange = vi.fn();
     const onInvalid = vi.fn();
-    render(<DateInput aria-label="Data" value="2026-10-25" max="2026-10-20" onChange={onChange} onInvalid={onInvalid} />);
+    render(<DatePicker aria-label="Data" value="2026-10-25" max="2026-10-20" onChange={onChange} onInvalid={onInvalid} />);
     expect(onInvalid).toHaveBeenCalledExactlyOnceWith('out-of-range');
     expect(onChange).not.toHaveBeenCalled();
   });
@@ -628,11 +628,11 @@ describe('DateInput: o valor entregue é o que está à vista', () => {
   it('o formulário que demora a devolver o valor não desfaz o que se digita', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    const { rerender } = render(<DateInput aria-label="Data" value="2026-10-05" onChange={onChange} />);
+    const { rerender } = render(<DatePicker aria-label="Data" value="2026-10-05" onChange={onChange} />);
     await user.tripleClick(field());
     await user.keyboard('09');
     expect(field()).toHaveValue('09');
-    rerender(<DateInput aria-label="Data" value={null} onChange={onChange} />);
+    rerender(<DatePicker aria-label="Data" value={null} onChange={onChange} />);
     expect(field()).toHaveValue('09');
   });
 
@@ -640,7 +640,7 @@ describe('DateInput: o valor entregue é o que está à vista', () => {
     const user = userEvent.setup();
     render(
       <>
-        <DateInput aria-label="Data" value="2026-10-05" />
+        <DatePicker aria-label="Data" value="2026-10-05" />
         <button type="button">fora</button>
       </>,
     );
@@ -663,7 +663,7 @@ describe('DateInput: o valor entregue é o que está à vista', () => {
           sent.push(new FormData(event.currentTarget).get('date')!);
         }}
       >
-        <DateInput aria-label="Data" name="date" value="2026-10-05" />
+        <DatePicker aria-label="Data" name="date" value="2026-10-05" />
         <button type="submit">Salvar</button>
       </form>,
     );
@@ -693,8 +693,8 @@ describe('DateInput: o valor entregue é o que está à vista', () => {
   });
 
   it('volta a vazio quando o valor controlado passa a `undefined`', () => {
-    const { rerender } = render(<DateInput aria-label="Data" value="2026-10-05" />);
-    rerender(<DateInput aria-label="Data" value={undefined} />);
+    const { rerender } = render(<DatePicker aria-label="Data" value="2026-10-05" />);
+    rerender(<DatePicker aria-label="Data" value={undefined} />);
     expect(field()).toHaveValue('');
   });
 
@@ -702,7 +702,7 @@ describe('DateInput: o valor entregue é o que está à vista', () => {
     const user = userEvent.setup();
     const { container } = render(
       <form>
-        <DateInput aria-label="Data" name="date" defaultValue="2026-10-05" />
+        <DatePicker aria-label="Data" name="date" defaultValue="2026-10-05" />
       </form>,
     );
     const sent = () => new FormData(container.querySelector('form')!).getAll('date');
@@ -713,7 +713,7 @@ describe('DateInput: o valor entregue é o que está à vista', () => {
   });
 });
 
-describe('DateInput: digitar, editar e colar', () => {
+describe('DatePicker: digitar, editar e colar', () => {
   it.each([
     ['05102026', '05/10/2026', '"2026-10-05"'],
     ['05/10/2026', '05/10/2026', '"2026-10-05"'],
@@ -859,20 +859,20 @@ describe('DateInput: digitar, editar e colar', () => {
   });
 });
 
-describe('DateInput: calendário e botões', () => {
+describe('DatePicker: calendário e botões', () => {
   it('desabilitar com o calendário aberto o fecha, e ele não volta sozinho', async () => {
     const user = userEvent.setup();
-    const { rerender } = render(<DateInput aria-label="Data" />);
+    const { rerender } = render(<DatePicker aria-label="Data" />);
     await user.click(field());
-    rerender(<DateInput aria-label="Data" disabled />);
+    rerender(<DatePicker aria-label="Data" disabled />);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    rerender(<DateInput aria-label="Data" />);
+    rerender(<DatePicker aria-label="Data" />);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('desabilitar com o calendário aberto descarta o mês navegado', async () => {
     const user = userEvent.setup();
-    const at = (disabled: boolean) => <DateInput aria-label="Data" defaultValue="2026-10-05" disabled={disabled} />;
+    const at = (disabled: boolean) => <DatePicker aria-label="Data" defaultValue="2026-10-05" disabled={disabled} />;
     const { rerender } = render(at(false));
     await user.click(field());
     await user.click(screen.getByRole('button', { name: 'Ir para o próximo mês' }));
@@ -958,7 +958,7 @@ describe('DateInput: calendário e botões', () => {
           screen.getByRole('textbox', { name: 'Fazenda' }).focus();
         }}
       >
-        <DateInput aria-label="Data" />
+        <DatePicker aria-label="Data" />
         <input aria-label="Fazenda" />
         <button type="submit">Salvar</button>
       </form>,
@@ -972,8 +972,8 @@ describe('DateInput: calendário e botões', () => {
     const user = userEvent.setup();
     const onBlur = vi.fn();
     const onInvalid = vi.fn();
-    const { container } = render(<DateInput aria-label="Data" onBlur={onBlur} onInvalid={onInvalid} />);
-    const frame = container.querySelector('[data-slot="date-input"]')!;
+    const { container } = render(<DatePicker aria-label="Data" onBlur={onBlur} onInvalid={onInvalid} />);
+    const frame = container.querySelector('[data-slot="date-picker"]')!;
     await user.click(frame);
     expect(field()).toHaveFocus();
     await user.keyboard('05/1');
@@ -989,7 +989,7 @@ describe('DateInput: calendário e botões', () => {
     const user = userEvent.setup();
     const onBlur = vi.fn();
     const onInvalid = vi.fn();
-    const input = <DateInput aria-label="Data" onBlur={onBlur} onInvalid={onInvalid} />;
+    const input = <DatePicker aria-label="Data" onBlur={onBlur} onInvalid={onInvalid} />;
     render(
       inDialog ? (
         <Dialog open>
@@ -1020,7 +1020,7 @@ describe('DateInput: calendário e botões', () => {
 
   it('a navegação do calendário para nos meses dos limites', async () => {
     const user = userEvent.setup();
-    render(<DateInput aria-label="Data" today="2026-10-15" min="2026-10-05" max="2026-10-20" />);
+    render(<DatePicker aria-label="Data" today="2026-10-15" min="2026-10-05" max="2026-10-20" />);
     await user.click(field());
     for (const name of ['Ir para o mês anterior', 'Ir para o próximo mês']) {
       expect(screen.getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
@@ -1028,20 +1028,20 @@ describe('DateInput: calendário e botões', () => {
   });
 
   it('no tamanho lg os botões têm o alvo de toque, sem sobrepor um ao outro', () => {
-    render(<DateInput aria-label="Data" size="lg" defaultValue="2026-10-05" />);
+    render(<DatePicker aria-label="Data" size="lg" defaultValue="2026-10-05" />);
     for (const name of ['Limpar data', 'Abrir calendário']) {
       expect(screen.getByRole('button', { name })).toHaveClass('size-control-height-lg');
     }
   });
 
   it('desabilitado, o glifo do botão não soma uma segunda transparência à da moldura', () => {
-    render(<DateInput aria-label="Data" disabled />);
+    render(<DatePicker aria-label="Data" disabled />);
     expect(screen.getByRole('button', { name: 'Abrir calendário' })).toHaveClass('disabled:opacity-100');
   });
 
   it('o calendário não passa da altura livre da janela: rola dentro', async () => {
     const user = userEvent.setup();
-    render(<DateInput aria-label="Data" />);
+    render(<DatePicker aria-label="Data" />);
     await user.click(field());
     expect(screen.getByRole('dialog', { name: 'Escolher data' })).toHaveClass(
       'max-h-(--radix-popover-content-available-height)',
@@ -1052,7 +1052,7 @@ describe('DateInput: calendário e botões', () => {
   // o diálogo trava a rolagem pelo `document`, e o calendário é um portal fora dele
   it('a roda e o arraste do dedo no calendário não chegam à trava de rolagem do diálogo', async () => {
     const user = userEvent.setup();
-    render(<DateInput aria-label="Data" />);
+    render(<DatePicker aria-label="Data" />);
     await user.click(field());
     const reached = vi.fn();
     document.addEventListener('wheel', reached);
@@ -1066,7 +1066,7 @@ describe('DateInput: calendário e botões', () => {
   });
 });
 
-describe('DateInput aberto', () => {
+describe('DatePicker aberto', () => {
   let build: (candidates: string[]) => string;
   beforeAll(async () => {
     build = await compileStyles();
@@ -1074,7 +1074,7 @@ describe('DateInput aberto', () => {
 
   it('toda classe do calendário aberto pelo usuário gera CSS', async () => {
     const user = userEvent.setup();
-    render(<DateInput aria-label="Data" defaultValue="2026-10-05" max="2026-10-20" />);
+    render(<DatePicker aria-label="Data" defaultValue="2026-10-05" max="2026-10-20" />);
     await user.click(field());
     expect(classesWithoutCss(build)).toEqual([]);
   });
@@ -1083,7 +1083,7 @@ describe('DateInput aberto', () => {
 // O dia civil não tem fuso: o que se escolhe é o que se entrega, onde quer que o
 // aparelho esteja. Os fusos vão de UTC−11 a UTC+14, mais os dias em que o
 // horário de verão pula a meia-noite (o instante local 00:00 não existe).
-describe('DateInput em qualquer fuso do aparelho', () => {
+describe('DatePicker em qualquer fuso do aparelho', () => {
   afterEach(() => vi.unstubAllEnvs());
 
   /** Troca o fuso do processo e confere que trocou: sem isso o teste passaria à toa. */
@@ -1122,7 +1122,7 @@ describe('DateInput em qualquer fuso do aparelho', () => {
     stubTimeZone(zone, iso, minutes);
     const user = userEvent.setup();
     const onChange = vi.fn();
-    const { unmount } = render(<DateInput aria-label="Data" today={iso} onChange={onChange} />);
+    const { unmount } = render(<DatePicker aria-label="Data" today={iso} onChange={onChange} />);
     await user.click(field());
     expect(day(label)).toHaveAttribute('data-today');
     await user.click(day(label));

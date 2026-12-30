@@ -1,6 +1,6 @@
 import { type FocusEvent, type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from 'react';
 
-// O que o `DateInput` e o `DateRangePicker` têm em comum: um campo que se
+// O que o `DatePicker` e o `DateRangePicker` têm em comum: um campo que se
 // digita, com o calendário num `Popover` ancorado nele. Digitar, clicar no
 // campo ou a seta para baixo abrem; o foco fica no campo, e só a seta para
 // baixo o leva ao calendário; Esc fecha e devolve o foco ao campo. O botão do

@@ -3,9 +3,9 @@ import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import {
   Button,
-  DateInput,
-  type DateInputProblem,
-  type DateInputProps,
+  DatePicker,
+  type DatePickerProblem,
+  type DatePickerProps,
   Dialog,
   DialogBody,
   DialogContent,
@@ -22,11 +22,11 @@ import { constrained, Stack } from './support/layout.js';
 const today = '2026-10-15';
 
 const meta = {
-  title: 'Formulário/DateInput',
-  component: DateInput,
+  title: 'Formulário/DatePicker',
+  component: DatePicker,
   args: { 'aria-label': 'Data da visita', size: 'md', today },
   decorators: [constrained('sm')],
-} satisfies Meta<typeof DateInput>;
+} satisfies Meta<typeof DatePicker>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -40,20 +40,20 @@ export const Aberto: Story = {
   decorators: [(Story) => <div className="min-h-[calc(10*var(--space-10))]">{Story()}</div>],
 };
 
-const problemMessages: Record<DateInputProblem, string> = {
+const problemMessages: Record<DatePickerProblem, string> = {
   incomplete: 'Complete a data: dd/mm/aaaa.',
   nonexistent: 'Essa data não existe no calendário.',
   'out-of-range': 'Data fora do período permitido.',
 };
 
 /** Campo num `Field`, com o valor que o formulário recebe e o motivo da recusa. */
-function VisitDate({ onProblem, ...args }: DateInputProps & { onProblem?: (problem: DateInputProblem | null) => void }) {
+function VisitDate({ onProblem, ...args }: DatePickerProps & { onProblem?: (problem: DatePickerProblem | null) => void }) {
   const [value, setValue] = useState<string | null>(today);
-  const [problem, setProblem] = useState<DateInputProblem | null>(null);
+  const [problem, setProblem] = useState<DatePickerProblem | null>(null);
   return (
     <Stack>
       <Field label="Data da visita" error={problem ? problemMessages[problem] : undefined}>
-        <DateInput
+        <DatePicker
           {...args}
           aria-label={undefined}
           value={value}
@@ -81,8 +81,8 @@ export const Limites: Story = {
 };
 
 /** O formulário barra o envio enquanto o campo aponta um motivo. */
-function VisitForm(args: DateInputProps) {
-  const [problem, setProblem] = useState<DateInputProblem | null>(null);
+function VisitForm(args: DatePickerProps) {
+  const [problem, setProblem] = useState<DatePickerProblem | null>(null);
   const [saved, setSaved] = useState(false);
   return (
     <form
@@ -136,9 +136,9 @@ export const EmDialogo: Story = {
  * No React Hook Form, o `reset` não alcança o texto recusado (o valor já era
  * `null`): a `key` nova limpa o campo, e o campo que sai zera o motivo.
  */
-function VisitRecord(args: DateInputProps) {
+function VisitRecord(args: DatePickerProps) {
   const { control, handleSubmit, reset } = useForm<{ date: string | null }>({ defaultValues: { date: null } });
-  const [problem, setProblem] = useState<DateInputProblem | null>(null);
+  const [problem, setProblem] = useState<DatePickerProblem | null>(null);
   const [round, setRound] = useState(0);
   const [saved, setSaved] = useState(false);
   return (
@@ -150,7 +150,7 @@ function VisitRecord(args: DateInputProps) {
           rules={{ validate: () => !problem || problemMessages[problem] }}
           render={({ field: { value, ...field } }) => (
             <Field label="Data da visita" error={problem ? problemMessages[problem] : undefined}>
-              <DateInput
+              <DatePicker
                 {...args}
                 {...field}
                 key={round}
@@ -194,10 +194,10 @@ export const Estados: Story = {
   render: (args) => (
     <Stack>
       <Field label="Data da visita" error="Informe a data.">
-        <DateInput {...args} aria-label={undefined} />
+        <DatePicker {...args} aria-label={undefined} />
       </Field>
       <Field label="Data do contrato" hint="Definida pelo contrato.">
-        <DateInput {...args} aria-label={undefined} disabled defaultValue="2026-07-01" />
+        <DatePicker {...args} aria-label={undefined} disabled defaultValue="2026-07-01" />
       </Field>
     </Stack>
   ),
@@ -206,9 +206,9 @@ export const Estados: Story = {
 export const Tamanhos: Story = {
   render: (args) => (
     <Stack>
-      <DateInput {...args} size="sm" />
-      <DateInput {...args} size="md" />
-      <DateInput {...args} size="lg" />
+      <DatePicker {...args} size="sm" />
+      <DatePicker {...args} size="md" />
+      <DatePicker {...args} size="lg" />
     </Stack>
   ),
 };
