@@ -229,14 +229,19 @@ describe('DatePicker: escolher ano e mês', () => {
     expect(day(/5 de outubro de 2026/)).toHaveFocus();
   });
 
-  it('só com o teclado: título, ano, mês e dia', async () => {
-    const user = userEvent.setup();
-    render(<Controlled initial="2026-10-05" />);
+  /** Do campo à lista de anos sem o mouse: seta para baixo, Shift+Tab até o título e Enter. */
+  const openYearsByKeyboard = async (user: User) => {
     field().focus();
     await user.keyboard('{ArrowDown}');
     await user.tab({ shift: true });
     expect(title()).toHaveFocus();
     await user.keyboard('{Enter}');
+  };
+
+  it('só com o teclado, na grade de anos: setas e Home/End', async () => {
+    const user = userEvent.setup();
+    render(<Controlled initial="2026-10-05" />);
+    await openYearsByKeyboard(user);
     expect(year(2026)).toHaveFocus();
     // 1900 abre a grade: cada linha tem quatro anos, e 2024 começa a linha de 2026
     await user.keyboard('{ArrowRight}');
@@ -249,17 +254,32 @@ describe('DatePicker: escolher ano e mês', () => {
     expect(year(2024)).toHaveFocus();
     await user.keyboard('{End}');
     expect(year(2027)).toHaveFocus();
+  });
+
+  it('só com o teclado, na grade de anos: PageUp/PageDown e o fim da grade', async () => {
+    const user = userEvent.setup();
+    render(<Controlled initial="2026-10-05" />);
+    await openYearsByKeyboard(user);
     await user.keyboard('{PageUp}');
-    expect(year(2007)).toHaveFocus();
+    expect(year(2006)).toHaveFocus();
     await user.keyboard('{PageDown}');
-    expect(year(2027)).toHaveFocus();
+    expect(year(2026)).toHaveFocus();
     await user.keyboard('{PageDown}');
     expect(year(2036)).toHaveFocus();
     // fim da grade: a seta não sai dela
     await user.keyboard('{ArrowRight}{ArrowDown}');
     expect(year(2036)).toHaveFocus();
     expect(tabbable(years())).toEqual([year(2036)]);
-    await user.keyboard('{PageUp} ');
+  });
+
+  it('só com o teclado: título, ano, mês e dia', async () => {
+    const user = userEvent.setup();
+    render(<Controlled initial="2026-10-05" />);
+    await openYearsByKeyboard(user);
+    // Espaço escolhe o ano; Enter, o mês e o dia
+    await user.keyboard('{PageUp}{ArrowDown}{ArrowDown}{ArrowRight}{ArrowRight}');
+    expect(year(2016)).toHaveFocus();
+    await user.keyboard(' ');
     expect(month('outubro')).toHaveFocus();
     expect(months(2016)).toBeInTheDocument();
     // três meses por linha
