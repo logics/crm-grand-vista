@@ -21,6 +21,13 @@ export function toIsoDate(date: Date): string {
   return `${pad(date.getFullYear(), 4)}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+/** Primeiro dia do mês (0 a 11), em hora local; anos abaixo de 100 não viram 19xx. */
+export function monthStart(year: number, month: number): Date {
+  const date = new Date(2000, month, 1);
+  date.setFullYear(year);
+  return date;
+}
+
 /** A data local de uma string `aaaa-mm-dd`; `undefined` se não existir no calendário. */
 export function parseIsoDate(iso: string | undefined): Date | undefined {
   const match = iso && /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);

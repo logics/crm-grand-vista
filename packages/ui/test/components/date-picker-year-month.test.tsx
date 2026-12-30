@@ -132,12 +132,19 @@ describe('DatePicker: escolher ano e mês', () => {
     expect([listed[0], listed.at(-1), listed.length]).toEqual([first, last, last - first + 1]);
   });
 
-  it('valor de fora antes do primeiro ano marca o primeiro', async () => {
+  // o react-day-picker traz o mês para dentro dos limites: as listas partem do mesmo mês que os dias
+  it.each([
+    ['1850-04-02', undefined, 'janeiro 1900', 'janeiro'],
+    ['2030-04-02', '2027-08-20', 'agosto 2027', 'agosto'],
+  ])('com o valor de fora (%s), as listas partem do mês que os dias mostram', async (initial, max, shown, name) => {
     const user = userEvent.setup();
-    render(<Controlled initial="1850-04-02" />);
+    render(<Controlled initial={initial} max={max} />);
     await openYears(user);
-    expect(marked(years())).toBe('1900');
-    expect(year(1900)).toHaveFocus();
+    const shownYear = Number(shown.split(' ')[1]);
+    expect(screen.getByRole('button', { name: `${shown}, voltar aos dias` })).toBeInTheDocument();
+    expect(year(shownYear)).toHaveFocus();
+    await user.click(year(shownYear));
+    expect(month(name)).toHaveFocus();
   });
 
   it('os meses fora de `min` e `max` ficam desabilitados e o marcado cai dentro', async () => {

@@ -83,7 +83,7 @@ export const frameAction = 'disabled:opacity-100';
 export const calendarTitle = `relative inline-flex h-control-height-sm cursor-pointer items-center gap-2 rounded-pill px-4 text-sm font-medium capitalize text-text-heading transition-control hover:bg-surface-hover ${focusRing}`;
 
 /** Ano ou mês na grade do calendário: a mesma pílula do dia, na largura da coluna. */
-export const calendarCell = `inline-flex h-control-height-sm w-full cursor-pointer items-center justify-center rounded-pill text-sm capitalize transition-control hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-45 ${focusRing}`;
+export const calendarCell = `inline-flex h-control-height-sm w-full cursor-pointer items-center justify-center rounded-pill text-sm capitalize transition-control hover:bg-surface-hover ${disabledControl} ${focusRing}`;
 
 /** O ano ou o mês marcado, com o preenchimento do dia escolhido. */
 export const calendarCellMarked = 'bg-brand-primary text-brand-on-primary hover:bg-brand-primary-hover';

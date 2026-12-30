@@ -19,6 +19,7 @@ import {
   formatDisplayDate,
   fullDateText,
   isSelectableDay,
+  monthStart,
   parseDisplayDate,
   parseIsoDate,
   toIsoDate,
@@ -33,7 +34,7 @@ import {
   frameInput,
   frameWithActions,
 } from '../lib/styles.js';
-import { CalendarCaption, type DateList, monthStart, OpenDateList, YearMonthList } from '../lib/year-month-list.js';
+import { CalendarCaption, type DateList, OpenYearsContext, YearMonthList } from '../lib/year-month-list.js';
 import { Calendar } from '../primitives/calendar.js';
 import { Popover, PopoverAnchor, PopoverContent } from '../primitives/popover.js';
 import { IconButton } from './icon-button.js';
@@ -184,8 +185,6 @@ export function DatePicker({
   const first = parseIsoDate(min) ?? firstDay;
   const last = parseIsoDate(max);
   const outOfBounds: Matcher[] = [{ before: first }, ...(last ? [{ after: last }] : [])];
-  // vazio, abre no mês de hoje, trazido para dentro dos limites: um mês sem dia escolhível não serve
-  const emptyMonth = today < first ? first : last && today > last ? last : today;
 
   const { date: shownDate, problem } = readText(text, outOfBounds);
   // texto que serve sem nada entregue: um `min`/`max` novo passou a aceitá-lo (só eles
@@ -236,7 +235,10 @@ export function DatePicker({
     if (open) setList(null);
   }
   const panelRef = useRef<HTMLDivElement>(null);
-  const month = shownMonth ?? selected ?? emptyMonth;
+  // como o react-day-picker, o mês mostrado fica dentro de `min`/`max` (vazio ou com valor de fora, é o do
+  // limite): as listas partem do mesmo mês que os dias
+  const wanted = shownMonth ?? selected ?? today;
+  const month = wanted < first ? first : last && wanted > last ? last : wanted;
   const firstYear = first.getFullYear();
   // sem `max`, dez anos além de hoje ou do ano mostrado (o ano vai até 9999, que é o que `aaaa` escreve)
   const lastYear = last ? last.getFullYear() : Math.min(9999, Math.max(today.getFullYear(), month.getFullYear(), firstYear) + 10);
@@ -392,7 +394,7 @@ export function DatePicker({
         {/* os dias seguem no lugar, invisíveis, sob a lista: é a medida deles que o painel mantém */}
         <div ref={panelRef} className="grid">
           <div className={cn('col-start-1 row-start-1', list && 'invisible')}>
-            <OpenDateList value={setList}>
+            <OpenYearsContext value={() => setList({ screen: 'years', year: month.getFullYear() })}>
               <Calendar
                 mode="single"
                 selected={selected}
@@ -413,7 +415,7 @@ export function DatePicker({
                 fixedWeeks
                 components={calendarComponents}
               />
-            </OpenDateList>
+            </OpenYearsContext>
           </div>
           {list && (
             <YearMonthList

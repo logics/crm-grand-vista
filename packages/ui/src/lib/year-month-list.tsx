@@ -1,6 +1,7 @@
 import { createContext, type HTMLAttributes, type KeyboardEvent, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from '../components/icon.js';
 import { cn } from './cn.js';
+import { monthStart } from './date-range.js';
 import { calendarCell, calendarCellMarked, calendarTitle } from './styles.js';
 
 // O atalho do `DatePicker` para uma data distante: o título do mês abre a lista
@@ -18,28 +19,15 @@ export type DateList = { screen: 'years' | 'months'; year: number };
 const monthName = new Intl.DateTimeFormat('pt-BR', { month: 'long' });
 const monthNames = Array.from({ length: 12 }, (_, month) => monthName.format(new Date(2000, month, 1)));
 
-/** Primeiro dia do mês, em hora local; anos abaixo de 100 não viram 19xx. */
-export function monthStart(year: number, month: number): Date {
-  const date = new Date(2000, month, 1);
-  date.setFullYear(year);
-  return date;
-}
-
-/** Leva o título do mês, que o react-day-picker desenha, a abrir a lista de anos. */
-export const OpenDateList = createContext<(list: DateList) => void>(() => {});
+/** Abre a lista de anos a partir do título do mês, que o react-day-picker é quem desenha. */
+export const OpenYearsContext = createContext<() => void>(() => {});
 
 /** O `CaptionLabel` do calendário: o "outubro 2026", agora botão. A região viva do original fica. */
 export function CalendarCaption({ children, ...props }: HTMLAttributes<HTMLSpanElement>) {
-  const open = useContext(OpenDateList);
-  const year = Number(/\d+$/.exec(String(children))?.[0]);
+  const open = useContext(OpenYearsContext);
   return (
     <span {...props}>
-      <button
-        type="button"
-        className={calendarTitle}
-        aria-label={`${children}, escolher ano e mês`}
-        onClick={() => open({ screen: 'years', year })}
-      >
+      <button type="button" className={calendarTitle} aria-label={`${children}, escolher ano e mês`} onClick={open}>
         {children}
         <Icon name="chevron-down" size="sm" />
       </button>
@@ -208,11 +196,14 @@ export function YearMonthList({
           columns={3}
           // quatro linhas repartem a altura que os dias ocupavam
           className="justify-around"
-          cells={monthNames.map((name, month) => ({
-            text: name.slice(0, 3),
-            name: `${name} de ${year}`,
-            disabled: year * 12 + month < monthNumber(first) || (last !== undefined && year * 12 + month > monthNumber(last)),
-          }))}
+          cells={monthNames.map((name, month) => {
+            const number = monthNumber(monthStart(year, month));
+            return {
+              text: name.slice(0, 3),
+              name: `${name} de ${year}`,
+              disabled: number < monthNumber(first) || (last !== undefined && number > monthNumber(last)),
+            };
+          })}
           marked={shown.getMonth()}
           onPick={onMonth}
         />
