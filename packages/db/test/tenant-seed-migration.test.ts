@@ -43,7 +43,7 @@ describe('migration da semente da empresa', () => {
   });
 
   it('semeia as culturas da constante', () => {
-    expect(seededRows('crops')).toEqual(TENANT_SEED.crops.map((name) => [name]));
+    expect(seededRows('crops')).toEqual(TENANT_SEED.crops.map(({ name }) => [name]));
   });
 
   it('cria a linha de parâmetros com os defaults', () => {

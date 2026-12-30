@@ -264,11 +264,11 @@ Precificação da fazenda em sacas por unidade de área (ex.: 7.000 sacas por al
 A área sobre a qual a avaliação vale: a **área total** ou a **área útil** da fazenda. O corretor escolhe em cada fazenda; o padrão é a área total.
 
 **Saca**:
-Unidade de 60 kg em que a avaliação e a cotação são expressas.
+Unidade em que a avaliação e a cotação são expressas. O peso é da **cultura**: 60 kg por padrão, editável enquanto a cultura não está em uso; com ela em uso, trava.
 _Avoid_: "saca" para arroba ou tonelada
 
 **Cultura negociada em saca**:
-Cultura que a empresa marca como negociada em sacas de 60 kg (soja, milho, café). Só ela serve de cultura de referência e recebe cotação; as demais (pecuária, cana, algodão) seguem valendo como culturas da fazenda e de interesse do comprador.
+Cultura que a empresa marca como negociada em sacas (soja, milho, café), com o peso da saca dela. Só ela serve de cultura de referência e recebe cotação; as demais (pecuária, cana, algodão) seguem valendo como culturas da fazenda e de interesse do comprador.
 
 **Modo de precificação**:
 Qual das duas naturezas acima a fazenda usa — reais ou sacas. Determina o que é digitado e o que é calculado; o equivalente na outra natureza — reais de uma avaliação, sacas de um preço pedido — é calculado pela cotação vigente e nunca é persistido. A fazenda só aparece em sacas quando o cadastro dela define isso e a cultura; não há cultura padrão da empresa. A fazenda pode não ter modo nenhum: captada antes de o proprietário dizer quanto quer, ela fica **sem preço** até alguém informar.

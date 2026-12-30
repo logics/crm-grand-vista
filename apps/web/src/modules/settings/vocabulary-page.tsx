@@ -1,5 +1,7 @@
 import {
+  FIELD_REGISTRY,
   findVocabulary,
+  formatFieldValue,
   type CreateVocabularyEntryInput,
   VOCABULARY_STATUSES,
   vocabularyListQuerySchema,
@@ -70,21 +72,37 @@ function VocabularyList({ vocabulary }: { vocabulary: VocabularyDefinition & { k
 
   const save = async (input: CreateVocabularyEntryInput) => {
     if (editing?.kind === 'rename') {
-      await updateEntry(slug, key, editing.entry.id, { name: input.name, municipalities: input.municipalities });
-    }
-    else await createEntry(slug, key, input);
+      const { name, municipalities, tradedInBags, bagWeightKg } = input;
+      await updateEntry(slug, key, editing.entry.id, { name, municipalities, tradedInBags, bagWeightKg });
+    } else await createEntry(slug, key, input);
     setEditing(undefined);
     await refresh();
   };
 
   const newLabel = `${byGender(vocabulary, 'Nova', 'Novo')} ${label.singular.toLowerCase()}`;
 
-  const situation = (entry: VocabularyEntry) =>
-    entry.active ? <Badge tone="success">Ativa</Badge> : <Badge>Inativa</Badge>;
+  const bagsField = FIELD_REGISTRY.crops.fields.traded_in_bags;
+  /** A marcação e, na cultura marcada, o peso da saca na mesma coluna: "Sim, 60 kg". */
+  const tradedInBagsText = (entry: VocabularyEntry) => {
+    const marked = formatFieldValue(bagsField, String(entry.tradedInBags ?? false));
+    if (!entry.tradedInBags || !entry.bagWeightKg) return marked;
+    const weight = formatFieldValue(FIELD_REGISTRY.crops.fields.bag_weight_kg, entry.bagWeightKg);
+    return `${marked}, ${weight}\u00a0kg`;
+  };
+
+  const situation = (entry: VocabularyEntry) => (entry.active ? <Badge tone="success">Ativa</Badge> : <Badge>Inativa</Badge>);
+
+  // Com campo extra no diálogo, a ação edita mais que o nome.
+  const editVerb = vocabulary.tradedInBags || vocabulary.servedMunicipalities ? 'Editar' : 'Renomear';
 
   const actions = (entry: VocabularyEntry) => (
     <div className="flex items-center justify-end gap-2">
-      <IconButton size="sm" icon="pencil" label={`Renomear ${entry.name}`} onClick={() => setEditing({ kind: 'rename', entry })} />
+      <IconButton
+        size="sm"
+        icon="pencil"
+        label={`${editVerb} ${entry.name}`}
+        onClick={() => setEditing({ kind: 'rename', entry })}
+      />
       <Button size="sm" variant="ghost" onClick={() => toggle.mutate(entry)}>
         {entry.active ? 'Desativar' : 'Reativar'}
       </Button>
@@ -128,7 +146,13 @@ function VocabularyList({ vocabulary }: { vocabulary: VocabularyDefinition & { k
           columns={[
             { key: 'name', label: 'Nome', strong: true, sortable: true },
             ...(meanings
-              ? [{ key: 'systemMeaning', label: 'Significado', render: (entry: VocabularyEntry) => meanings[entry.systemMeaning ?? ''] }]
+              ? [
+                  {
+                    key: 'systemMeaning',
+                    label: 'Significado',
+                    render: (entry: VocabularyEntry) => meanings[entry.systemMeaning ?? ''],
+                  },
+                ]
               : []),
             ...(vocabulary.servedMunicipalities
               ? [
@@ -139,11 +163,25 @@ function VocabularyList({ vocabulary }: { vocabulary: VocabularyDefinition & { k
                   },
                 ]
               : []),
+            ...(vocabulary.tradedInBags ? [{ key: 'tradedInBags', label: bagsField.label, render: tradedInBagsText }] : []),
             { key: 'active', label: 'Situação', render: situation },
             { key: 'actions', label: <span className="sr-only">Ações</span>, align: 'right', render: actions },
           ]}
           renderCard={(entry) => (
-            <Card title={entry.name} subtitle={situation(entry)} action={actions(entry)} />
+            <Card
+              title={entry.name}
+              subtitle={
+                vocabulary.tradedInBags ? (
+                  <span className="flex flex-wrap items-center gap-2">
+                    {situation(entry)}
+                    {bagsField.label}: {tradedInBagsText(entry)}
+                  </span>
+                ) : (
+                  situation(entry)
+                )
+              }
+              action={actions(entry)}
+            />
           )}
           empty={{
             icon: 'inbox',
@@ -171,7 +209,7 @@ function VocabularyList({ vocabulary }: { vocabulary: VocabularyDefinition & { k
         <VocabularyEntryDialog
           entry={editing.kind === 'rename' ? editing.entry : undefined}
           vocabulary={vocabulary}
-          title={editing.kind === 'rename' ? `Renomear ${label.singular.toLowerCase()}` : newLabel}
+          title={editing.kind === 'rename' ? `${editVerb} ${label.singular.toLowerCase()}` : newLabel}
           onClose={() => setEditing(undefined)}
           onSubmit={save}
         />

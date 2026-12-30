@@ -11,11 +11,18 @@ import { resolveVocabularyOptions, searchVocabularyOptions } from './vocabulary-
 /** `Omit` que preserva a união entre seleção única e múltipla. */
 type WithoutSource<P> = P extends unknown ? Omit<P, 'search' | 'resolve'> : never;
 
-export type VocabularyFieldProps = WithoutSource<VocabularyPickerProps> & { vocabulary: VocabularyKey };
+export type VocabularyFieldProps = WithoutSource<VocabularyPickerProps> & {
+  vocabulary: VocabularyKey;
+  /** Só em cultura: oferece apenas as negociadas em saca (a gravada continua exibida). */
+  tradedInBags?: boolean;
+};
 
-export function VocabularyField({ vocabulary, mode = 'form', ...props }: VocabularyFieldProps) {
+export function VocabularyField({ vocabulary, mode = 'form', tradedInBags, ...props }: VocabularyFieldProps) {
   const slug = useTenantSlug();
-  const search = useMemo(() => searchVocabularyOptions(slug, vocabulary, mode), [slug, vocabulary, mode]);
+  const search = useMemo(
+    () => searchVocabularyOptions(slug, vocabulary, mode, { tradedInBags }),
+    [slug, vocabulary, mode, tradedInBags],
+  );
   const resolve = useMemo(() => resolveVocabularyOptions(slug, vocabulary), [slug, vocabulary]);
   return <VocabularyPicker mode={mode} search={search} resolve={resolve} {...props} />;
 }

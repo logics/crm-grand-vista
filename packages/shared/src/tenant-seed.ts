@@ -9,11 +9,17 @@ export interface SeedCommercialStatus {
   systemMeaning: keyof typeof COMMERCIAL_STATUS_MEANINGS;
 }
 
+export interface SeedCrop {
+  name: string;
+  /** Só a negociada em saca serve de cultura de referência; o peso da saca é o default da coluna. */
+  tradedInBags: boolean;
+}
+
 export interface TenantSeed {
   /** Na ordem de exibição: o cadastro é de ordem manual. */
   commercialStatuses: readonly SeedCommercialStatus[];
   documentCategories: readonly string[];
-  crops: readonly string[];
+  crops: readonly SeedCrop[];
   leadSources: readonly string[];
   contactClassifications: readonly string[];
   purchaseProfiles: readonly string[];
@@ -29,7 +35,14 @@ export const TENANT_SEED: TenantSeed = {
     { name: 'Desativada', systemMeaning: 'inactive' },
   ],
   documentCategories: ['CAR', 'CCIR', 'Contratos', 'Georreferenciamento', 'Laudos', 'Licenças', 'Mapas', 'Matrículas'],
-  crops: ['Algodão', 'Café', 'Cana-de-açúcar', 'Milho', 'Pecuária', 'Soja'],
+  crops: [
+    { name: 'Algodão', tradedInBags: false },
+    { name: 'Café', tradedInBags: true },
+    { name: 'Cana-de-açúcar', tradedInBags: false },
+    { name: 'Milho', tradedInBags: true },
+    { name: 'Pecuária', tradedInBags: false },
+    { name: 'Soja', tradedInBags: true },
+  ],
   leadSources: ['Evento', 'Indicação', 'Instagram', 'Placa na fazenda', 'Site', 'WhatsApp'],
   contactClassifications: ['A', 'B', 'C'],
   purchaseProfiles: ['Especulador', 'Investidor', 'Produtor'],

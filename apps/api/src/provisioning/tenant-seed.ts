@@ -23,7 +23,7 @@ export async function seedTenantDefaults(writes: AuditedWrites, tenantId: string
     await writes.insert(commercialStatuses, { tenantId, name, systemMeaning, displayOrder });
   }
   for (const name of TENANT_SEED.documentCategories) await writes.insert(documentCategories, { tenantId, name });
-  for (const name of TENANT_SEED.crops) await writes.insert(crops, { tenantId, name });
+  for (const crop of TENANT_SEED.crops) await writes.insert(crops, { tenantId, ...crop });
   for (const name of TENANT_SEED.leadSources) await writes.insert(leadSources, { tenantId, name });
   for (const name of TENANT_SEED.contactClassifications) {
     await writes.insert(contactClassifications, { tenantId, name });

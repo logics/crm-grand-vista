@@ -261,4 +261,50 @@ describe('cadastros auxiliares — Praças', () => {
       expect((await send('GET', '/trading-posts/suggestion')).status).toBe(400);
     });
   });
+
+  describe('muitas praças (P29)', () => {
+    type Page = { items: Post[]; total: number };
+    type OptionsPage = { items: { name: string }[]; nextCursor?: string };
+    const list = async (query: string): Promise<Page> => (await (await posts('GET', query)).json()) as Page;
+    const options = async (query: string): Promise<OptionsPage> =>
+      (await (await posts('GET', `/options${query}`)).json()) as OptionsPage;
+    const numbered = (count: number) => Array.from({ length: count }, (_, i) => `Praça ${String(i + 1).padStart(3, '0')}`);
+    const seed = async (names: string[]) => {
+      await clear();
+      await db.withTenant(tenant.id, (tx) => tx.insert(tradingPosts).values(names.map((name) => ({ tenantId: tenant.id, name }))));
+    };
+
+    it('nomes repetidos entre estados convivem, e a busca traz os dois com o nome inteiro', async () => {
+      await clear();
+      await createOk('Bom Jesus — GO');
+      await createOk('Bom Jesus — PI');
+
+      expect((await list('?q=bom%20jesus')).items.map((post) => post.name)).toEqual(['Bom Jesus — GO', 'Bom Jesus — PI']);
+      expect((await options('?q=bom%20jesus')).items.map((post) => post.name)).toEqual(['Bom Jesus — GO', 'Bom Jesus — PI']);
+    });
+
+    it('com mais de 30 praças, as opções paginam sem repetir nem faltar, e a busca acha a de fora da primeira página', async () => {
+      const names = numbered(75);
+      await seed(names);
+
+      const pages: OptionsPage[] = [await options('')];
+      while (pages.at(-1)!.nextCursor) pages.push(await options(`?cursor=${pages.at(-1)!.nextCursor}`));
+
+      expect(pages.map((page) => page.items.length)).toEqual([30, 30, 15]);
+      expect(pages.flatMap((page) => page.items.map((post) => post.name))).toEqual(names);
+      expect((await options('?q=073')).items.map((post) => post.name)).toEqual(['Praça 073']);
+    });
+
+    it('com 120 praças, a lista de Configurações percorre as páginas com o total certo', async () => {
+      const names = numbered(120);
+      await seed(names);
+
+      const pages = await Promise.all([1, 2, 3, 4, 5].map((page) => list(`?page=${page}`)));
+
+      expect(pages.map((page) => page.total)).toEqual([120, 120, 120, 120, 120]);
+      expect(pages.map((page) => page.items.length)).toEqual([25, 25, 25, 25, 20]);
+      expect(pages.flatMap((page) => page.items.map((post) => post.name))).toEqual(names);
+      expect(await list('?q=117')).toMatchObject({ total: 1, items: [{ name: 'Praça 117' }] });
+    });
+  });
 });

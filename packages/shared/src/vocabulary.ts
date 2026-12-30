@@ -4,6 +4,7 @@
 // leem daqui, e um cadastro novo é uma entrada neste registro mais a migration
 // da tabela, sem tocar rota nem tela.
 import { z } from 'zod';
+import { positiveDecimalSchema } from './decimal-schema.js';
 import type { GrammaticalGender } from './field-metadata.js';
 import { listPageSchema, listQuerySchema } from './listing.js';
 
@@ -39,6 +40,10 @@ export interface VocabularyDefinition {
    * traz os municípios e grava-os junto com o nome, num save só.
    */
   servedMunicipalities?: true;
+  /** Campos extras "Negociada em saca" e "Peso da saca": `tradedInBags` (que também filtra as opções) e `bagWeightKg`. */
+  tradedInBags?: true;
+  /** Orientação do campo Nome no diálogo da entrada. */
+  nameHint?: string;
 }
 
 /** Significados de sistema do status comercial e o rótulo de exibição de cada um. */
@@ -101,6 +106,7 @@ export const VOCABULARIES = {
     orderMode: 'alphabetical',
     extraFieldTables: ['trading_post_municipalities'],
     servedMunicipalities: true,
+    nameHint: 'Inclua a UF, como em Sorriso — MT. Há nomes repetidos entre estados.',
   },
   crops: {
     key: 'crops',
@@ -108,6 +114,7 @@ export const VOCABULARIES = {
     label: { singular: 'Cultura', plural: 'Culturas' },
     gender: 'f',
     orderMode: 'alphabetical',
+    tradedInBags: true,
   },
   'commercial-statuses': {
     key: 'commercial-statuses',
@@ -157,11 +164,32 @@ export const servedMunicipalitiesSchema = z
   .max(VOCABULARY_MUNICIPALITIES_MAX, `Uma praça atende até ${VOCABULARY_MUNICIPALITIES_MAX} municípios.`)
   .transform((codes) => [...new Set(codes)]);
 
-/** Corpo do `POST`. O significado e os municípios valem só em cadastro que os tem: a rota confere contra o registro. */
+/** Peso da saca de uma cultura nova, em quilos: o mesmo default da coluna. */
+export const DEFAULT_BAG_WEIGHT_KG = '60';
+
+/** Recusa da troca de peso da cultura já usada: o que foi informado em sacas mudaria de valor. */
+export const CROP_BAG_WEIGHT_LOCKED_MESSAGE = 'O peso da saca não pode mudar: há fazenda avaliada em sacas desta cultura.';
+
+/** Peso que não é número, ou que passa do que a coluna guarda; o diálogo a usa no texto que o campo não lê. */
+export const CROP_BAG_WEIGHT_INVALID_MESSAGE = 'Peso da saca inválido.';
+
+/** Quilos como o `numeric(6,2)` aceita, maior que zero. */
+const bagWeightSchema = positiveDecimalSchema(
+  4,
+  2,
+  'Informe o peso da saca.',
+  CROP_BAG_WEIGHT_INVALID_MESSAGE,
+  'O peso da saca deve ser maior que zero.',
+);
+
+/** Corpo do `POST`. O significado, os municípios e a marcação e o peso da saca valem só em cadastro que os tem: a rota confere contra o registro. */
 export const createVocabularyEntrySchema = z.object({
   name: vocabularyNameSchema,
   systemMeaning: z.string().optional(),
   municipalities: servedMunicipalitiesSchema.optional(),
+  // Ausentes, a cultura nasce marcada e com a saca de 60 kg (os defaults das colunas).
+  tradedInBags: z.boolean().optional(),
+  bagWeightKg: bagWeightSchema.optional(),
 });
 
 export type CreateVocabularyEntryInput = z.infer<typeof createVocabularyEntrySchema>;
@@ -173,6 +201,8 @@ export const updateVocabularyEntrySchema = z
     active: z.boolean(),
     // Ausente preserva os municípios; a lista (mesmo vazia) os substitui.
     municipalities: servedMunicipalitiesSchema,
+    tradedInBags: z.boolean(),
+    bagWeightKg: bagWeightSchema,
     // O significado é escolhido só na criação: qualquer valor aqui é 400.
     systemMeaning: z.never('O significado não pode ser alterado depois de criado.'),
   })
@@ -186,8 +216,7 @@ export const reorderVocabularySchema = z.object({ ids: z.array(z.uuid()) });
 export type ReorderVocabularyInput = z.infer<typeof reorderVocabularySchema>;
 
 /** Recusa da reordenação cuja lista não é exatamente a das entradas do cadastro. */
-export const VOCABULARY_REORDER_MISMATCH_MESSAGE =
-  'A lista precisa ter todas as entradas do cadastro, cada uma uma só vez.';
+export const VOCABULARY_REORDER_MISMATCH_MESSAGE = 'A lista precisa ter todas as entradas do cadastro, cada uma uma só vez.';
 
 /** Recusa da reordenação de cadastro alfabético. */
 export const VOCABULARY_NOT_MANUAL_MESSAGE = 'Este cadastro é ordenado por nome e não pode ser reordenado.';
@@ -217,6 +246,10 @@ export const vocabularyEntrySchema = z.object({
   systemMeaning: z.string().optional(),
   /** Só nos cadastros com municípios atendidos (a praça), nas respostas de entrada. */
   municipalities: z.array(servedMunicipalitySchema).optional(),
+  /** Só em cultura. */
+  tradedInBags: z.boolean().optional(),
+  /** Só em cultura: os quilos da saca, em decimal canônico. */
+  bagWeightKg: z.string().optional(),
 });
 
 export type VocabularyEntry = z.infer<typeof vocabularyEntrySchema>;
@@ -243,7 +276,10 @@ export const VOCABULARY_OPTIONS_MAX_PAGE_SIZE = 100;
  */
 export const vocabularyOptionsQuerySchema = z.object({
   q: z.string().trim().max(VOCABULARY_NAME_MAX_LENGTH).optional(),
-  cursor: z.string().regex(/^\d{1,9}$/, 'Cursor inválido.').optional(),
+  cursor: z
+    .string()
+    .regex(/^\d{1,9}$/, 'Cursor inválido.')
+    .optional(),
   limit: z.coerce.number().int().min(1).max(VOCABULARY_OPTIONS_MAX_PAGE_SIZE).default(VOCABULARY_OPTIONS_PAGE_SIZE),
   includeInactive: z
     .enum(['true', 'false'])
@@ -254,6 +290,8 @@ export const vocabularyOptionsQuerySchema = z.object({
     .optional()
     .transform((value) => (value ? value.split(',').filter((id) => id !== '') : []))
     .pipe(z.array(z.uuid()).max(VOCABULARY_OPTIONS_MAX_PAGE_SIZE)),
+  /** Só as culturas negociadas em saca; vale só em cultura (a rota confere). */
+  tradedInBags: z.literal('true').optional(),
 });
 
 export type VocabularyOptionsQuery = z.output<typeof vocabularyOptionsQuerySchema>;
@@ -275,6 +313,8 @@ export function serializeVocabularyEntry(entry: {
   active: boolean;
   systemMeaning?: string | null;
   municipalities?: ServedMunicipality[];
+  tradedInBags?: boolean;
+  bagWeightKg?: string;
 }): VocabularyEntry {
   return vocabularyEntrySchema.parse({
     id: entry.id,
@@ -282,6 +322,8 @@ export function serializeVocabularyEntry(entry: {
     active: entry.active,
     ...(entry.systemMeaning ? { systemMeaning: entry.systemMeaning } : {}),
     ...(entry.municipalities ? { municipalities: entry.municipalities } : {}),
+    ...(entry.tradedInBags === undefined ? {} : { tradedInBags: entry.tradedInBags }),
+    ...(entry.bagWeightKg === undefined ? {} : { bagWeightKg: entry.bagWeightKg }),
   });
 }
 
@@ -306,10 +348,10 @@ export function lastActiveMeaningMessage(vocabulary: VocabularyDefinition, meani
 
 export const VOCABULARY_NAME_TAKEN_MESSAGE = 'Já existe uma entrada com esse nome.';
 export const VOCABULARY_NAME_TAKEN_INACTIVE_MESSAGE = 'Já existe uma entrada inativa com esse nome; reative-a.';
-export const VOCABULARY_IN_USE_MESSAGE =
-  'Esta entrada está em uso. Desative-a para que não apareça em novos cadastros.';
+export const VOCABULARY_IN_USE_MESSAGE = 'Esta entrada está em uso. Desative-a para que não apareça em novos cadastros.';
 
 export const VOCABULARY_MUNICIPALITIES_UNEXPECTED_MESSAGE = 'Este cadastro não tem municípios atendidos.';
+export const VOCABULARY_TRADED_IN_BAGS_UNEXPECTED_MESSAGE = 'Este cadastro não tem marcação de saca.';
 export const VOCABULARY_MUNICIPALITY_UNKNOWN_MESSAGE = 'Há município que não existe na lista do IBGE.';
 export const VOCABULARY_MUNICIPALITY_TAKEN_MESSAGE = 'Há município já atendido por outra praça.';
 
