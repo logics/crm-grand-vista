@@ -102,6 +102,7 @@ export const PRICE_DERIVATIVE_LABELS = {
   pricePerHectare: 'Valor por hectare',
   pricePerUsableHectare: 'Valor por hectare útil',
   bagsPerHectare: 'Sacas por hectare',
+  bagsPerUsableHectare: 'Sacas por hectare útil',
   noPrice: 'Preço não informado',
 } as const;
 
@@ -725,6 +726,8 @@ export type FarmOptionsPage = z.infer<typeof farmOptionsPageSchema>;
 
 const BAGS_TEXT_FORMAT = { minScale: 0, maxScale: 2 };
 
+const overBasisArea = (basis: ValuationAreaBasis) => `sobre a ${VALUATION_AREA_BASIS_LABELS[basis].toLowerCase()}`;
+
 /**
  * A avaliação em sacas como foi informada, com a unidade e, quando há base, a
  * área sobre a qual vale: "7.000 sacas por alqueire goiano, sobre a área total".
@@ -743,13 +746,13 @@ export function farmValuationText(valuation: {
         : 'por alqueire'
       : 'por hectare';
   const bags = `${formatDecimal(valuation.valuationBags, BAGS_TEXT_FORMAT)} sacas ${unit}`;
-  return valuationAreaBasis ? `${bags}, sobre a ${VALUATION_AREA_BASIS_LABELS[valuationAreaBasis].toLowerCase()}` : bags;
+  return valuationAreaBasis ? `${bags}, ${overBasisArea(valuationAreaBasis)}` : bags;
 }
 
 /**
  * O preço da fazenda numa linha: reais, a avaliação em sacas com a unidade e a
- * cultura, ou "Preço não informado". Só a ficha pede a base da avaliação; a
- * lista e o cartão ficam sem ela. Sacas não viram reais (sem cotação nesta spec).
+ * cultura, ou "Preço não informado". Só a ficha pede a base da avaliação, que
+ * vem depois da cultura; a lista e o cartão ficam sem ela. Sacas não viram reais (sem cotação nesta spec).
  */
 export function farmPriceSummary(
   farm: Pick<
@@ -770,9 +773,10 @@ export function farmPriceSummary(
       valuationBags: farm.valuationBags,
       valuationBagsUnit: farm.valuationBagsUnit,
       valuationBagsAlqueireType: farm.valuationBagsAlqueireType,
-      valuationAreaBasis: withAreaBasis ? farm.valuationAreaBasis : null,
+      valuationAreaBasis: null,
     });
-    return farm.valuationCrop ? `${bags} · ${farm.valuationCrop.name}` : bags;
+    const withCrop = farm.valuationCrop ? `${bags} · ${farm.valuationCrop.name}` : bags;
+    return withAreaBasis && farm.valuationAreaBasis ? `${withCrop}, ${overBasisArea(farm.valuationAreaBasis)}` : withCrop;
   }
   return PRICE_DERIVATIVE_LABELS.noPrice;
 }

@@ -58,7 +58,11 @@ function pricingItems(record: Farm) {
       },
       { label: fields.valuation_crop_id.label, value: record.valuationCrop?.name ?? null },
       {
-        label: PRICE_DERIVATIVE_LABELS.bagsPerHectare,
+        // A quantidade por hectare é por hectare da área sobre a qual a avaliação vale.
+        label:
+          record.valuationAreaBasis === 'usable'
+            ? PRICE_DERIVATIVE_LABELS.bagsPerUsableHectare
+            : PRICE_DERIVATIVE_LABELS.bagsPerHectare,
         value: derived.bagsPerHectare ? formatBags(derived.bagsPerHectare) : null,
       },
     ];

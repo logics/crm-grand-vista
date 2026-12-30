@@ -95,8 +95,8 @@ describe('farmPriceSummary', () => {
   });
 
   it.each([
-    ['total', '7.000 sacas por alqueire goiano, sobre a área total · Soja'],
-    ['usable', '7.000 sacas por alqueire goiano, sobre a área útil · Soja'],
+    ['total', '7.000 sacas por alqueire goiano · Soja, sobre a área total'],
+    ['usable', '7.000 sacas por alqueire goiano · Soja, sobre a área útil'],
   ] as const)('com a base %s pedida, a ficha diz sobre qual área a avaliação vale', (valuationAreaBasis, text) => {
     const farm = {
       ...base,
