@@ -43,6 +43,14 @@ export type DecimalSpec = {
    * O texto exibido também não agrupa milhar.
    */
   dotAsDecimal?: boolean;
+  /**
+   * Para o valor que não pode ser gravado diferente do que se lê: casas além de
+   * `maxScale` são texto ilegível, em vez de arredondar, e o texto ilegível fica
+   * no campo ao sair dele.
+   */
+  strict?: boolean;
+  /** Com `strict`, avisa quando o texto deixa de ser legível e quando volta a ser. */
+  onUnreadableChange?: (unreadable: boolean) => void;
   /** Máscara de centavos: só os dígitos contam, os últimos `maxScale` são as casas (`parseShiftedDecimal`). */
   shifted?: boolean;
 };
@@ -57,7 +65,16 @@ const sameDecimal = (a: string | null, b: string | null) => (a === null || b ===
 /** Liga as props de um campo decimal às do `Input`. */
 export function useDecimalInput(
   { value, defaultValue = null, onChange, min, max, onBlur, ...props }: DecimalInputProps,
-  { format, toDisplay, fromDisplay, displayKey, dotAsDecimal = false, shifted = false }: DecimalSpec,
+  {
+    format,
+    toDisplay,
+    fromDisplay,
+    displayKey,
+    dotAsDecimal = false,
+    strict = false,
+    onUnreadableChange,
+    shifted = false,
+  }: DecimalSpec,
 ): InputProps {
   const show = (decimal: string | null) => {
     if (decimal === null) return '';
@@ -97,7 +114,10 @@ export function useDecimalInput(
     }
     const text = input.value;
     const parsed = parseDecimal(text, format.maxScale);
-    if (!parsed.ok) {
+    const excess = strict && (text.replace(/\s/g, '').split(',')[1]?.length ?? 0) > format.maxScale;
+    const unreadable = !parsed.ok || excess;
+    if (strict && unreadable !== state.unreadable) onUnreadableChange?.(unreadable);
+    if (!parsed.ok || excess) {
       setState({ ...state, text, unreadable: true });
       return;
     }
@@ -107,7 +127,10 @@ export function useDecimalInput(
   };
 
   const handleBlur = (event: FocusEvent<HTMLInputElement>) => {
-    setState((current) => ({ ...current, text: show(current.value), unreadable: false }));
+    // no modo estrito o ilegível fica: voltar ao número anterior gravaria o que ninguém digitou
+    setState((current) =>
+      strict && current.unreadable ? current : { ...current, text: show(current.value), unreadable: false },
+    );
     onBlur?.(event);
   };
 

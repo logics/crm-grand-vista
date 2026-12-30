@@ -16,6 +16,11 @@ export const Vazio: Story = {};
 
 export const Preenchido: Story = { args: { defaultValue: '7000.5' } };
 
+// O ponto digitado vira vírgula, e o que o campo não lê fica nele, marcado como inválido.
+export const PontoComoVirgula: Story = {
+  args: { 'aria-label': 'Peso da saca', scale: 2, suffix: 'kg', dotAsDecimal: true, defaultValue: '49.5' },
+};
+
 export const Estados: Story = {
   render: (args) => (
     <Stack>
