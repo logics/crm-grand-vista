@@ -44,7 +44,8 @@ const tabbable = (grid: HTMLElement) =>
   within(grid)
     .getAllByRole('button')
     .filter((button) => button.tabIndex === 0);
-const marked = (grid: HTMLElement) => within(grid).getByRole('gridcell', { selected: true }).textContent;
+const marked = (grid: HTMLElement) => within(grid).queryByRole('gridcell', { selected: true })?.textContent ?? null;
+const backToDays = () => screen.getByRole('button', { name: 'Voltar aos dias' });
 const calendar = () => document.querySelector('[data-slot="calendar"]')!.parentElement!;
 
 const openYears = async (user: User) => {
@@ -97,8 +98,31 @@ describe('DatePicker: escolher ano e mês', () => {
     const cells = within(months(1958)).getAllByRole('button');
     expect(cells.map((cell) => cell.textContent)).toEqual('jan fev mar abr mai jun jul ago set out nov dez'.split(' '));
     expect(cells[2]).toHaveAccessibleName('março de 1958');
-    expect(marked(months(1958))).toBe('out');
     expect(tabbable(months(1958))).toEqual([month('outubro')]);
+  });
+
+  it('só marca o mês no ano do mês mostrado; nos outros, ele apenas recebe o foco', async () => {
+    const user = userEvent.setup();
+    render(<Controlled />);
+    await openYears(user);
+    await user.click(year(1958));
+    expect(month('outubro')).toHaveFocus();
+    expect(marked(months(1958))).toBeNull();
+    expect(month('outubro')).not.toHaveClass('bg-brand-primary');
+    await user.click(screen.getByRole('button', { name: '1958, voltar à lista de anos' }));
+    await user.click(year(2026));
+    expect(month('outubro')).toHaveFocus();
+    expect(marked(months(2026))).toBe('out');
+    expect(month('outubro')).toHaveClass('bg-brand-primary');
+  });
+
+  it('no toque, só os meses crescem para o alvo de 44 px', async () => {
+    const user = userEvent.setup();
+    render(<Controlled />);
+    await openYears(user);
+    expect(year(2026)).not.toHaveClass('pointer-coarse:h-hit-target');
+    await user.click(year(2026));
+    for (const cell of within(months(2026)).getAllByRole('button')) expect(cell).toHaveClass('pointer-coarse:h-hit-target');
   });
 
   it('o mês do dia escolhido volta com o foco nele', async () => {
@@ -116,6 +140,18 @@ describe('DatePicker: escolher ano e mês', () => {
     await user.click(field());
     // cabeçalho dos dias da semana fica em `thead`, fora do `rowgroup` das semanas
     expect(document.querySelectorAll('tbody tr')).toHaveLength(6);
+  });
+
+  // o react-day-picker não desenha os dias depois do mês de `max`: a linha fica sem nada que lhe dê altura
+  // (o jsdom não mede; a medida do painel é da conferência no navegador)
+  it.each(['2026-10-15', '2026-02-10'])('com `max` no mês mostrado (%s), a semana sem dia guarda a altura', async (max) => {
+    const user = userEvent.setup();
+    render(<Controlled initial={max} max={max} />);
+    await user.click(field());
+    const weeks = [...document.querySelectorAll('tbody tr')];
+    expect(weeks).toHaveLength(6);
+    expect(weeks.filter((week) => !week.querySelector('button')).length).toBeGreaterThan(0);
+    for (const week of weeks) expect(week).toHaveClass('min-h-control-height-sm');
   });
 
   it.each([
@@ -141,10 +177,11 @@ describe('DatePicker: escolher ano e mês', () => {
     render(<Controlled initial={initial} max={max} />);
     await openYears(user);
     const shownYear = Number(shown.split(' ')[1]);
-    expect(screen.getByRole('button', { name: `${shown}, voltar aos dias` })).toBeInTheDocument();
+    expect(screen.getByRole('grid', { name: new RegExp(shown) })).toBeInTheDocument();
     expect(year(shownYear)).toHaveFocus();
     await user.click(year(shownYear));
     expect(month(name)).toHaveFocus();
+    expect(marked(months(shownYear))).toBe(name.slice(0, 3));
   });
 
   it('os meses fora de `min` e `max` ficam desabilitados e o marcado cai dentro', async () => {
@@ -161,7 +198,7 @@ describe('DatePicker: escolher ano e mês', () => {
     await user.click(screen.getByRole('button', { name: '1950, voltar à lista de anos' }));
     await user.click(year(2027));
     expect(enabled()).toEqual('jan fev mar abr mai jun jul ago'.split(' '));
-    expect(marked(months(2027))).toBe('ago');
+    expect(marked(months(2027))).toBeNull();
     expect(month('agosto')).toHaveFocus();
     await user.click(month('agosto'));
     expect(day(/1 de agosto de 2027/)).toHaveFocus();
@@ -176,7 +213,7 @@ describe('DatePicker: escolher ano e mês', () => {
     expect(day(/10 de março de 1950/)).toHaveFocus();
   });
 
-  it('dos meses volta-se aos anos, no ano escolhido; o título na lista de anos volta aos dias', async () => {
+  it('dos meses volta-se aos anos, no ano escolhido; na lista de anos, "Voltar aos dias"', async () => {
     const user = userEvent.setup();
     render(<Controlled initial="2026-10-05" />);
     await openYears(user);
@@ -184,7 +221,10 @@ describe('DatePicker: escolher ano e mês', () => {
     await user.click(screen.getByRole('button', { name: '1958, voltar à lista de anos' }));
     expect(marked(years())).toBe('1958');
     expect(year(1958)).toHaveFocus();
-    await user.click(screen.getByRole('button', { name: 'outubro 2026, voltar aos dias' }));
+    // o topo diz a ação, não um mês que discordaria do ano marcado
+    expect(backToDays()).toHaveTextContent(/^Voltar aos dias$/);
+    expect(screen.queryByText('outubro 2026', { selector: '[data-calendar-list] *' })).not.toBeInTheDocument();
+    await user.click(backToDays());
     expect(screen.queryByRole('grid', { name: 'Anos' })).not.toBeInTheDocument();
     expect(day(/5 de outubro de 2026/)).toHaveFocus();
   });

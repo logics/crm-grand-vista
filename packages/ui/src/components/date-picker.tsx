@@ -113,6 +113,9 @@ const emptyToNull = (value: string | null) => (value === '' ? null : value);
 const textOf = (value: string | null) => formatDisplayDate(value ?? undefined);
 const firstDay = new Date(1900, 0, 1);
 const calendarComponents = { CaptionLabel: CalendarCaption };
+// a semana sem dia nenhum (depois do mês de `max`, o react-day-picker não desenha) guarda a altura:
+// sem isto o painel encolhe no mês do limite
+const calendarClassNames = { week: 'mt-2 flex min-h-control-height-sm' };
 // os dias do próprio mês: os vizinhos, que completam as semanas, ficam de fora
 const monthDay = 'td:not([data-outside]) > button';
 
@@ -239,9 +242,10 @@ export function DatePicker({
   // limite): as listas partem do mesmo mês que os dias
   const wanted = shownMonth ?? selected ?? today;
   const month = wanted < first ? first : last && wanted > last ? last : wanted;
-  const firstYear = first.getFullYear();
   // sem `max`, dez anos além de hoje ou do ano mostrado (o ano vai até 9999, que é o que `aaaa` escreve)
-  const lastYear = last ? last.getFullYear() : Math.min(9999, Math.max(today.getFullYear(), month.getFullYear(), firstYear) + 10);
+  const lastYear = last
+    ? last.getFullYear()
+    : Math.min(9999, Math.max(today.getFullYear(), month.getFullYear(), first.getFullYear()) + 10);
 
   /** Volta aos dias, no mês pedido, com o foco no dia escolhido ou no primeiro que se pode escolher. */
   const showDays = (next?: Date) => {
@@ -414,6 +418,7 @@ export function DatePicker({
                 // seis semanas em todo mês: o painel não muda de altura ao trocar de mês ou de tela
                 fixedWeeks
                 components={calendarComponents}
+                classNames={calendarClassNames}
               />
             </OpenYearsContext>
           </div>
@@ -423,7 +428,6 @@ export function DatePicker({
               className="sticky top-0 col-start-1 row-start-1 max-h-(--radix-popover-content-available-height) [contain:size]"
               list={list}
               shown={month}
-              firstYear={firstYear}
               lastYear={lastYear}
               first={first}
               last={last}

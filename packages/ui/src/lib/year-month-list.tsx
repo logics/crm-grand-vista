@@ -2,7 +2,7 @@ import { createContext, type HTMLAttributes, type KeyboardEvent, useContext, use
 import { Icon } from '../components/icon.js';
 import { cn } from './cn.js';
 import { monthStart } from './date-range.js';
-import { calendarCell, calendarCellMarked, calendarTitle } from './styles.js';
+import { calendarCell, calendarCellMarked, calendarMonthCell, calendarTitle } from './styles.js';
 
 // O atalho do `DatePicker` para uma data distante: o título do mês abre a lista
 // de anos, o ano leva aos meses daquele ano e o mês volta aos dias. O
@@ -43,13 +43,16 @@ type CellGridProps = {
   columns: number;
   /** Posição do item marcado; fora da grade ou desabilitado, vale o habilitado mais próximo. */
   marked: number;
+  /** Falso quando o item não é o que o campo mostra: recebe o foco, sem preenchimento nem `aria-selected`. */
+  selected?: boolean;
   /** Quanto PageUp e PageDown pulam; sem isso, não agem. */
   page?: number;
   onPick: (position: number) => void;
   className?: string;
+  cellClassName?: string;
 };
 
-function CellGrid({ label, cells, columns, marked, page, onPick, className }: CellGridProps) {
+function CellGrid({ label, cells, columns, marked, selected = true, page, onPick, className, cellClassName }: CellGridProps) {
   // os habilitados são um trecho contínuo, entre `min` e `max`
   const lowest = cells.findIndex((cell) => !cell.disabled);
   const highest = cells.findLastIndex((cell) => !cell.disabled);
@@ -104,8 +107,9 @@ function CellGrid({ label, cells, columns, marked, page, onPick, className }: Ce
         <div key={start} role="row" className={cn('grid gap-2', columns === 3 ? 'grid-cols-3' : 'grid-cols-4')}>
           {cells.slice(start, start + columns).map((cell, column) => {
             const position = start + column;
+            const filled = selected && position === chosen;
             return (
-              <div key={cell.text} role="gridcell" aria-selected={position === chosen}>
+              <div key={cell.text} role="gridcell" aria-selected={filled}>
                 <button
                   type="button"
                   aria-label={cell.name}
@@ -113,7 +117,7 @@ function CellGrid({ label, cells, columns, marked, page, onPick, className }: Ce
                   tabIndex={position === current ? 0 : -1}
                   onFocus={() => setActive(position)}
                   onClick={() => onPick(position)}
-                  className={cn(calendarCell, position === chosen && calendarCellMarked)}
+                  className={cn(calendarCell, cellClassName, filled && calendarCellMarked)}
                 >
                   {cell.text}
                 </button>
@@ -130,7 +134,6 @@ export type YearMonthListProps = {
   list: DateList;
   /** Mês que os dias mostram. */
   shown: Date;
-  firstYear: number;
   lastYear: number;
   /** Primeiro e último dia que se pode escolher: os meses fora deles ficam desabilitados. */
   first: Date;
@@ -145,26 +148,16 @@ export type YearMonthListProps = {
 
 const monthNumber = (date: Date) => date.getFullYear() * 12 + date.getMonth();
 
-export function YearMonthList({
-  list,
-  shown,
-  firstYear,
-  lastYear,
-  first,
-  last,
-  onList,
-  onMonth,
-  onDays,
-  className,
-}: YearMonthListProps) {
+export function YearMonthList({ list, shown, lastYear, first, last, onList, onMonth, onDays, className }: YearMonthListProps) {
   const { screen, year } = list;
-  const title = `${monthNames[shown.getMonth()]} ${shown.getFullYear()}`;
+  const firstYear = first.getFullYear();
   return (
     <div data-calendar-list className={cn('flex flex-col gap-5 p-6', className)}>
       <div className="flex h-control-height-sm shrink-0 items-center justify-center">
         {screen === 'years' ? (
-          <button type="button" className={calendarTitle} aria-label={`${title}, voltar aos dias`} onClick={onDays}>
-            {title}
+          // diz a ação: um mês aqui discordaria do ano marcado na grade
+          <button type="button" className={cn(calendarTitle, 'normal-case')} onClick={onDays}>
+            Voltar aos dias
             <Icon name="chevron-up" size="sm" />
           </button>
         ) : (
@@ -205,6 +198,8 @@ export function YearMonthList({
             };
           })}
           marked={shown.getMonth()}
+          selected={year === shown.getFullYear()}
+          cellClassName={calendarMonthCell}
           onPick={onMonth}
         />
       )}

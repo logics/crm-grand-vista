@@ -85,6 +85,9 @@ export const calendarTitle = `relative inline-flex h-control-height-sm cursor-po
 /** Ano ou mês na grade do calendário: a mesma pílula do dia, na largura da coluna. */
 export const calendarCell = `inline-flex h-control-height-sm w-full cursor-pointer items-center justify-center rounded-pill text-sm capitalize transition-control hover:bg-surface-hover ${disabledControl} ${focusRing}`;
 
+/** O mês no toque, com o alvo de 44 px: são quatro linhas, e há altura de sobra para elas. */
+export const calendarMonthCell = 'pointer-coarse:h-hit-target';
+
 /** O ano ou o mês marcado, com o preenchimento do dia escolhido. */
 export const calendarCellMarked = 'bg-brand-primary text-brand-on-primary hover:bg-brand-primary-hover';
 
