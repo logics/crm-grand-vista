@@ -264,7 +264,7 @@ Precificação da fazenda em sacas por unidade de área (ex.: 7.000 sacas por al
 A área sobre a qual a avaliação vale: a **área total** ou a **área útil** da fazenda. O corretor escolhe em cada fazenda; o padrão é a área total.
 
 **Saca**:
-Unidade em que a avaliação e a cotação são expressas. O peso é da **cultura**: 60 kg por padrão, editável até a cultura entrar em uso.
+Unidade em que a avaliação e a cotação são expressas. O peso é da **cultura**: 60 kg por padrão, editável enquanto a cultura não está em uso; com ela em uso, trava.
 _Avoid_: "saca" para arroba ou tonelada
 
 **Cultura negociada em saca**:
