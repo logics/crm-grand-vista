@@ -80,6 +80,23 @@ export const Limites: Story = {
   decorators: Aberto.decorators,
 };
 
+/** O título do mês abre a lista de anos; o ano leva aos meses e o mês, aos dias. */
+export const DataAntiga: Story = {
+  name: 'Data antiga',
+  render: function OldDate(args) {
+    const [value, setValue] = useState<string | null>(null);
+    return (
+      <Stack>
+        <Field label="Data da escritura" hint="Para outro ano, clique no mês, no alto do calendário.">
+          <DatePicker {...args} aria-label={undefined} value={value} onChange={setValue} />
+        </Field>
+        <p className="text-sm text-text-muted">Valor entregue: {value ?? '—'}</p>
+      </Stack>
+    );
+  },
+  decorators: Aberto.decorators,
+};
+
 /** O formulário barra o envio enquanto o campo aponta um motivo. */
 function VisitForm(args: DatePickerProps) {
   const [problem, setProblem] = useState<DatePickerProblem | null>(null);
