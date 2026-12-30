@@ -24,6 +24,7 @@ import {
   type Transaction,
 } from '@crm/db';
 import {
+  DEFAULT_VALUATION_AREA_BASIS,
   FARM_APTITUDE_UNKNOWN_MESSAGE,
   FARM_COORDINATES_PAIR_MESSAGE,
   FARM_CROP_UNKNOWN_MESSAGE,
@@ -199,7 +200,8 @@ async function serialize(tx: Transaction, rows: readonly FarmRow[]): Promise<Far
     valuationBagsAlqueireType: row.valuationBagsAlqueireType as AlqueireType | null,
     valuationCrop: row.valuationCropId ? (valuationCropById.get(row.valuationCropId) ?? null) : null,
     // Avaliação sem base (gravada pelo release anterior) vale sobre a área total; fora de sacas não há base.
-    valuationAreaBasis: row.pricingMode === 'bags' ? ((row.valuationAreaBasis as ValuationAreaBasis | null) ?? 'total') : null,
+    valuationAreaBasis:
+      row.pricingMode === 'bags' ? ((row.valuationAreaBasis as ValuationAreaBasis | null) ?? DEFAULT_VALUATION_AREA_BASIS) : null,
     priceDerivatives: priceDerivatives({
       pricingMode: row.pricingMode as PricingMode | null,
       askingPrice: row.askingPrice,
@@ -514,7 +516,7 @@ function pricingColumns(input: CreateFarmInput | UpdateFarmInput) {
     valuationBagsAlqueireType:
       bags && input.valuationBagsUnit === 'per_alqueire' ? (input.valuationBagsAlqueireType ?? null) : null,
     valuationCropId: bags ? (input.valuationCropId ?? null) : null,
-    valuationAreaBasis: bags ? (input.valuationAreaBasis ?? 'total') : null,
+    valuationAreaBasis: bags ? (input.valuationAreaBasis ?? DEFAULT_VALUATION_AREA_BASIS) : null,
   };
 }
 

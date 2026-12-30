@@ -223,6 +223,7 @@ export {
   farmOptionsQuerySchema,
   farmPriceSummary,
   farmValuationText,
+  DEFAULT_VALUATION_AREA_BASIS,
   FARM_NO_PRICE_WITH_PRICE_MESSAGE,
   FARM_REGION_INVALID_MESSAGE,
   FARM_OPTIONS_PAGE_SIZE,

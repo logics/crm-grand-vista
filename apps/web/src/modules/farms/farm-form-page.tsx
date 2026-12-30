@@ -1,6 +1,7 @@
 import {
   ALQUEIRE_TYPES,
   ALQUEIRE_TYPE_NAMES,
+  DEFAULT_VALUATION_AREA_BASIS,
   DOCUMENT_STATUSES,
   DOCUMENT_STATUS_LABELS,
   FIELD_REGISTRY,
@@ -184,7 +185,7 @@ function pricingBlockOf(values: z.output<typeof farmFormSchema>) {
     valuationBagsUnit: bags ? (values.valuationBagsUnit ?? null) : null,
     valuationBagsAlqueireType:
       bags && values.valuationBagsUnit === 'per_alqueire' ? (values.valuationBagsAlqueireType ?? null) : null,
-    valuationAreaBasis: bags ? (values.valuationAreaBasis ?? 'total') : null,
+    valuationAreaBasis: bags ? (values.valuationAreaBasis ?? DEFAULT_VALUATION_AREA_BASIS) : null,
     valuationCropId: bags ? (values.valuationCropId ?? null) : null,
   };
 }
@@ -610,7 +611,10 @@ function FarmForm({ farm }: { farm: FarmDetail | null }) {
       render: (field) => {
         track('valuationAreaBasis', field.value, field.onChange);
         return (
-          <Select value={field.value ?? 'total'} onValueChange={(value) => field.onChange(value as ValuationAreaBasis)}>
+          <Select
+            value={field.value ?? DEFAULT_VALUATION_AREA_BASIS}
+            onValueChange={(value) => field.onChange(value as ValuationAreaBasis)}
+          >
             <SelectTrigger aria-label={fields.valuation_area_basis.label} onBlur={field.onBlur}>
               <SelectValue />
             </SelectTrigger>

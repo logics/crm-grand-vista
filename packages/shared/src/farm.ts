@@ -61,6 +61,9 @@ export const VALUATION_BAGS_UNIT_LABELS: Record<ValuationBagsUnit, string> = {
 export const VALUATION_AREA_BASES = ['total', 'usable'] as const;
 export type ValuationAreaBasis = (typeof VALUATION_AREA_BASES)[number];
 
+/** A base que vale quando ninguém diz: a da avaliação omitida e a das gravadas antes de o campo existir. */
+export const DEFAULT_VALUATION_AREA_BASIS: ValuationAreaBasis = 'total';
+
 export const VALUATION_AREA_BASIS_LABELS: Record<ValuationAreaBasis, string> = {
   total: 'Área total',
   usable: 'Área útil',
@@ -720,7 +723,7 @@ export const farmOptionsPageSchema = z.object({
 });
 export type FarmOptionsPage = z.infer<typeof farmOptionsPageSchema>;
 
-const BAGS_SUMMARY_FORMAT = { minScale: 0, maxScale: 2 };
+const BAGS_TEXT_FORMAT = { minScale: 0, maxScale: 2 };
 
 /**
  * A avaliação em sacas como foi informada, com a unidade e, quando há base, a
@@ -730,7 +733,7 @@ export function farmValuationText(valuation: {
   valuationBags: string;
   valuationBagsUnit: ValuationBagsUnit;
   valuationBagsAlqueireType: AlqueireType | null;
-  valuationAreaBasis?: ValuationAreaBasis | null;
+  valuationAreaBasis: ValuationAreaBasis | null;
 }): string {
   const { valuationBagsUnit, valuationBagsAlqueireType, valuationAreaBasis } = valuation;
   const unit =
@@ -739,7 +742,7 @@ export function farmValuationText(valuation: {
         ? `por ${ALQUEIRE_LABELS[valuationBagsAlqueireType].replace('alq. ', 'alqueire ')}`
         : 'por alqueire'
       : 'por hectare';
-  const bags = `${formatDecimal(valuation.valuationBags, BAGS_SUMMARY_FORMAT)} sacas ${unit}`;
+  const bags = `${formatDecimal(valuation.valuationBags, BAGS_TEXT_FORMAT)} sacas ${unit}`;
   return valuationAreaBasis ? `${bags}, sobre a ${VALUATION_AREA_BASIS_LABELS[valuationAreaBasis].toLowerCase()}` : bags;
 }
 
@@ -751,9 +754,14 @@ export function farmValuationText(valuation: {
 export function farmPriceSummary(
   farm: Pick<
     Farm,
-    'pricingMode' | 'askingPrice' | 'valuationBags' | 'valuationBagsUnit' | 'valuationBagsAlqueireType' | 'valuationCrop'
-  > &
-    Partial<Pick<Farm, 'valuationAreaBasis'>>,
+    | 'pricingMode'
+    | 'askingPrice'
+    | 'valuationBags'
+    | 'valuationBagsUnit'
+    | 'valuationBagsAlqueireType'
+    | 'valuationAreaBasis'
+    | 'valuationCrop'
+  >,
   { withAreaBasis = false }: { withAreaBasis?: boolean } = {},
 ): string {
   if (farm.pricingMode === 'brl' && farm.askingPrice) return formatMoney(farm.askingPrice);

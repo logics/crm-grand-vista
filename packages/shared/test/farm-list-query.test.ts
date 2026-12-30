@@ -98,7 +98,15 @@ describe('farmPriceSummary', () => {
     ['total', '7.000 sacas por alqueire goiano, sobre a área total · Soja'],
     ['usable', '7.000 sacas por alqueire goiano, sobre a área útil · Soja'],
   ] as const)('com a base %s pedida, a ficha diz sobre qual área a avaliação vale', (valuationAreaBasis, text) => {
-    const farm = { ...base, pricingMode: 'bags', valuationBags: '7000', valuationBagsUnit: 'per_alqueire', valuationBagsAlqueireType: 'goiano', valuationAreaBasis, valuationCrop: { id: ID_A, name: 'Soja' } } as Farm;
+    const farm = {
+      ...base,
+      pricingMode: 'bags',
+      valuationBags: '7000',
+      valuationBagsUnit: 'per_alqueire',
+      valuationBagsAlqueireType: 'goiano',
+      valuationAreaBasis,
+      valuationCrop: { id: ID_A, name: 'Soja' },
+    } as Farm;
     expect(farmPriceSummary(farm, { withAreaBasis: true })).toBe(text);
     expect(farmPriceSummary(farm)).toBe('7.000 sacas por alqueire goiano · Soja');
   });
