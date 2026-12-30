@@ -3,6 +3,7 @@ import {
   createVocabularyEntrySchema,
   CROP_BAG_WEIGHT_LOCKED_MESSAGE,
   DEFAULT_BAG_WEIGHT_KG,
+  FIELD_REGISTRY,
   type CreateVocabularyEntryInput,
   type VocabularyDefinition,
   type VocabularyEntry,
@@ -49,6 +50,8 @@ interface VocabularyEntryDialogProps {
   /** Rejeitar com `Error` mostra a mensagem no campo. */
   onSubmit: (input: CreateVocabularyEntryInput) => Promise<void>;
 }
+
+const cropFields = FIELD_REGISTRY.crops.fields;
 
 /** Campo extra da praça: os municípios que ela atende, guardados como códigos IBGE. */
 function ServedMunicipalitiesField({ control, error }: { control: Control<CreateVocabularyEntryInput>; error?: string }) {
@@ -192,7 +195,7 @@ export function VocabularyEntryDialog({ entry, vocabulary, title, onClose, onSub
                 render={({ field }) => (
                   <Field
                     orientation="horizontal"
-                    label="Negociada em saca"
+                    label={cropFields.traded_in_bags.label}
                     hint="Só as marcadas podem ser cultura de referência da fazenda."
                   >
                     {/* O pseudo-elemento leva o alvo de toque da caixa de 16 a 48, sem mudar o desenho. */}
@@ -213,7 +216,7 @@ export function VocabularyEntryDialog({ entry, vocabulary, title, onClose, onSub
             )}
             {vocabulary.tradedInBags && tradedInBags && (
               <Field
-                label="Peso da saca"
+                label={cropFields.bag_weight_kg.label}
                 required
                 hint="Trava depois que a cultura for usada na avaliação de uma fazenda."
                 error={errors.bagWeightKg?.message}
@@ -225,6 +228,8 @@ export function VocabularyEntryDialog({ entry, vocabulary, title, onClose, onSub
                     <DecimalInput
                       ref={field.ref}
                       scale={2}
+                      // o peso trava com a cultura em uso: "50.5" não pode gravar 50
+                      dotAsDecimal
                       suffix="kg"
                       value={field.value ?? null}
                       onChange={field.onChange}

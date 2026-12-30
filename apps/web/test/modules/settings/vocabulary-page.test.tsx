@@ -317,6 +317,17 @@ describe('marcação de cultura negociada em saca', () => {
     await waitFor(() => expect(writes).toEqual([{ method: 'PATCH', body: { name: 'Soja', bagWeightKg: '50.25' } }]));
   });
 
+  // Sem isso "50.5" gravaria 50, o último número legível, num campo que depois trava.
+  it('o ponto digitado no peso é a vírgula decimal', async () => {
+    const { writes, user } = await openEdit('Soja');
+
+    await retype(user, '50.5');
+    expect(weight()).toHaveValue('50,5');
+    await save(user);
+
+    await waitFor(() => expect(writes).toEqual([{ method: 'PATCH', body: { name: 'Soja', bagWeightKg: '50.5' } }]));
+  });
+
   // Desmarcar não apaga o peso gravado: o campo escondido não vai no pedido, nem o impede.
   it.each(['45', '0', ''])('desmarcada com "%s" no campo, o PATCH não leva o peso', async (typed) => {
     const { writes, user } = await openEdit('Arroz');

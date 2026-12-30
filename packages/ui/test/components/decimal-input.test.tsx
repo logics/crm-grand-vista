@@ -23,6 +23,26 @@ describe('DecimalInput', () => {
     expect(screen.getByRole('textbox', { name: 'Sacas' })).toHaveValue('7.000,5');
   });
 
+  it('com `dotAsDecimal`, o ponto digitado vira a vírgula decimal', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<DecimalInput aria-label="Peso" scale={2} dotAsDecimal onChange={onChange} />);
+    const input = screen.getByRole('textbox', { name: 'Peso' });
+    await user.type(input, '49.5');
+    expect(input).toHaveValue('49,5');
+    expect(onChange).toHaveBeenLastCalledWith('49.5');
+  });
+
+  it('com `dotAsDecimal`, o milhar não leva ponto, que a próxima tecla leria como decimal', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<DecimalInput aria-label="Peso" scale={2} dotAsDecimal defaultValue="1200" onChange={onChange} />);
+    const input = screen.getByRole('textbox', { name: 'Peso' });
+    expect(input).toHaveValue('1200');
+    await user.type(input, '{Backspace}');
+    expect(onChange).toHaveBeenLastCalledWith('120');
+  });
+
   it('campo limpo entrega null', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();

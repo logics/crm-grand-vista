@@ -38,8 +38,9 @@ export type DecimalSpec = {
   /** Muda quando a unidade de exibição muda, para o texto ser refeito. */
   displayKey?: string;
   /**
-   * Onde o ponto não pode ser milhar (o percentual, até 100), o ponto digitado
-   * ou colado vira a vírgula decimal, no lugar em que entrou.
+   * Onde o ponto não pode ser milhar (o percentual, até 100; o peso da saca),
+   * o ponto digitado ou colado vira a vírgula decimal, no lugar em que entrou.
+   * O texto exibido também não agrupa milhar.
    */
   dotAsDecimal?: boolean;
   /** Máscara de centavos: só os dígitos contam, os últimos `maxScale` são as casas (`parseShiftedDecimal`). */
@@ -51,16 +52,19 @@ type State = { text: string; value: string | null; unreadable: boolean; displayK
 // `""` é o vazio de quem inicia o formulário com string (React Hook Form): vale `null`
 const emptyToNull = (value: string | null) => (value === '' ? null : value);
 
-const sameDecimal = (a: string | null, b: string | null) =>
-  a === null || b === null ? a === b : compareDecimal(a, b) === 0;
+const sameDecimal = (a: string | null, b: string | null) => (a === null || b === null ? a === b : compareDecimal(a, b) === 0);
 
 /** Liga as props de um campo decimal às do `Input`. */
 export function useDecimalInput(
   { value, defaultValue = null, onChange, min, max, onBlur, ...props }: DecimalInputProps,
   { format, toDisplay, fromDisplay, displayKey, dotAsDecimal = false, shifted = false }: DecimalSpec,
 ): InputProps {
-  const show = (decimal: string | null) =>
-    decimal === null ? '' : formatDecimal(toDisplay ? toDisplay(decimal) : decimal, format);
+  const show = (decimal: string | null) => {
+    if (decimal === null) return '';
+    const text = formatDecimal(toDisplay ? toDisplay(decimal) : decimal, format);
+    // com o ponto valendo vírgula, um ponto de milhar mudaria o número na próxima tecla
+    return dotAsDecimal ? text.replaceAll('.', '') : text;
+  };
 
   const initial = value === undefined ? emptyToNull(defaultValue) : emptyToNull(value);
   const [state, setState] = useState<State>(() => ({
@@ -110,8 +114,7 @@ export function useDecimalInput(
   const current = state.value;
   const outOfRange =
     current !== null &&
-    ((min !== undefined && compareDecimal(current, min) < 0) ||
-      (max !== undefined && compareDecimal(current, max) > 0));
+    ((min !== undefined && compareDecimal(current, min) < 0) || (max !== undefined && compareDecimal(current, max) > 0));
 
   return {
     inputMode: shifted ? 'numeric' : 'decimal',
