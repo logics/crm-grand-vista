@@ -255,8 +255,10 @@ const PRICING_FIELDS = Object.keys(pricingShape) as (keyof typeof pricingShape)[
 /**
  * O conjunto da precificação, o mesmo do `CHECK` da tabela: sem modo, tudo
  * vazio; em reais, só o preço pedido; em sacas, quantidade, unidade e cultura
- * (e o tipo de alqueire se e somente se por alqueire). No `PATCH`, campo de
- * preço sem o modo no mesmo corpo é recusado: o modo manda no bloco inteiro.
+ * (e o tipo de alqueire se e somente se por alqueire). A base da avaliação, só
+ * em sacas, fica fora do `CHECK`: quem a amarra ao modo é este schema e o
+ * serviço. No `PATCH`, campo de preço sem o modo no mesmo corpo é recusado: o
+ * modo manda no bloco inteiro.
  */
 const checkPricing = (value: PricingFields, ctx: z.RefinementCtx, { patch }: { patch: boolean }) => {
   const present = (field: keyof typeof pricingShape) => value[field] !== undefined && value[field] !== null;
