@@ -1,4 +1,6 @@
 ALTER TABLE "crops" ADD COLUMN "traded_in_bags" boolean DEFAULT true NOT NULL;--> statement-breakpoint
+ALTER TABLE "crops" ADD COLUMN "bag_weight_kg" numeric(6, 2) DEFAULT '60' NOT NULL;--> statement-breakpoint
+ALTER TABLE "crops" ADD CONSTRAINT "crops_bag_weight_kg_check" CHECK ("crops"."bag_weight_kg" > 0);--> statement-breakpoint
 -- Escrito à mão: nas empresas que já existiam, as culturas da semente que não se
 -- negociam em saca nascem desmarcadas. As novas já vêm assim do
 -- `tenant:provision` (`TENANT_SEED`, de `@crm/shared`). Cultura que a empresa

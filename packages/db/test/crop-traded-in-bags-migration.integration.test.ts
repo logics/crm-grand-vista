@@ -10,8 +10,10 @@ import { MIGRATIONS_FOLDER } from '../src/migrate.js';
 
 const owner = new pg.Client({ connectionString: loadMigrationEnv().MIGRATION_DATABASE_URL });
 const file = readdirSync(MIGRATIONS_FOLDER).find((name) => name.endsWith('_crop_traded_in_bags.sql'))!;
-// A coluna já existe no banco de teste, migrado do zero: roda aqui só o bloco de dados.
-const dataSql = readFileSync(join(MIGRATIONS_FOLDER, file), 'utf8').split('--> statement-breakpoint')[1]!;
+// As colunas já existem no banco de teste, migrado do zero: roda aqui só o bloco de dados.
+const dataSql = readFileSync(join(MIGRATIONS_FOLDER, file), 'utf8')
+  .split('--> statement-breakpoint')
+  .find((statement) => statement.includes('DO $$'))!;
 
 describe('migration da marcação de saca em empresa existente', () => {
   // Duas empresas e nenhuma ativa na hora de migrar: um UPDATE fora do laço não alcançaria linha nenhuma.
@@ -58,6 +60,22 @@ describe('migration da marcação de saca em empresa existente', () => {
         pecuaria: false,
         'CANA-DE-AÇÚCAR': false,
         Algodão: false,
+      });
+    }
+  });
+
+  it('a cultura nasce com a saca de 60 kg, e o banco recusa peso que não seja maior que zero', async () => {
+    await activate(tenantIds[0]!);
+    const { rows } = await owner.query<{ id: string; bag_weight_kg: string }>(
+      `insert into crops (id, tenant_id, name) values (uuidv7(), $1, 'Arroz') returning id, bag_weight_kg`,
+      [tenantIds[0]],
+    );
+    expect(rows[0]!.bag_weight_kg).toBe('60.00');
+
+    for (const weight of ['0', '-1']) {
+      await expect(owner.query(`update crops set bag_weight_kg = $1 where id = $2`, [weight, rows[0]!.id])).rejects.toMatchObject({
+        code: '23514',
+        constraint: 'crops_bag_weight_kg_check',
       });
     }
   });

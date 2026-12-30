@@ -1,5 +1,5 @@
 {
-  "id": "7f0f47b2-b2ae-4a78-be56-84af7349c5e2",
+  "id": "ac50e009-b123-4394-8210-559363057b28",
   "prevId": "d621321c-b71a-47ad-be64-b186d25bd541",
   "version": "7",
   "dialect": "postgresql",
@@ -1810,6 +1810,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": true
+        },
+        "bag_weight_kg": {
+          "name": "bag_weight_kg",
+          "type": "numeric(6, 2)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'60'"
         }
       },
       "indexes": {
@@ -1864,7 +1871,12 @@
           "withCheck": "tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid"
         }
       },
-      "checkConstraints": {},
+      "checkConstraints": {
+        "crops_bag_weight_kg_check": {
+          "name": "crops_bag_weight_kg_check",
+          "value": "\"crops\".\"bag_weight_kg\" > 0"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.document_categories": {

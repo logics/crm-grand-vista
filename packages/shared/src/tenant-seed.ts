@@ -11,7 +11,7 @@ export interface SeedCommercialStatus {
 
 export interface SeedCrop {
   name: string;
-  /** Só a negociada em saca de 60 kg serve de cultura de referência. */
+  /** Só a negociada em saca serve de cultura de referência; o peso da saca é o default da coluna. */
   tradedInBags: boolean;
 }
 

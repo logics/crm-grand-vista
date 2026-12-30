@@ -40,4 +40,6 @@ export type VocabularyTable = PgTable & {
   systemMeaning?: AnyPgColumn;
   /** Só em cultura. */
   tradedInBags?: AnyPgColumn;
+  /** Só em cultura. */
+  bagWeightKg?: AnyPgColumn;
 };

@@ -4,6 +4,7 @@
 // leem daqui, e um cadastro novo é uma entrada neste registro mais a migration
 // da tabela, sem tocar rota nem tela.
 import { z } from 'zod';
+import { positiveDecimalSchema } from './decimal-schema.js';
 import type { GrammaticalGender } from './field-metadata.js';
 import { listPageSchema, listQuerySchema } from './listing.js';
 
@@ -39,7 +40,7 @@ export interface VocabularyDefinition {
    * traz os municípios e grava-os junto com o nome, num save só.
    */
   servedMunicipalities?: true;
-  /** Campo extra "Negociada em saca de 60 kg": o campo `tradedInBags` da entrada e o filtro das opções. */
+  /** Campos extras "Negociada em saca" e "Peso da saca": `tradedInBags` (que também filtra as opções) e `bagWeightKg`. */
   tradedInBags?: true;
   /** Orientação do campo Nome no diálogo da entrada. */
   nameHint?: string;
@@ -163,13 +164,30 @@ export const servedMunicipalitiesSchema = z
   .max(VOCABULARY_MUNICIPALITIES_MAX, `Uma praça atende até ${VOCABULARY_MUNICIPALITIES_MAX} municípios.`)
   .transform((codes) => [...new Set(codes)]);
 
-/** Corpo do `POST`. O significado, os municípios e a marcação de saca valem só em cadastro que os tem: a rota confere contra o registro. */
+/** Peso da saca de uma cultura nova, em quilos: o mesmo default da coluna. */
+export const DEFAULT_BAG_WEIGHT_KG = '60';
+
+/** Recusa da troca de peso da cultura já usada: o que foi informado em sacas mudaria de valor. */
+export const CROP_BAG_WEIGHT_LOCKED_MESSAGE =
+  'O peso da saca não pode mudar: há fazenda avaliada em sacas desta cultura.';
+
+/** Quilos como o `numeric(6,2)` aceita, maior que zero. */
+const bagWeightSchema = positiveDecimalSchema(
+  4,
+  2,
+  'Informe o peso da saca.',
+  'Peso da saca inválido.',
+  'O peso da saca deve ser maior que zero.',
+);
+
+/** Corpo do `POST`. O significado, os municípios e a marcação e o peso da saca valem só em cadastro que os tem: a rota confere contra o registro. */
 export const createVocabularyEntrySchema = z.object({
   name: vocabularyNameSchema,
   systemMeaning: z.string().optional(),
   municipalities: servedMunicipalitiesSchema.optional(),
-  // Ausente nasce marcada (o default da coluna).
+  // Ausentes, a cultura nasce marcada e com a saca de 60 kg (os defaults das colunas).
   tradedInBags: z.boolean().optional(),
+  bagWeightKg: bagWeightSchema.optional(),
 });
 
 export type CreateVocabularyEntryInput = z.infer<typeof createVocabularyEntrySchema>;
@@ -182,6 +200,7 @@ export const updateVocabularyEntrySchema = z
     // Ausente preserva os municípios; a lista (mesmo vazia) os substitui.
     municipalities: servedMunicipalitiesSchema,
     tradedInBags: z.boolean(),
+    bagWeightKg: bagWeightSchema,
     // O significado é escolhido só na criação: qualquer valor aqui é 400.
     systemMeaning: z.never('O significado não pode ser alterado depois de criado.'),
   })
@@ -228,6 +247,8 @@ export const vocabularyEntrySchema = z.object({
   municipalities: z.array(servedMunicipalitySchema).optional(),
   /** Só em cultura. */
   tradedInBags: z.boolean().optional(),
+  /** Só em cultura: os quilos da saca, em decimal canônico. */
+  bagWeightKg: z.string().optional(),
 });
 
 export type VocabularyEntry = z.infer<typeof vocabularyEntrySchema>;
@@ -289,6 +310,7 @@ export function serializeVocabularyEntry(entry: {
   systemMeaning?: string | null;
   municipalities?: ServedMunicipality[];
   tradedInBags?: boolean;
+  bagWeightKg?: string;
 }): VocabularyEntry {
   return vocabularyEntrySchema.parse({
     id: entry.id,
@@ -297,6 +319,7 @@ export function serializeVocabularyEntry(entry: {
     ...(entry.systemMeaning ? { systemMeaning: entry.systemMeaning } : {}),
     ...(entry.municipalities ? { municipalities: entry.municipalities } : {}),
     ...(entry.tradedInBags === undefined ? {} : { tradedInBags: entry.tradedInBags }),
+    ...(entry.bagWeightKg === undefined ? {} : { bagWeightKg: entry.bagWeightKg }),
   });
 }
 

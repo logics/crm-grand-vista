@@ -95,6 +95,7 @@ export const FIELD_REGISTRY = {
   contact_classifications: vocabularyEntity('Classificação do cliente', 'f'),
   crops: vocabularyEntity('Cultura', 'f', {
     traded_in_bags: { type: 'boolean', label: 'Negociada em saca', gender: 'f' },
+    bag_weight_kg: { type: 'number', label: 'Peso da saca' },
   }),
   document_categories: vocabularyEntity('Categoria de documento', 'f'),
   lead_sources: vocabularyEntity('Origem do lead', 'f'),
