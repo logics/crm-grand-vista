@@ -1245,8 +1245,22 @@ describe('DatePicker: o calendário sai quando a data fica completa', () => {
     await user.keyboard('26');
     expect(value()).toBe('"2026-01-05"');
     expect(calendar()).not.toBeInTheDocument();
-    await user.keyboard('{Backspace>10/}');
-    await user.keyboard('1');
+  });
+
+  it.each([
+    ['selecionando tudo', '{Control>}a{/Control}{Delete}'],
+    ['dígito a dígito', '{Backspace>10/}'],
+  ])('apagar a data inteira pelo teclado (%s) traz o calendário de volta', async (_how, erase) => {
+    const user = userEvent.setup();
+    render(<Controlled />);
+    await user.type(field(), '05012027');
+    await user.keyboard(erase);
+    expect(field()).toHaveValue('');
+    expect(calendar()).toBeInTheDocument();
+    expect(field()).toHaveFocus();
+    await user.keyboard('0601202');
+    expect(calendar()).toBeInTheDocument();
+    await user.keyboard('7');
     expect(calendar()).not.toBeInTheDocument();
   });
 

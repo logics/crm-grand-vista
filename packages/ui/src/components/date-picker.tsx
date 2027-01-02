@@ -212,7 +212,7 @@ export function DatePicker({
   useEffect(() => () => latestReport.current(null), []);
 
   // a data digitada ficou completa e o calendário saiu: continuar digitando não o traz de volta. Vale até
-  // o calendário ser reaberto, o campo ser limpo ou o foco sair
+  // o calendário ser reaberto, o campo ser limpo (pelo botão ou apagando tudo) ou o foco sair
   const [dismissed, setDismissed] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   useImperativeHandle(ref, () => inputRef.current!, []);
@@ -312,7 +312,11 @@ export function DatePicker({
     if (next !== '' && nextProblem !== 'incomplete') {
       setOpen(false);
       setDismissed(true);
-    } else if (!dismissed) setOpen(true);
+    } else if (next === '' || !dismissed) {
+      // apagada a data inteira, começa outra: o calendário volta e a acompanha
+      setDismissed(false);
+      setOpen(true);
+    }
     setList(null);
     setSettled(false);
     // sem um dia que sirva, o calendário fica no mês em que estava
