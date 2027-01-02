@@ -8,7 +8,8 @@ Cotações: o preço da saca por cultura, praça e dia (`/e/:tenant/quotes`).
 ## Convenções locais
 
 - A página e o item do menu não exigem permissão; "Lançar cotação" só aparece com `configuracoes.gerenciar`.
-- O dia sugerido e o limite da data são o dia de Brasília (`businessDateOf`), não o do aparelho.
+- O dia sugerido, o limite da data e os atalhos do filtro de período partem do dia de Brasília (`businessDateOf`), não do aparelho.
+- Nada antes de `QUOTE_MIN_DATE` (`@crm/shared`), no diálogo e no filtro; na URL, data anterior é ignorada.
 - O preço sai sempre com o peso da saca da cultura (`bagLabel`, em `bag-label.ts`).
 - Enquanto envia, os campos ficam desabilitados, e a resposta que chega depois de o diálogo fechar só relê a lista.
 - No diálogo, a recusa da data vem do `DatePicker` (`onInvalid`): ele entrega `null`, o schema barra o envio e a mensagem é a do motivo.

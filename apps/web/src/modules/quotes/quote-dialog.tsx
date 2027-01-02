@@ -4,7 +4,10 @@ import {
   type CreateQuoteInput,
   type ExistingQuote,
   FIELD_REGISTRY,
+  formatFieldValue,
   formatMoney,
+  QUOTE_MIN_DATE,
+  QUOTE_TAKEN_MESSAGE,
   type VocabularyOption,
 } from '@crm/shared';
 import {
@@ -40,7 +43,7 @@ const FIELDS = FIELD_REGISTRY.crop_quotes.fields;
 const DATE_PROBLEMS: Record<DatePickerProblem, string> = {
   incomplete: 'Data incompleta. Use dd/mm/aaaa.',
   nonexistent: 'Essa data não existe.',
-  'out-of-range': 'Informe uma data de 1900 até hoje.',
+  'out-of-range': `Informe uma data de ${QUOTE_MIN_DATE.slice(0, 4)} até hoje.`,
 };
 
 /** O aviso recebe o foco ao aparecer: o campo que o tinha ficou desabilitado no envio. */
@@ -116,7 +119,8 @@ function QuoteForm({ onClose }: { onClose: () => void }) {
       onClose();
       return;
     }
-    setSaved(`Cotação lançada: ${crop?.name} em ${tradingPost?.name}, ${formatMoney(values.pricePerBag)}.`);
+    const date = formatFieldValue(FIELDS.quote_date, values.quoteDate);
+    setSaved(`Cotação lançada: ${crop?.name} em ${tradingPost?.name}, ${date}, ${formatMoney(values.pricePerBag)}.`);
     setCrop(null);
     // praça e data ficam para a próxima cultura da mesma tabela de preços
     form.reset({ ...values, cropId: '', pricePerBag: '' });
@@ -140,7 +144,7 @@ function QuoteForm({ onClose }: { onClose: () => void }) {
             {failure && <Alert>{failure}</Alert>}
             {taken && (
               <Alert>
-                Já existe cotação desta cultura nesta praça e data. Preço lançado: {formatMoney(taken.pricePerBag)}
+                {QUOTE_TAKEN_MESSAGE} Preço lançado: {formatMoney(taken.pricePerBag)}
                 {bag && ` (${bag})`}.
               </Alert>
             )}
@@ -206,6 +210,7 @@ function QuoteForm({ onClose }: { onClose: () => void }) {
                   <DatePicker
                     ref={field.ref}
                     value={field.value}
+                    min={QUOTE_MIN_DATE}
                     max={today}
                     today={today}
                     onBlur={field.onBlur}

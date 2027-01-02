@@ -150,6 +150,14 @@ describe('Cotações: menu e lista', () => {
     ]);
   });
 
+  it('a coluna do preço, cabeçalho e célula, é alinhada à direita', async () => {
+    stubQuotes({ quotes: [quote(1)] });
+    renderApp(PAGE);
+
+    expect(await screen.findByRole('cell', { name: /R\$\s121,50/ })).toHaveClass('text-right');
+    expect(screen.getByRole('columnheader', { name: /Preço da saca/ })).toHaveClass('text-right');
+  });
+
   it('sem cotação, diz isso e oferece lançar a quem pode', async () => {
     stubQuotes();
     renderApp(PAGE);
@@ -183,6 +191,54 @@ describe('Cotações: menu e lista', () => {
     // os nomes escolhidos chegam aos filtros pela hidratação
     expect((await screen.findAllByText('Rio Verde — GO')).length).toBeGreaterThan(0);
     expect(screen.getByRole('textbox', { name: 'Data inicial' })).toHaveValue('01/12/2026');
+  });
+});
+
+describe('Cotações: filtro de período', () => {
+  /** O período da última leitura da lista. */
+  const lastPeriod = (api: ReturnType<typeof stubQuotes>['api']) => {
+    const { search } = api.requests.filter((request) => request.path === LIST_PATH).at(-1)!;
+    const params = new URLSearchParams(search);
+    return [params.get('dateFrom'), params.get('dateTo')];
+  };
+
+  it.each([
+    ['Últimos 7 dias', '2027-01-26', '2027-02-01'],
+    ['Este mês', '2027-02-01', '2027-02-28'],
+  ])('"%s" conta do dia de Brasília, ainda que o aparelho esteja na véspera', async (preset, from, to) => {
+    at('2027-02-01T02:00:00Z', 'America/Rio_Branco');
+    const { api } = stubQuotes();
+    renderApp(PAGE);
+    const user = userEvent.setup();
+    const start = await screen.findByRole('textbox', { name: 'Data inicial' });
+
+    // a tela ficou aberta na virada: Brasília já em 01/02, o Acre ainda em 31/01
+    vi.setSystemTime(new Date('2027-02-01T03:30:00Z'));
+    await user.click(start);
+    await user.click(await screen.findByRole('button', { name: preset }));
+
+    await waitFor(() => expect(lastPeriod(api)).toEqual([from, to]));
+  });
+
+  it('não aplica data anterior a 1900 e marca o campo', async () => {
+    const { api } = stubQuotes();
+    renderApp(PAGE);
+    const user = userEvent.setup();
+    const start = await screen.findByRole('textbox', { name: 'Data inicial' });
+
+    await user.type(start, '31121899');
+    await user.type(screen.getByRole('textbox', { name: 'Data final' }), '31122026');
+
+    expect(start).toHaveAttribute('aria-invalid', 'true');
+    expect(lastPeriod(api)).toEqual([null, null]);
+  });
+
+  it('data anterior a 1900 na URL é ignorada, sem falha de carga', async () => {
+    const { api } = stubQuotes({ quotes: [quote(1)] });
+    renderApp(`${PAGE}?dateFrom=0000-01-01&dateTo=2026-12-31`);
+
+    expect(await screen.findByRole('cell', { name: 'Soja' })).toBeInTheDocument();
+    expect(lastPeriod(api)).toEqual([null, '2026-12-31']);
   });
 });
 
@@ -283,7 +339,9 @@ describe('Cotações: lançamento', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Salvar e lançar outra' }));
 
     await waitFor(() =>
-      expect(within(dialog).getByRole('status')).toHaveTextContent('Cotação lançada: Soja em Sorriso — MT, R$ 120,00.'),
+      expect(within(dialog).getByRole('status')).toHaveTextContent(
+        'Cotação lançada: Soja em Sorriso — MT, 04/01/2027, R$ 120,00.',
+      ),
     );
     expect(within(dialog).getByRole('combobox', { name: /^Praça/ })).toHaveTextContent('Sorriso — MT');
     expect(today()).toHaveValue('04/01/2027');
@@ -359,6 +417,20 @@ describe('Cotações: lançamento', () => {
 
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ quoteDate: '2027-01-06' });
+  });
+
+  it('recusa data anterior a 1900, sem enviar', async () => {
+    const { sent } = stubQuotes();
+    renderApp(PAGE);
+    const user = userEvent.setup();
+    const dialog = await fill(user);
+
+    await user.click(today());
+    await user.keyboard('31121899');
+    await user.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() => expect(today()).toHaveAccessibleDescription('Informe uma data de 1900 até hoje.'));
+    expect(sent).toHaveLength(0);
   });
 
   it('na repetição, mostra o preço já lançado e continua aberto; mudar a chave tira o aviso', async () => {

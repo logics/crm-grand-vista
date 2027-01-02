@@ -28,7 +28,7 @@ const COLUMNS: ListColumn<Quote>[] = [
   { key: 'quoteDate', label: FIELDS.quote_date.label, sortable: true, render: dateText },
   { key: 'cropName', label: FIELDS.crop_id.label, sortable: true, strong: true, render: (quote) => quote.crop.name },
   { key: 'tradingPostName', label: FIELDS.trading_post_id.label, sortable: true, render: (quote) => quote.tradingPost.name },
-  { key: 'pricePerBag', label: FIELDS.price_per_bag.label, sortable: true, render: price },
+  { key: 'pricePerBag', label: FIELDS.price_per_bag.label, sortable: true, align: 'right', render: price },
 ];
 
 const card = (quote: Quote) => (
