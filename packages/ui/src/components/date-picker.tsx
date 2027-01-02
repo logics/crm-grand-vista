@@ -41,7 +41,9 @@ import { IconButton } from './icon-button.js';
 
 // Campo de uma data só (Calendar + Popover), sobre a base do `DateRangePicker`:
 // digita-se, cola-se (em aaaa-mm-dd, d/m/aaaa ou ddmmaaaa) ou escolhe-se no
-// calendário.
+// calendário. Digitar abre o calendário; a data completa, válida ou não, o fecha,
+// e só clicar no campo ou no botão (ou a seta para baixo) o traz de volta.
+// Entrar no campo preenchido seleciona o texto.
 //
 // A digitação é simples, sem máscara que redistribua dígitos: só dígitos e
 // barras, até 10 caracteres. A barra entra sozinha quando se digita um dígito no
@@ -209,6 +211,9 @@ export function DatePicker({
   // o campo que sai da tela (também na troca de `key`) não deixa o formulário barrado pelo motivo dele
   useEffect(() => () => latestReport.current(null), []);
 
+  // a data digitada ficou completa e o calendário saiu: continuar digitando não o traz de volta. Vale até
+  // o calendário ser reaberto, o campo ser limpo ou o foco sair
+  const [dismissed, setDismissed] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   useImperativeHandle(ref, () => inputRef.current!, []);
   const focusInput = () => inputRef.current?.focus();
@@ -230,6 +235,7 @@ export function DatePicker({
     defaultOpen,
     disabled,
     onBlur: () => {
+      setDismissed(false);
       confirmText();
       onBlur?.();
     },
@@ -242,7 +248,10 @@ export function DatePicker({
   const [wasOpen, setWasOpen] = useState(open);
   if (wasOpen !== open) {
     setWasOpen(open);
-    if (open) setList(null);
+    if (open) {
+      setList(null);
+      setDismissed(false);
+    }
   }
   const panelRef = useRef<HTMLDivElement>(null);
   // como o react-day-picker, o mês mostrado fica dentro de `min`/`max` (vazio ou com valor de fora, é o do
@@ -281,6 +290,7 @@ export function DatePicker({
     setMonth(undefined);
     setList(null);
     setSettled(true);
+    setDismissed(false);
     deliver(date);
   };
 
@@ -296,9 +306,13 @@ export function DatePicker({
   };
 
   const type = (next: string) => {
-    const { date } = readText(next, outOfBounds);
+    const { date, problem: nextProblem } = readText(next, outOfBounds);
     setText(next);
-    setOpen(true);
+    // completa, sirva ou não: o calendário sai, e a recusa fica à vista. O foco segue no campo
+    if (next !== '' && nextProblem !== 'incomplete') {
+      setOpen(false);
+      setDismissed(true);
+    } else if (!dismissed) setOpen(true);
     setList(null);
     setSettled(false);
     // sem um dia que sirva, o calendário fica no mês em que estava
