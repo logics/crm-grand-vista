@@ -6,8 +6,7 @@ import { FIELD_REGISTRY, VOCABULARY_IN_USE_MESSAGE } from '@crm/shared';
 const LABELED_TABLES = ['buyer_profiles', 'buyer_crops', 'buyer_payment_methods'] as const;
 type LabeledTable = (typeof LABELED_TABLES)[number];
 
-const QUOTES_IN_USE_MESSAGE =
-  'Esta entrada está em uso em cotações. Desative-a para que não apareça em novos cadastros.';
+const QUOTES_IN_USE_MESSAGE = 'Esta entrada está em uso em cotações. Desative-a para que não apareça em novos cadastros.';
 
 const isLabeledTable = (table: string | undefined): table is LabeledTable =>
   (LABELED_TABLES as readonly string[]).includes(table ?? '');
