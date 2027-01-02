@@ -25,15 +25,17 @@ export const cropQuotes = pgTable(
   (table) => [
     // Uma cotação por cultura, praça e data na empresa.
     unique('crop_quotes_tenant_id_crop_post_date_unique').on(table.tenantId, table.cropId, table.tradingPostId, table.quoteDate),
+    // `DESC` com os nulos no começo, como o `order by ... desc` das consultas: com o
+    // `NULLS LAST` que o Drizzle gera por padrão, o índice não serve à ordem.
     // A cotação vigente de uma cultura numa praça.
     index('crop_quotes_tenant_id_crop_post_date_idx').on(
       table.tenantId,
       table.cropId,
       table.tradingPostId,
-      table.quoteDate.desc(),
+      table.quoteDate.desc().nullsFirst(),
     ),
     // A lista, da mais recente para a mais antiga.
-    index('crop_quotes_tenant_id_quote_date_idx').on(table.tenantId, table.quoteDate.desc(), table.id),
+    index('crop_quotes_tenant_id_quote_date_idx').on(table.tenantId, table.quoteDate.desc().nullsFirst(), table.id),
     check('crop_quotes_price_per_bag_check', sql`${table.pricePerBag} > 0`),
     tenantIsolationPolicy(),
   ],

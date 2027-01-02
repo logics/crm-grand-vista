@@ -140,5 +140,20 @@ describe('constraints do schema da Fase 0', () => {
         cause: { code: '23514', constraint: 'crop_quotes_price_per_bag_check' },
       });
     });
+
+    it('a ordem padrão da lista sai do índice, sem ordenar de novo', async () => {
+      // sem as alternativas, o planejador só ordena se o índice não servir à ordem
+      const plan = await db.withTenant(quotesTenant, async (tx) => {
+        await tx.execute(sql`set local enable_seqscan = off`);
+        await tx.execute(sql`set local enable_bitmapscan = off`);
+        await tx.execute(sql`set local enable_sort = off`);
+        await tx.execute(sql`set local enable_incremental_sort = off`);
+        return tx.execute(sql`explain (costs off) select * from crop_quotes order by quote_date desc, id asc limit 25`);
+      });
+      const steps = plan.rows.map((row) => row['QUERY PLAN']).join('\n');
+
+      expect(steps).toContain('Index Scan using crop_quotes_tenant_id_quote_date_idx');
+      expect(steps).not.toContain('Sort');
+    });
   });
 });

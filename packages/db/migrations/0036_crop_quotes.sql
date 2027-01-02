@@ -15,8 +15,8 @@ ALTER TABLE "crop_quotes" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "crop_quotes" ADD CONSTRAINT "crop_quotes_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "crop_quotes" ADD CONSTRAINT "crop_quotes_crop_id_crops_id_fk" FOREIGN KEY ("crop_id") REFERENCES "public"."crops"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "crop_quotes" ADD CONSTRAINT "crop_quotes_trading_post_id_trading_posts_id_fk" FOREIGN KEY ("trading_post_id") REFERENCES "public"."trading_posts"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-CREATE INDEX "crop_quotes_tenant_id_crop_post_date_idx" ON "crop_quotes" USING btree ("tenant_id","crop_id","trading_post_id","quote_date" DESC NULLS LAST);--> statement-breakpoint
-CREATE INDEX "crop_quotes_tenant_id_quote_date_idx" ON "crop_quotes" USING btree ("tenant_id","quote_date" DESC NULLS LAST,"id");--> statement-breakpoint
+CREATE INDEX "crop_quotes_tenant_id_crop_post_date_idx" ON "crop_quotes" USING btree ("tenant_id","crop_id","trading_post_id","quote_date" DESC NULLS FIRST);--> statement-breakpoint
+CREATE INDEX "crop_quotes_tenant_id_quote_date_idx" ON "crop_quotes" USING btree ("tenant_id","quote_date" DESC NULLS FIRST,"id");--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "crop_quotes" AS PERMISSIVE FOR ALL TO public USING (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid) WITH CHECK (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);--> statement-breakpoint
 -- Acrescentado à mão: o Drizzle não gera FORCE nem grants.
 ALTER TABLE "crop_quotes" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
