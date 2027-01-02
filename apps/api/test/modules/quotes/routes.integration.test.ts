@@ -3,13 +3,16 @@
 import { auditLog, createDatabase, createPool, cropQuotes, crops, tradingPosts } from '@crm/db';
 import {
   CROP_BAG_WEIGHT_LOCKED_MESSAGE,
+  QUOTE_CROP_INACTIVE_MESSAGE,
+  QUOTE_CROP_NOT_TRADED_IN_BAGS_MESSAGE,
   QUOTE_CROP_UNKNOWN_MESSAGE,
   QUOTE_TAKEN_MESSAGE,
+  QUOTE_TRADING_POST_INACTIVE_MESSAGE,
   QUOTE_TRADING_POST_UNKNOWN_MESSAGE,
   type Quote,
 } from '@crm/shared';
 import { loadApiEnv } from '@crm/shared/env';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../../src/app.js';
 import { createAuth } from '../../../src/modules/auth/auth.js';
@@ -71,15 +74,15 @@ describe('cotações', () => {
   const rowsOf = (cropId: string) =>
     db.withTenant(tenant.id, (tx) => tx.select().from(cropQuotes).where(eq(cropQuotes.cropId, cropId)));
 
-  /** Espera algum pedido parar numa trava do banco. */
-  const someoneWaits = async () => {
+  /** Espera tantos pedidos pararem numa trava do banco, de linha ou de tabela. */
+  const someoneWaits = async (requests = 1) => {
     const deadline = Date.now() + 10_000;
     while (Date.now() < deadline) {
       const { rows } = await pool.query<{ n: string }>(
         `select count(*) as n from pg_stat_activity
-         where datname = current_database() and wait_event_type = 'Lock' and wait_event in ('transactionid', 'tuple')`,
+         where datname = current_database() and wait_event_type = 'Lock' and wait_event in ('transactionid', 'tuple', 'relation')`,
       );
-      if (Number(rows[0]!.n) > 0) return;
+      if (Number(rows[0]!.n) >= requests) return;
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
     throw new Error('Nenhum pedido esperou pela trava.');
@@ -224,7 +227,7 @@ describe('cotações', () => {
       const released = new Promise<void>((resolve) => (release = resolve));
       let deleted!: () => void;
       const gone = new Promise<void>((resolve) => (deleted = resolve));
-      // A exclusão fica sem confirmar: a conferência do lançamento ainda vê a entrada, e a FK espera.
+      // A exclusão fica sem confirmar: a conferência do lançamento a espera e já não acha a entrada.
       const removal = db.withTenant(tenant.id, async (tx) => {
         await tx.delete(catalog).where(eq(catalog.id, body[field]));
         deleted();
@@ -240,6 +243,69 @@ describe('cotações', () => {
       expect(response.status).toBe(400);
       expect(await response.json()).toEqual({ error: { code: 'validation_error', message, field } });
       expect((await listed(`?cropId=${body.cropId}`)).total).toBe(0);
+    });
+
+    it.each([
+      ['cultura desativada', 'cropId', crops, { active: false }, QUOTE_CROP_INACTIVE_MESSAGE],
+      ['cultura desmarcada de saca', 'cropId', crops, { tradedInBags: false }, QUOTE_CROP_NOT_TRADED_IN_BAGS_MESSAGE],
+      ['praça desativada', 'tradingPostId', tradingPosts, { active: false }, QUOTE_TRADING_POST_INACTIVE_MESSAGE],
+    ] as const)('%s durante o lançamento é recusada, sem gravar', async (_case, field, catalog, change, message) => {
+      const body = { cropId: await newCrop(), tradingPostId: await newPost(), quoteDate: '2026-12-30', pricePerBag: '100' };
+      let release!: () => void;
+      const released = new Promise<void>((resolve) => (release = resolve));
+      let changed!: () => void;
+      const updated = new Promise<void>((resolve) => (changed = resolve));
+      // A mudança fica sem confirmar: sem trava, a conferência leria a versão antiga e gravaria.
+      const update = db.withTenant(tenant.id, async (tx) => {
+        await tx.update(catalog).set(change).where(eq(catalog.id, body[field]));
+        changed();
+        await released;
+      });
+      await updated;
+
+      const pending = post(body);
+      await someoneWaits().finally(release);
+      await update;
+      const response = await pending;
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: { code: 'validation_error', message, field } });
+      expect(await rowsOf(body.cropId)).toEqual([]);
+    });
+
+    it('exclusão e troca do peso esperam o lançamento em curso e são recusadas, sem impasse', async () => {
+      const [cropId, tradingPostId] = [await newCrop(), await newPost()];
+      const settings = (path: string, init: RequestInit) => app.request(`/e/${tenant.slug}/settings/vocabularies/${path}`, init);
+      const remove = (path: string) => settings(path, { method: 'DELETE', headers: { cookie: managerCookie } });
+      let release!: () => void;
+      const released = new Promise<void>((resolve) => (release = resolve));
+      let locked!: () => void;
+      const holding = new Promise<void>((resolve) => (locked = resolve));
+      // Segura só o `insert`: o lançamento para depois de conferir cultura e praça.
+      const blocker = db.withTenant(tenant.id, async (tx) => {
+        await tx.execute(sql`lock table crop_quotes in share mode`);
+        locked();
+        await released;
+      });
+      await holding;
+
+      const pending = post({ cropId, tradingPostId, quoteDate: '2026-12-30', pricePerBag: '100' });
+      let others!: Promise<Response[]>;
+      try {
+        await someoneWaits();
+        others = Promise.all([
+          remove(`crops/${cropId}`),
+          remove(`trading-posts/${tradingPostId}`),
+          settings(`crops/${cropId}`, jsonRequest('PATCH', { bagWeightKg: '50' }, managerCookie)),
+        ]);
+        await someoneWaits(4);
+      } finally {
+        release();
+      }
+      await blocker;
+
+      expect((await pending).status).toBe(201);
+      expect((await others).map((response) => response.status)).toEqual([409, 409, 409]);
     });
 
     it.each([

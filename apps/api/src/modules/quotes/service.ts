@@ -125,12 +125,17 @@ export async function findQuoteByKey(tx: Transaction, key: QuoteKey): Promise<Ex
 /**
  * Cultura e praça são da empresa ativa (FK não passa pelo RLS: quem recorta é a
  * consulta), estão ativas, a cultura é negociada em saca e a data não é futura.
+ *
+ * As duas leituras travam a linha (`for share`) até a gravação: desativação ou
+ * exclusão em curso é esperada e vale, e a que vier depois espera o lançamento.
+ * Escrita em cadastro trava uma linha só, então a ordem cultura, praça não gera impasse.
  */
 async function quoteRefusal(tx: Transaction, input: CreateQuoteInput, today: string): Promise<QuoteRejection | null> {
   const [crop] = await tx
     .select({ active: crops.active, tradedInBags: crops.tradedInBags })
     .from(crops)
-    .where(eq(crops.id, input.cropId));
+    .where(eq(crops.id, input.cropId))
+    .for('share');
   if (!crop) return { rejected: QUOTE_CROP_UNKNOWN_MESSAGE, field: 'cropId' };
   if (!crop.active) return { rejected: QUOTE_CROP_INACTIVE_MESSAGE, field: 'cropId' };
   if (!crop.tradedInBags) return { rejected: QUOTE_CROP_NOT_TRADED_IN_BAGS_MESSAGE, field: 'cropId' };
@@ -138,7 +143,8 @@ async function quoteRefusal(tx: Transaction, input: CreateQuoteInput, today: str
   const [post] = await tx
     .select({ active: tradingPosts.active })
     .from(tradingPosts)
-    .where(eq(tradingPosts.id, input.tradingPostId));
+    .where(eq(tradingPosts.id, input.tradingPostId))
+    .for('share');
   if (!post) return { rejected: QUOTE_TRADING_POST_UNKNOWN_MESSAGE, field: 'tradingPostId' };
   if (!post.active) return { rejected: QUOTE_TRADING_POST_INACTIVE_MESSAGE, field: 'tradingPostId' };
 

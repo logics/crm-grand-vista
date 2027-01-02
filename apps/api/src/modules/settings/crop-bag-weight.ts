@@ -19,8 +19,9 @@ async function isCropInUseInBags(tx: Transaction, cropId: string): Promise<boole
 /**
  * A mensagem da recusa, se a cultura não pode passar a ter este peso. Trava a
  * linha da cultura **antes** de conferir o uso: o `FOR UPDATE` conflita com o
- * `FOR KEY SHARE` que a FK toma ao gravar a fazenda ou a cotação, então um save em curso é
- * esperado (e contado), e o que chegar depois espera esta transação terminar.
+ * `FOR KEY SHARE` que a FK toma ao gravar a fazenda ou a cotação (e com o `FOR SHARE` do
+ * lançamento de cotação), então um save em curso é esperado (e contado), e o que chegar
+ * depois espera esta transação terminar.
  */
 export async function bagWeightRefusal(tx: Transaction, cropId: string, bagWeightKg: string): Promise<string | undefined> {
   const [crop] = await tx.select({ bagWeightKg: crops.bagWeightKg }).from(crops).where(eq(crops.id, cropId)).for('update');
