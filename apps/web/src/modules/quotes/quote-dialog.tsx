@@ -4,12 +4,13 @@ import {
   type CreateQuoteInput,
   type ExistingQuote,
   FIELD_REGISTRY,
-  formatFieldValue,
   formatMoney,
   type VocabularyOption,
 } from '@crm/shared';
 import {
   Button,
+  cn,
+  dangerBanner,
   DatePicker,
   type DatePickerProblem,
   Dialog,
@@ -20,15 +21,19 @@ import {
   DialogHeader,
   DialogTitle,
   Field,
+  FormSubmitError,
   MoneyInput,
+  successBanner,
 } from '@crm/ui';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Controller, useForm } from 'react-hook-form';
 import { tenantQueryKey, useTenantSlug } from '../../shell/tenant-query.js';
 import { VocabularyField } from '../settings/vocabulary-field.js';
-import { createQuote, QuoteFieldError, QuoteTakenError } from './quotes-api.js';
+import { bagLabel } from './bag-label.js';
+import { createQuote, QuoteTakenError } from './quotes-api.js';
 
 const FIELDS = FIELD_REGISTRY.crop_quotes.fields;
 
@@ -38,9 +43,8 @@ const DATE_PROBLEMS: Record<DatePickerProblem, string> = {
   'out-of-range': 'Informe uma data de 1900 até hoje.',
 };
 
-/** O peso da saca da cultura, como se lê: "saca de 60 kg". */
-export const bagLabel = (bagWeightKg: string) =>
-  `saca de ${formatFieldValue(FIELD_REGISTRY.crops.fields.bag_weight_kg, bagWeightKg)} kg`;
+/** O aviso recebe o foco ao aparecer: o campo que o tinha ficou desabilitado no envio. */
+const focusOnMount = (node: HTMLElement | null) => node?.focus();
 
 const combobox = (wrapper: HTMLElement | null) => wrapper?.querySelector<HTMLElement>('[role="combobox"]') ?? null;
 
@@ -58,38 +62,56 @@ export function QuoteDialog({ open, onOpenChange }: { open: boolean; onOpenChang
 function QuoteForm({ onClose }: { onClose: () => void }) {
   const slug = useTenantSlug();
   const queryClient = useQueryClient();
-  // o dia de Brasília, qualquer que seja o fuso do aparelho: é o que a API aceita como hoje
-  const [today] = useState(() => businessDateOf(new Date()));
+  // o dia de Brasília, qualquer que seja o fuso do aparelho: é o que a API aceita como hoje.
+  // Relido quando um campo recebe o foco, para o diálogo aberto na virada do dia aceitar o dia novo.
+  const [today, setToday] = useState(() => businessDateOf(new Date()));
   const [crop, setCrop] = useState<VocabularyOption | null>(null);
   const [tradingPost, setTradingPost] = useState<VocabularyOption | null>(null);
   const [dateProblem, setDateProblem] = useState<DatePickerProblem | null>(null);
   const [taken, setTaken] = useState<ExistingQuote | null>(null);
   const [saved, setSaved] = useState('');
   const [failure, setFailure] = useState('');
+  const [sending, setSending] = useState(false);
   const cropWrapper = useRef<HTMLDivElement>(null);
+  // a resposta de um diálogo já fechado não pode fechar o que foi aberto depois
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const form = useForm<CreateQuoteInput>({
     resolver: zodResolver(createQuoteSchema),
     defaultValues: { cropId: '', tradingPostId: '', quoteDate: today, pricePerBag: '' },
   });
-  const { isSubmitting } = form.formState;
   const bag = crop?.bagWeightKg ? bagLabel(crop.bagWeightKg) : null;
 
   const save = async (values: CreateQuoteInput, another: boolean) => {
     setSaved('');
     setFailure('');
     setTaken(null);
-    try {
-      await createQuote(slug, values);
-    } catch (error) {
+    setSending(true);
+    const refusal = await createQuote(slug, values).then(
+      () => null,
+      (error: unknown) => ({ error }),
+    );
+    // sem esperar a releitura: o lançamento já está feito, e a falha dela é da lista
+    if (!refusal) void queryClient.invalidateQueries({ queryKey: tenantQueryKey(slug, 'quotes') });
+    if (!mounted.current) return;
+    // os campos voltam antes de qualquer foco: desabilitado não o recebe
+    flushSync(() => setSending(false));
+    if (refusal) {
+      const { error } = refusal;
+      const [refused] = error instanceof FormSubmitError ? Object.entries(error.fieldErrors) : [];
       if (error instanceof QuoteTakenError) setTaken(error.existing);
-      else if (error instanceof QuoteFieldError) {
-        form.setError(error.field, { type: 'server', message: error.message }, { shouldFocus: true });
+      else if (refused) {
+        const [field, message] = refused;
+        form.setError(field as keyof CreateQuoteInput, { type: 'server', message }, { shouldFocus: true });
       } else setFailure('Não foi possível salvar. Tente de novo.');
       return;
     }
-    // sem esperar a releitura: o lançamento já está feito, e a falha dela é da lista
-    void queryClient.invalidateQueries({ queryKey: tenantQueryKey(slug, 'quotes') });
     if (!another) {
       onClose();
       return;
@@ -108,105 +130,109 @@ function QuoteForm({ onClose }: { onClose: () => void }) {
         <DialogDescription>O preço de uma saca da cultura, na praça e no dia.</DialogDescription>
       </DialogHeader>
       <form noValidate className="contents" onSubmit={(event) => void form.handleSubmit((values) => save(values, false))(event)}>
-        <DialogBody className="flex flex-col gap-6">
-          {failure && <Alert>{failure}</Alert>}
-          {taken && (
-            <Alert>
-              Já existe cotação desta cultura nesta praça e data. Preço lançado: {formatMoney(taken.pricePerBag)}
-              {bag && ` (${bag})`}.
-            </Alert>
-          )}
-          {/* sempre na árvore, para o leitor de tela anunciar o que entrar nela */}
-          <p
-            role="status"
-            className={saved ? 'm-0 rounded-input bg-status-success-bg px-6 py-5 text-sm text-status-success-fg' : 'sr-only'}
+        <DialogBody>
+          {/* parados enquanto envia: o que está na tela é o que foi enviado */}
+          <fieldset
+            disabled={sending}
+            className="m-0 flex min-w-0 flex-col gap-6 border-0 p-0"
+            onFocus={() => setToday(businessDateOf(new Date()))}
           >
-            {saved}
-          </p>
-          <Controller
-            control={form.control}
-            name="cropId"
-            render={({ field, fieldState }) => (
-              <Field label={FIELDS.crop_id.label} error={fieldState.error?.message} required>
-                <div
-                  ref={(node) => {
-                    cropWrapper.current = node;
-                    field.ref(combobox(node));
-                  }}
+            {failure && <Alert>{failure}</Alert>}
+            {taken && (
+              <Alert>
+                Já existe cotação desta cultura nesta praça e data. Preço lançado: {formatMoney(taken.pricePerBag)}
+                {bag && ` (${bag})`}.
+              </Alert>
+            )}
+            {/* sempre na árvore, para o leitor de tela anunciar o que entrar nela */}
+            <p role="status" className={saved ? cn('m-0', successBanner) : 'sr-only'}>
+              {saved}
+            </p>
+            <Controller
+              control={form.control}
+              name="cropId"
+              render={({ field, fieldState }) => (
+                <Field label={FIELDS.crop_id.label} error={fieldState.error?.message} required>
+                  <div
+                    ref={(node) => {
+                      cropWrapper.current = node;
+                      field.ref(combobox(node));
+                    }}
+                  >
+                    <VocabularyField
+                      vocabulary="crops"
+                      tradedInBags
+                      value={crop}
+                      onBlur={field.onBlur}
+                      onChange={(entry) => {
+                        setCrop(entry);
+                        setTaken(null);
+                        field.onChange(entry?.id ?? '');
+                      }}
+                    />
+                  </div>
+                </Field>
+              )}
+            />
+            <Controller
+              control={form.control}
+              name="tradingPostId"
+              render={({ field, fieldState }) => (
+                <Field label={FIELDS.trading_post_id.label} error={fieldState.error?.message} required>
+                  <div ref={(node) => field.ref(combobox(node))}>
+                    <VocabularyField
+                      vocabulary="trading-posts"
+                      value={tradingPost}
+                      onBlur={field.onBlur}
+                      onChange={(entry) => {
+                        setTradingPost(entry);
+                        setTaken(null);
+                        field.onChange(entry?.id ?? '');
+                      }}
+                    />
+                  </div>
+                </Field>
+              )}
+            />
+            <Controller
+              control={form.control}
+              name="quoteDate"
+              render={({ field, fieldState }) => (
+                <Field
+                  label={FIELDS.quote_date.label}
+                  error={dateProblem ? DATE_PROBLEMS[dateProblem] : fieldState.error?.message}
+                  required
                 >
-                  <VocabularyField
-                    vocabulary="crops"
-                    tradedInBags
-                    value={crop}
+                  <DatePicker
+                    ref={field.ref}
+                    value={field.value}
+                    max={today}
+                    today={today}
                     onBlur={field.onBlur}
-                    onChange={(entry) => {
-                      setCrop(entry);
+                    onInvalid={setDateProblem}
+                    onChange={(date) => {
                       setTaken(null);
-                      field.onChange(entry?.id ?? '');
+                      field.onChange(date ?? '');
                     }}
                   />
-                </div>
-              </Field>
-            )}
-          />
-          <Controller
-            control={form.control}
-            name="tradingPostId"
-            render={({ field, fieldState }) => (
-              <Field label={FIELDS.trading_post_id.label} error={fieldState.error?.message} required>
-                <div ref={(node) => field.ref(combobox(node))}>
-                  <VocabularyField
-                    vocabulary="trading-posts"
-                    value={tradingPost}
+                </Field>
+              )}
+            />
+            <Controller
+              control={form.control}
+              name="pricePerBag"
+              render={({ field, fieldState }) => (
+                <Field label={bag ? `Preço da ${bag}` : FIELDS.price_per_bag.label} error={fieldState.error?.message} required>
+                  <MoneyInput
+                    ref={field.ref}
+                    value={field.value}
                     onBlur={field.onBlur}
-                    onChange={(entry) => {
-                      setTradingPost(entry);
-                      setTaken(null);
-                      field.onChange(entry?.id ?? '');
-                    }}
+                    onChange={(value) => field.onChange(value ?? '')}
                   />
-                </div>
-              </Field>
-            )}
-          />
-          <Controller
-            control={form.control}
-            name="quoteDate"
-            render={({ field, fieldState }) => (
-              <Field
-                label={FIELDS.quote_date.label}
-                error={dateProblem ? DATE_PROBLEMS[dateProblem] : fieldState.error?.message}
-                required
-              >
-                <DatePicker
-                  ref={field.ref}
-                  value={field.value}
-                  max={today}
-                  today={today}
-                  onBlur={field.onBlur}
-                  onInvalid={setDateProblem}
-                  onChange={(date) => {
-                    setTaken(null);
-                    field.onChange(date ?? '');
-                  }}
-                />
-              </Field>
-            )}
-          />
-          <Controller
-            control={form.control}
-            name="pricePerBag"
-            render={({ field, fieldState }) => (
-              <Field label={bag ? `Preço da ${bag}` : FIELDS.price_per_bag.label} error={fieldState.error?.message} required>
-                <MoneyInput
-                  ref={field.ref}
-                  value={field.value}
-                  onBlur={field.onBlur}
-                  onChange={(value) => field.onChange(value ?? '')}
-                />
-              </Field>
-            )}
-          />
+                </Field>
+              )}
+            />
+          </fieldset>
         </DialogBody>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>
@@ -214,12 +240,12 @@ function QuoteForm({ onClose }: { onClose: () => void }) {
           </Button>
           <Button
             variant="secondary"
-            disabled={isSubmitting}
+            disabled={sending}
             onClick={(event) => void form.handleSubmit((values) => save(values, true))(event)}
           >
             Salvar e lançar outra
           </Button>
-          <Button type="submit" disabled={isSubmitting}>
+          <Button type="submit" disabled={sending}>
             Salvar
           </Button>
         </DialogFooter>
@@ -230,7 +256,7 @@ function QuoteForm({ onClose }: { onClose: () => void }) {
 
 function Alert({ children }: { children: ReactNode }) {
   return (
-    <p role="alert" className="m-0 rounded-input bg-status-danger-bg px-6 py-5 text-sm text-status-danger-fg">
+    <p ref={focusOnMount} role="alert" tabIndex={-1} className={cn('m-0', dangerBanner)}>
       {children}
     </p>
   );

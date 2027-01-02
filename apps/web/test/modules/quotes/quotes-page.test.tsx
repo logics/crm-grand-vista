@@ -39,7 +39,7 @@ interface StubOptions {
   permissions?: 'configuracoes.gerenciar'[];
   quotes?: unknown[];
   /** A resposta de cada `POST`, na ordem. */
-  writes?: (() => Response)[];
+  writes?: (() => Response | Promise<Response>)[];
   records?: Record<string, unknown>;
 }
 
@@ -79,6 +79,23 @@ const pick = async (user: User, field: RegExp, option: string) => {
 const openDialog = async (user: User) => {
   await user.click((await screen.findAllByRole('button', { name: 'Lançar cotação' }))[0]!);
   return screen.findByRole('dialog', { name: 'Lançar cotação' });
+};
+
+/** Um lançamento que fica no ar até o teste responder. */
+function heldWrite() {
+  let respond!: (response: Response) => void;
+  const response = new Promise<Response>((resolve) => {
+    respond = resolve;
+  });
+  return { write: () => response, respond };
+}
+
+const fill = async (user: User) => {
+  const dialog = await openDialog(user);
+  await pick(user, /^Cultura/, 'Soja');
+  await pick(user, /^Praça/, 'Sorriso — MT');
+  await user.type(price(), '12000');
+  return dialog;
 };
 
 const today = () => screen.getByRole('textbox', { name: /^Data/ });
@@ -284,6 +301,66 @@ describe('Cotações: lançamento', () => {
     expect(sent[1]).toEqual({ cropId: ARROZ.id, tradingPostId: SORRISO.id, quoteDate: '2027-01-04', pricePerBag: '90' });
   });
 
+  it('enquanto envia, os campos não mudam, e o que se vê é o que foi enviado', async () => {
+    const held = heldWrite();
+    stubQuotes({ writes: [held.write] });
+    renderApp(PAGE);
+    const user = userEvent.setup();
+    const dialog = await fill(user);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Salvar e lançar outra' }));
+
+    const crop = within(dialog).getByRole('combobox', { name: /^Cultura/ });
+    expect(crop).toBeDisabled();
+    expect(within(dialog).getByRole('combobox', { name: /^Praça/ })).toBeDisabled();
+    expect(today()).toBeDisabled();
+    expect(price()).toBeDisabled();
+
+    held.respond(json(quote(9), 201));
+
+    await waitFor(() => expect(crop).toHaveFocus());
+    expect(price()).toBeEnabled();
+  });
+
+  it('cancelado no meio do envio, a resposta atrasada não fecha o diálogo reaberto', async () => {
+    const held = heldWrite();
+    const { api } = stubQuotes({ writes: [held.write] });
+    renderApp(PAGE);
+    const user = userEvent.setup();
+    const first = await fill(user);
+    await user.click(within(first).getByRole('button', { name: 'Salvar' }));
+    await user.click(within(first).getByRole('button', { name: 'Cancelar' }));
+    await openDialog(user);
+    const reads = () => api.requests.filter((item) => item.path === LIST_PATH).length;
+    const before = reads();
+
+    held.respond(json(quote(9), 201));
+
+    // o lançamento valeu: a lista é relida
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
+    expect(screen.getByRole('dialog', { name: 'Lançar cotação' })).toBeInTheDocument();
+  });
+
+  it('com o diálogo aberto na virada do dia em Brasília, aceita o dia novo', async () => {
+    at('2027-01-06T02:59:00Z');
+    const { sent } = stubQuotes();
+    renderApp(PAGE);
+    const user = userEvent.setup();
+    const dialog = await openDialog(user);
+    expect(today()).toHaveValue('05/01/2027');
+
+    vi.setSystemTime(new Date('2027-01-06T03:01:00Z'));
+    await pick(user, /^Cultura/, 'Soja');
+    await pick(user, /^Praça/, 'Sorriso — MT');
+    await user.type(price(), '12000');
+    await user.click(today());
+    await user.keyboard('06/01/2027');
+    await user.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ quoteDate: '2027-01-06' });
+  });
+
   it('na repetição, mostra o preço já lançado e continua aberto; mudar a chave tira o aviso', async () => {
     const taken = () =>
       json(
@@ -347,7 +424,10 @@ describe('Cotações: lançamento', () => {
 
     await user.click(within(dialog).getByRole('button', { name: 'Salvar' }));
 
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Não foi possível salvar. Tente de novo.');
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert).toHaveTextContent('Não foi possível salvar. Tente de novo.');
+    // os campos ficaram desabilitados no envio: o foco vai ao aviso, e não se perde
+    expect(alert).toHaveFocus();
     expect(price()).toHaveValue('120,00');
   });
 });

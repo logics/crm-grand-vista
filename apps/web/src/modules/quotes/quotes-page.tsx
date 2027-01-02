@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { type ListColumn, ListPage } from '../../listing/list-page.js';
 import { PageHeader } from '../../shell/page-header.js';
 import { useCan } from '../../shell/tenant-access.js';
-import { bagLabel, QuoteDialog } from './quote-dialog.js';
+import { bagLabel } from './bag-label.js';
+import { QuoteDialog } from './quote-dialog.js';
 import { QuoteFilters } from './quote-filters.js';
 import { fetchQuotes } from './quotes-api.js';
 
