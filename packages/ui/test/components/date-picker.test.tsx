@@ -1297,6 +1297,17 @@ describe('DatePicker: o calendário sai quando a data fica completa', () => {
     expect(calendar()).toBeInTheDocument();
   });
 
+  it('"Limpar data" começa de novo: digitar abre o calendário', async () => {
+    const user = userEvent.setup();
+    render(<Controlled />);
+    await user.type(field(), '05012027');
+    await user.click(screen.getByRole('button', { name: 'Limpar data' }));
+    expect(field()).toHaveValue('');
+    expect(field()).toHaveFocus();
+    await user.keyboard('0');
+    expect(calendar()).toBeInTheDocument();
+  });
+
   it('dentro de um diálogo, só o calendário fecha', async () => {
     const user = userEvent.setup();
     render(

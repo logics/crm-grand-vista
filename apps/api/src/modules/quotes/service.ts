@@ -7,6 +7,7 @@ import {
   QUOTE_CROP_NOT_TRADED_IN_BAGS_MESSAGE,
   QUOTE_CROP_UNKNOWN_MESSAGE,
   QUOTE_FUTURE_DATE_MESSAGE,
+  QUOTE_TAKEN_MESSAGE,
   QUOTE_TRADING_POST_INACTIVE_MESSAGE,
   QUOTE_TRADING_POST_UNKNOWN_MESSAGE,
   type CreateQuoteInput,
@@ -100,7 +101,7 @@ export interface QuoteRejection {
 /** Já há cotação desta cultura, praça e data (409). */
 export class QuoteTakenError extends Error {
   constructor(readonly existing: ExistingQuote) {
-    super('Cotação já lançada.');
+    super(QUOTE_TAKEN_MESSAGE);
     this.name = 'QuoteTakenError';
   }
 }

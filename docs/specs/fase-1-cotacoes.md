@@ -213,7 +213,7 @@ A empresa pode ter centenas de praças sem mudar de tela nem de rota (decisão 1
 - O que conta é o uso atual: se nenhuma fazenda (nem cotação) usa mais a cultura, o peso volta a poder mudar. Não há histórico de peso; a mudança fica no `audit_log`.
 - A conferência do uso vem depois do bloqueio da linha da cultura (`FOR UPDATE`), que conflita com o bloqueio que a FK toma ao gravar fazenda ou cotação. Assim, um salvamento em curso é contado.
 - A cultura de exibição (P4) não trava por si: sem cotação não há número que o peso mude, e com cotação a trava já vale.
-- No diálogo, a dica do campo é "Não muda enquanto houver fazenda avaliada nesta cultura.", e a recusa completa a mensagem com o peso gravado ("Volte para 60 kg para salvar o resto.").
+- No diálogo, a dica do campo é "Não muda enquanto houver fazenda avaliada ou cotação desta cultura.", e a recusa completa a mensagem com o peso gravado ("Volte para 60 kg para salvar o resto.").
 - O campo aceita ponto ou vírgula como decimal e não arredonda: texto que não é um peso de até duas casas ("50 kg", "49..5", "1.000", "50.555") fica no campo, com "Peso da saca inválido.", e nada é enviado.
 
 Para os próximos tickets:

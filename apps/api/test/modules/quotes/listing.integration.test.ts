@@ -125,6 +125,20 @@ describe('lista de cotações com cotações em 120 praças', () => {
     );
   });
 
+  it('q combina com o filtro de cultura e o de praça, com o total certo', async () => {
+    const first = await page('q=sorriso&pageSize=100');
+    const { crop, tradingPost } = first.items[0]!;
+
+    // as praças "sorriso" são 30, de três culturas: dez de cada
+    const byCrop = await page(`q=sorriso&cropId=${crop.id}&pageSize=100`);
+    expect(byCrop.total).toBe(10);
+    expect(byCrop.items.every((item) => item.crop.id === crop.id && item.tradingPost.name.startsWith('sorriso'))).toBe(true);
+
+    const byPost = await page(`q=sorriso&tradingPostId=${tradingPost.id}`);
+    expect(byPost.total).toBe(1);
+    expect(byPost.items[0]?.tradingPost.id).toBe(tradingPost.id);
+  });
+
   it('o número de consultas não cresce com o número de linhas da página', async () => {
     const queries = vi.spyOn(pg.Client.prototype, 'query');
     const countFor = async (pageSize: number) => {
