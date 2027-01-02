@@ -116,4 +116,29 @@ describe('constraints do schema da Fase 0', () => {
       for (const value of [...LEVELS, null]) await expect(setColumn(column, value)).resolves.toBeDefined();
     });
   });
+
+  describe('crop_quotes', () => {
+    let quotesTenant: string;
+
+    beforeAll(async () => {
+      quotesTenant = await createTenantWithBusinessData(db, 'constraints-quotes');
+    });
+
+    const run = (statement: ReturnType<typeof sql>) => db.withTenant(quotesTenant, (tx) => tx.execute(statement));
+
+    it('recusa a mesma cultura, praça e data duas vezes', async () => {
+      const duplicate = sql`insert into crop_quotes (id, tenant_id, crop_id, trading_post_id, quote_date, price_per_bag)
+        select gen_random_uuid(), tenant_id, crop_id, trading_post_id, quote_date, price_per_bag + 1 from crop_quotes`;
+
+      await expect(run(duplicate)).rejects.toMatchObject({
+        cause: { code: UNIQUE_VIOLATION, constraint: 'crop_quotes_tenant_id_crop_post_date_unique' },
+      });
+    });
+
+    it.each(['0', '-1'])('recusa o preço %s', async (price) => {
+      await expect(run(sql`update crop_quotes set price_per_bag = ${price}`)).rejects.toMatchObject({
+        cause: { code: '23514', constraint: 'crop_quotes_price_per_bag_check' },
+      });
+    });
+  });
 });

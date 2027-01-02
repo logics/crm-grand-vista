@@ -10,6 +10,7 @@ import {
   contactClassifications,
   contactRoles,
   contacts,
+  cropQuotes,
   farmAptitudes,
   buyerCrops,
   buyerPaymentMethods,
@@ -119,6 +120,9 @@ export async function createTenantWithBusinessData(db: Database, name: string): 
       .returning();
     const [post] = await tx.insert(tradingPosts).values({ tenantId, name: 'Exemplo' }).returning();
     await tx.insert(tradingPostMunicipalities).values({ tenantId, tradingPostId: post!.id, municipalityIbgeCode: '5218805' });
+    await tx
+      .insert(cropQuotes)
+      .values({ tenantId, cropId: crop!.id, tradingPostId: post!.id, quoteDate: '2026-12-30', pricePerBag: '120' });
     const [contact] = await tx.insert(contacts).values({ tenantId, personType: 'pf', name: 'Exemplo' }).returning();
     await tx.insert(contactRoles).values({ tenantId, contactId: contact!.id, role: 'buyer' });
     // Contato A indicado pelo contato B, posição 1: dá ao `referral_links` uma linha por empresa.

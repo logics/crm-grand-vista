@@ -32,6 +32,7 @@ const BUSINESS_TABLES = [
   'contact_classifications',
   'contact_roles',
   'contacts',
+  'crop_quotes',
   'crops',
   'document_categories',
   'farm_aptitudes',
