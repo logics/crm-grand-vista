@@ -239,6 +239,13 @@
       "when": 1798654275359,
       "tag": "0035_farm_valuation_area_basis",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798915924008,
+      "tag": "0036_crop_quotes",
+      "breakpoints": true
     }
   ]
 }

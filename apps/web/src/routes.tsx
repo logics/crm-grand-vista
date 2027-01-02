@@ -12,6 +12,7 @@ import { FarmsPage } from './modules/farms/farms-page.js';
 // Registra a seção "Fazendas" na ficha do contato (efeito do módulo).
 import './modules/farms/contact-farms-section.js';
 import './modules/referrals/referrals-made-section.js';
+import { QuotesPage } from './modules/quotes/quotes-page.js';
 import { ParametersPage } from './modules/settings/parameters-page.js';
 import { SettingsLayout } from './modules/settings/settings-layout.js';
 import { VocabularyPage } from './modules/settings/vocabulary-page.js';
@@ -53,6 +54,7 @@ export const routes: RouteObject[] = [
               { path: 'farms/new', element: <FarmFormPage /> },
               { path: 'farms/:id', element: <FarmPage /> },
               { path: 'farms/:id/edit', element: <FarmFormPage /> },
+              { path: 'quotes', element: <QuotesPage /> },
               {
                 path: 'settings',
                 element: <SettingsLayout />,

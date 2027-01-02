@@ -358,8 +358,12 @@ describe('DatePicker: escolher ano e mês', () => {
     await openYears(user);
     await user.tripleClick(field());
     expect(years()).toBeInTheDocument();
-    await user.keyboard('15031958');
+    // um dia ainda incompleto já devolve os dias; a data completa fecha o calendário
+    await user.keyboard('15');
     expect(screen.queryByRole('grid', { name: 'Anos' })).not.toBeInTheDocument();
+    expect(screen.getByRole('grid', { name: /outubro 2026/ })).toBeInTheDocument();
+    await user.keyboard('031958');
+    await user.click(field());
     expect(screen.getByRole('grid', { name: /março 1958/ })).toBeInTheDocument();
     expect(value()).toBe('"1958-03-15"');
     expect(field()).toHaveFocus();

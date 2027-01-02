@@ -112,7 +112,7 @@ const MODULES = {
     scope: 'tenant',
     actions: {
       gerenciar:
-        'Gerenciar as configurações da empresa: cadastros auxiliares, etapas do funil, impostos, regras de matching e campos personalizados',
+        'Gerenciar as configurações da empresa: cadastros auxiliares, cotações, etapas do funil, impostos, regras de matching e campos personalizados',
     },
   },
   usuarios: {

@@ -168,7 +168,8 @@ export const servedMunicipalitiesSchema = z
 export const DEFAULT_BAG_WEIGHT_KG = '60';
 
 /** Recusa da troca de peso da cultura já usada: o que foi informado em sacas mudaria de valor. */
-export const CROP_BAG_WEIGHT_LOCKED_MESSAGE = 'O peso da saca não pode mudar: há fazenda avaliada em sacas desta cultura.';
+export const CROP_BAG_WEIGHT_LOCKED_MESSAGE =
+  'O peso da saca não pode mudar: há fazenda avaliada em sacas ou cotação desta cultura.';
 
 /** Peso que não é número, ou que passa do que a coluna guarda; o diálogo a usa no texto que o campo não lê. */
 export const CROP_BAG_WEIGHT_INVALID_MESSAGE = 'Peso da saca inválido.';

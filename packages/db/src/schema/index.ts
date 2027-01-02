@@ -17,6 +17,7 @@ export { paymentMethods } from './payment-methods.js';
 export { purchaseProfiles } from './purchase-profiles.js';
 export { commercialStatuses } from './commercial-statuses.js';
 export { tradingPosts, tradingPostMunicipalities } from './trading-posts.js';
+export { cropQuotes } from './crop-quotes.js';
 export { tenantSettings } from './tenant-settings.js';
 export { contacts, contactRoles } from './contacts.js';
 export { buyerCrops, buyerPaymentMethods, buyerProfiles, buyerRegions } from './buyer-profiles.js';

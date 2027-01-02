@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '../support/dom.js';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
@@ -80,12 +80,13 @@ describe('DatePicker', () => {
     expect(field()).toHaveValue('');
   });
 
-  it('digitar com o calendário aberto move a seleção junto', async () => {
+  it('o calendário reaberto mostra o dia digitado', async () => {
     const user = userEvent.setup();
     render(<Controlled initial="2026-10-14" />);
     await user.click(field());
     await user.clear(field());
     await user.type(field(), '05102026');
+    await user.click(field());
     expect(day(/5 de outubro de 2026/)).toHaveAttribute('data-selected-single');
     expect(day(/14 de outubro de 2026/)).not.toHaveAttribute('data-selected-single');
   });
@@ -350,7 +351,8 @@ describe('DatePicker: o valor entregue é o que está à vista', () => {
     expect(field()).toHaveValue('09/10');
     expect(field()).toHaveAttribute('aria-invalid', 'true');
     expect(problem()).toBe('incomplete');
-    await user.type(field(), '2026');
+    // a volta ao campo seleciona o texto: para completar, o cursor vai ao fim
+    await user.type(field(), '{End}2026');
     expect(value()).toBe('"2026-10-09"');
     expect(problem()).toBe('—');
     expect(field()).not.toHaveAttribute('aria-invalid', 'true');
@@ -386,6 +388,7 @@ describe('DatePicker: o valor entregue é o que está à vista', () => {
     render(<Watched initial="2026-10-05" />);
     await user.tripleClick(field());
     await user.keyboard('31022026');
+    await user.click(field());
     await user.click(day(/9 de outubro de 2026/));
     expect(field()).toHaveValue('09/10/2026');
     expect(value()).toBe('"2026-10-09"');
@@ -416,7 +419,7 @@ describe('DatePicker: o valor entregue é o que está à vista', () => {
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
     expect(onSave).not.toHaveBeenCalled();
     expect(field()).toHaveValue('09/10');
-    await user.type(field(), '2026');
+    await user.type(field(), '{End}2026');
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
     expect(onSave).toHaveBeenCalledExactlyOnceWith('2026-10-09');
   });
@@ -889,6 +892,7 @@ describe('DatePicker: calendário e botões', () => {
     await user.click(screen.getByRole('button', { name: 'Ir para o próximo mês' }));
     await user.tripleClick(field());
     await user.paste('05/10/2026');
+    await user.click(field());
     expect(screen.getByRole('grid', { name: /outubro.*2026/i })).toBeInTheDocument();
   });
 
@@ -1132,5 +1136,206 @@ describe('DatePicker em qualquer fuso do aparelho', () => {
     render(<Controlled />);
     await user.type(field(), typed);
     expect(value()).toBe(JSON.stringify(iso));
+  });
+});
+
+describe('DatePicker: entrar no campo preenchido', () => {
+  const input = () => field() as HTMLInputElement;
+  const selection = () => [input().selectionStart, input().selectionEnd];
+
+  it('o primeiro clique seleciona o texto, e digitar troca a data', async () => {
+    const user = userEvent.setup();
+    render(<Controlled initial="2026-10-14" />);
+    await user.click(field());
+    expect(selection()).toEqual([0, 10]);
+    await user.keyboard('05012027');
+    expect(field()).toHaveValue('05/01/2027');
+    expect(value()).toBe('"2027-01-05"');
+  });
+
+  it('entrar pelo teclado seleciona o texto', async () => {
+    const user = userEvent.setup();
+    render(<Controlled initial="2026-10-14" />);
+    await user.tab();
+    expect(field()).toHaveFocus();
+    expect(selection()).toEqual([0, 10]);
+  });
+
+  it('o foco levado pelo formulário ou pela área vazia da moldura também seleciona', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Controlled initial="2026-10-14" />);
+    input().setSelectionRange(10, 10);
+    act(() => input().focus());
+    expect(selection()).toEqual([0, 10]);
+    act(() => input().blur());
+    input().setSelectionRange(10, 10);
+    await user.click(container.querySelector('[data-slot="date-picker"]')!);
+    expect(selection()).toEqual([0, 10]);
+  });
+
+  it('com o campo já em foco, clicar de novo posiciona o cursor, para editar um pedaço', async () => {
+    const user = userEvent.setup();
+    render(<Controlled initial="2026-10-14" />);
+    await user.click(field());
+    await user.pointer({ target: field(), offset: 2, keys: '[MouseLeft]' });
+    expect(selection()).toEqual([2, 2]);
+    await user.keyboard('{Backspace}5');
+    expect(field()).toHaveValue('15/10/2026');
+    expect(value()).toBe('"2026-10-15"');
+  });
+
+  it('voltar à janela não refaz a seleção de quem editava um pedaço', async () => {
+    const user = userEvent.setup();
+    render(<Controlled initial="2026-10-14" />);
+    await user.click(field());
+    input().setSelectionRange(2, 2);
+    // a janela perde e recupera o foco: o campo segue sendo o elemento ativo
+    fireEvent.blur(field());
+    fireEvent.focus(field());
+    expect(selection()).toEqual([2, 2]);
+  });
+});
+
+describe('DatePicker: o calendário sai quando a data fica completa', () => {
+  const calendar = () => screen.queryByRole('dialog', { name: 'Escolher data' });
+
+  it('data válida: fecha o calendário, e o foco continua no campo', async () => {
+    const user = userEvent.setup();
+    render(<Controlled />);
+    await user.click(field());
+    await user.keyboard('0501202');
+    expect(calendar()).toBeInTheDocument();
+    await user.keyboard('7');
+    expect(calendar()).not.toBeInTheDocument();
+    expect(field()).toHaveFocus();
+    expect(value()).toBe('"2027-01-05"');
+  });
+
+  it.each([
+    ['31022026', 'nonexistent'],
+    ['05012028', 'out-of-range'],
+  ])('data completa e recusada (%s) também fecha, para a mensagem aparecer', async (typed, reason) => {
+    const user = userEvent.setup();
+    const onInvalid = vi.fn();
+    render(<DatePicker aria-label="Data" max="2027-12-31" onInvalid={onInvalid} />);
+    await user.click(field());
+    await user.keyboard(typed);
+    expect(calendar()).not.toBeInTheDocument();
+    expect(field()).toHaveFocus();
+    expect(field()).toHaveAttribute('aria-invalid', 'true');
+    expect(onInvalid).toHaveBeenLastCalledWith(reason);
+  });
+
+  it('colar uma data completa fecha o calendário', async () => {
+    const user = userEvent.setup();
+    render(<Controlled />);
+    await user.click(field());
+    await user.paste('2027-01-05');
+    expect(calendar()).not.toBeInTheDocument();
+    expect(field()).toHaveFocus();
+  });
+
+  it('continuar digitando não reabre o calendário', async () => {
+    const user = userEvent.setup();
+    render(<Controlled />);
+    await user.type(field(), '05012027');
+    await user.keyboard('{Backspace}{Backspace}');
+    expect(field()).toHaveValue('05/01/20');
+    expect(calendar()).not.toBeInTheDocument();
+    await user.keyboard('26');
+    expect(value()).toBe('"2026-01-05"');
+    expect(calendar()).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['selecionando tudo', '{Control>}a{/Control}{Delete}'],
+    ['dígito a dígito', '{Backspace>10/}'],
+  ])('apagar a data inteira pelo teclado (%s) traz o calendário de volta', async (_how, erase) => {
+    const user = userEvent.setup();
+    render(<Controlled />);
+    await user.type(field(), '05012027');
+    await user.keyboard(erase);
+    expect(field()).toHaveValue('');
+    expect(calendar()).toBeInTheDocument();
+    expect(field()).toHaveFocus();
+    await user.keyboard('0601202');
+    expect(calendar()).toBeInTheDocument();
+    await user.keyboard('7');
+    expect(calendar()).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['no campo', () => field()],
+    ['no botão do calendário', () => screen.getByRole('button', { name: 'Abrir calendário' })],
+  ])('clicar %s reabre, e o calendário volta a acompanhar a digitação', async (_where, target) => {
+    const user = userEvent.setup();
+    render(<Controlled />);
+    await user.type(field(), '05012027');
+    await user.click(target());
+    expect(calendar()).toBeInTheDocument();
+    expect(field()).toHaveFocus();
+    // um trecho apagado: o calendário aberto pela pessoa fica
+    act(() => (field() as HTMLInputElement).setSelectionRange(10, 10));
+    await user.keyboard('{Backspace}');
+    expect(calendar()).toBeInTheDocument();
+    await user.keyboard('6');
+    expect(calendar()).not.toBeInTheDocument();
+  });
+
+  it('a seta para baixo também reabre', async () => {
+    const user = userEvent.setup();
+    render(<Controlled />);
+    await user.type(field(), '05012027{ArrowDown}');
+    expect(day(/5 de janeiro de 2027/)).toHaveFocus();
+  });
+
+  it('quem sai e volta começa de novo: digitar abre o calendário', async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <DatePicker aria-label="Data" />
+        <button type="button">fora</button>
+      </>,
+    );
+    await user.type(field(), '05012027');
+    await user.tab();
+    await user.tab();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'fora' })).toHaveFocus();
+    await user.tab({ shift: true });
+    await user.tab({ shift: true });
+    await user.tab({ shift: true });
+    expect(field()).toHaveFocus();
+    expect(calendar()).not.toBeInTheDocument();
+    await user.keyboard('0');
+    expect(calendar()).toBeInTheDocument();
+  });
+
+  it('"Limpar data" começa de novo: digitar abre o calendário', async () => {
+    const user = userEvent.setup();
+    render(<Controlled />);
+    await user.type(field(), '05012027');
+    await user.click(screen.getByRole('button', { name: 'Limpar data' }));
+    expect(field()).toHaveValue('');
+    expect(field()).toHaveFocus();
+    await user.keyboard('0');
+    expect(calendar()).toBeInTheDocument();
+  });
+
+  it('dentro de um diálogo, só o calendário fecha', async () => {
+    const user = userEvent.setup();
+    render(
+      <Dialog open>
+        <DialogContent aria-describedby={undefined}>
+          <DialogTitle>Lançar cotação</DialogTitle>
+          <Controlled />
+        </DialogContent>
+      </Dialog>,
+    );
+    await user.click(field());
+    await user.keyboard('05012027');
+    expect(calendar()).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Lançar cotação' })).toBeInTheDocument();
+    expect(field()).toHaveFocus();
   });
 });

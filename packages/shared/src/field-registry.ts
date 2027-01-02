@@ -441,6 +441,23 @@ export const FIELD_REGISTRY = {
   commercial_statuses: vocabularyEntity('Status comercial', 'm', {
     system_meaning: { type: 'enum', label: 'Significado', options: COMMERCIAL_STATUS_MEANINGS },
   }),
+  crop_quotes: {
+    label: 'Cotação',
+    gender: 'f',
+    fields: {
+      ...RECORD_COLUMNS,
+      tenant_id: HIDDEN,
+      crop_id: { type: 'reference', label: 'Cultura', gender: 'f', references: { table: 'crops', nameColumn: 'name' } },
+      trading_post_id: {
+        type: 'reference',
+        label: 'Praça',
+        gender: 'f',
+        references: { table: 'trading_posts', nameColumn: 'name' },
+      },
+      quote_date: { type: 'date', label: 'Data', gender: 'f' },
+      price_per_bag: { type: 'money', label: 'Preço da saca' },
+    },
+  },
 } as const satisfies Record<string, EntityMeta>;
 
 export type RegisteredTable = keyof typeof FIELD_REGISTRY;
