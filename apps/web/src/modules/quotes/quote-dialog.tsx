@@ -52,11 +52,18 @@ const focusOnMount = (node: HTMLElement | null) => node?.focus();
 const combobox = (wrapper: HTMLElement | null) => wrapper?.querySelector<HTMLElement>('[role="combobox"]') ?? null;
 
 export function QuoteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  // cada abertura é um formulário novo, com o dia de agora: reaberto durante a animação de saída, o
+  // conteúdo ainda está montado, e sem a `key` o formulário anterior voltaria com o envio em curso
+  const [opening, setOpening] = useState(0);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) setOpening(opening + 1);
+  }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        {/* montado só aberto: cada abertura começa do zero, com o dia de agora */}
-        <QuoteForm onClose={() => onOpenChange(false)} />
+        <QuoteForm key={opening} onClose={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   );

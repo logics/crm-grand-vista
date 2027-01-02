@@ -399,6 +399,42 @@ describe('Cotações: lançamento', () => {
     expect(screen.getByRole('dialog', { name: 'Lançar cotação' })).toBeInTheDocument();
   });
 
+  it('reaberto antes de a animação de saída acabar, começa do zero e a resposta atrasada não o fecha', async () => {
+    // o jsdom não anima: com um nome de animação por estado, o Radix mantém o conteúdo montado na saída
+    const computed = window.getComputedStyle.bind(window);
+    const animated = vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
+      const style = computed(element, pseudo);
+      if ((element as HTMLElement).dataset.slot !== 'dialog-content') return style;
+      // o Radix guarda o objeto e o relê a cada mudança: o nome tem de acompanhar o estado
+      const name = () => ((element as HTMLElement).dataset.state === 'closed' ? 'pop-out' : 'pop-in');
+      return new Proxy(style, { get: (target, key) => (key === 'animationName' ? name() : Reflect.get(target, key)) });
+    });
+    const held = heldWrite();
+    const { api } = stubQuotes({ writes: [held.write] });
+    renderApp(PAGE);
+    const user = userEvent.setup();
+    const first = await fill(user);
+    await user.click(within(first).getByRole('button', { name: 'Salvar' }));
+    await user.click(within(first).getByRole('button', { name: 'Cancelar' }));
+    // ainda na árvore, saindo
+    expect(first).toBeInTheDocument();
+    expect(first).toHaveAttribute('data-state', 'closed');
+    // a página segue fora da árvore de acessibilidade e sob a cortina: o botão é acionado direto
+    fireEvent.click(screen.getAllByRole('button', { name: 'Lançar cotação', hidden: true })[0]!);
+    const again = screen.getByRole('dialog', { name: 'Lançar cotação' });
+    expect(again).toBe(first);
+    expect(price()).toHaveValue('');
+    expect(price()).toBeEnabled();
+    const reads = () => api.requests.filter((item) => item.path === LIST_PATH).length;
+    const before = reads();
+
+    held.respond(json(quote(9), 201));
+
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
+    expect(again).toHaveAttribute('data-state', 'open');
+    animated.mockRestore();
+  });
+
   it('com o diálogo aberto na virada do dia em Brasília, aceita o dia novo', async () => {
     at('2027-01-06T02:59:00Z');
     const { sent } = stubQuotes();
