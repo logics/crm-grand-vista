@@ -1,6 +1,6 @@
 // Cotações por HTTP, contra o Postgres real: lançamento, recusas, acesso,
 // isolamento, auditoria, corrida, filtros e o que a cotação trava nos cadastros.
-import { auditLog, createDatabase, createPool, cropQuotes, crops, tradingPosts } from '@crm/db';
+import { auditLog, createDatabase, createPool, cropQuotes, crops, tradingPosts, type Transaction } from '@crm/db';
 import {
   CROP_BAG_WEIGHT_LOCKED_MESSAGE,
   QUOTE_CROP_INACTIVE_MESSAGE,
@@ -245,11 +245,19 @@ describe('cotações', () => {
       expect((await listed(`?cropId=${body.cropId}`)).total).toBe(0);
     });
 
+    const deactivate = (catalog: typeof crops | typeof tradingPosts) => (tx: Transaction, id: string) =>
+      tx.update(catalog).set({ active: false }).where(eq(catalog.id, id));
+
     it.each([
-      ['cultura desativada', 'cropId', crops, { active: false }, QUOTE_CROP_INACTIVE_MESSAGE],
-      ['cultura desmarcada de saca', 'cropId', crops, { tradedInBags: false }, QUOTE_CROP_NOT_TRADED_IN_BAGS_MESSAGE],
-      ['praça desativada', 'tradingPostId', tradingPosts, { active: false }, QUOTE_TRADING_POST_INACTIVE_MESSAGE],
-    ] as const)('%s durante o lançamento é recusada, sem gravar', async (_case, field, catalog, change, message) => {
+      ['cultura desativada', 'cropId', deactivate(crops), QUOTE_CROP_INACTIVE_MESSAGE],
+      [
+        'cultura desmarcada de saca',
+        'cropId',
+        (tx: Transaction, id: string) => tx.update(crops).set({ tradedInBags: false }).where(eq(crops.id, id)),
+        QUOTE_CROP_NOT_TRADED_IN_BAGS_MESSAGE,
+      ],
+      ['praça desativada', 'tradingPostId', deactivate(tradingPosts), QUOTE_TRADING_POST_INACTIVE_MESSAGE],
+    ] as const)('%s durante o lançamento é recusada, sem gravar', async (_case, field, change, message) => {
       const body = { cropId: await newCrop(), tradingPostId: await newPost(), quoteDate: '2026-12-30', pricePerBag: '100' };
       let release!: () => void;
       const released = new Promise<void>((resolve) => (release = resolve));
@@ -257,7 +265,7 @@ describe('cotações', () => {
       const updated = new Promise<void>((resolve) => (changed = resolve));
       // A mudança fica sem confirmar: sem trava, a conferência leria a versão antiga e gravaria.
       const update = db.withTenant(tenant.id, async (tx) => {
-        await tx.update(catalog).set(change).where(eq(catalog.id, body[field]));
+        await change(tx, body[field]);
         changed();
         await released;
       });
