@@ -212,6 +212,13 @@ export function DatePicker({
   const inputRef = useRef<HTMLInputElement>(null);
   useImperativeHandle(ref, () => inputRef.current!, []);
   const focusInput = () => inputRef.current?.focus();
+  // quem entra no campo encontra o texto selecionado, e digitar troca a data; com o campo já em foco, o
+  // clique posiciona o cursor. No clique de entrada a seleção fica para o `click`, depois de o navegador
+  // pôr o cursor; arrastar para selecionar um pedaço vale
+  const pointerEntry = useRef(false);
+  // a janela que sai deixa o campo como elemento ativo: a volta não é uma entrada
+  const keptFocus = useRef(false);
+  const selectText = (input: HTMLInputElement) => input.setSelectionRange(0, input.value.length);
   // o texto recusado ou por confirmar fica; o que serve e o formulário não aceitou volta ao valor
   const discard = () => {
     setMonth(undefined);
@@ -363,6 +370,21 @@ export function DatePicker({
             onChange={onTyped}
             onPaste={onPaste}
             onKeyDown={onInputKeyDown}
+            onMouseDown={(event) => {
+              pointerEntry.current = document.activeElement !== event.currentTarget;
+            }}
+            onFocus={(event) => {
+              if (!pointerEntry.current && !keptFocus.current) selectText(event.currentTarget);
+            }}
+            onClick={(event) => {
+              const input = event.currentTarget;
+              if (pointerEntry.current && input.selectionStart === input.selectionEnd) selectText(input);
+              pointerEntry.current = false;
+            }}
+            onBlur={(event) => {
+              keptFocus.current = document.activeElement === event.currentTarget;
+              pointerEntry.current = false;
+            }}
             className={frameInput}
           />
           {text !== '' && !disabled && (

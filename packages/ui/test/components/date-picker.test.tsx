@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '../support/dom.js';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
@@ -350,7 +350,8 @@ describe('DatePicker: o valor entregue é o que está à vista', () => {
     expect(field()).toHaveValue('09/10');
     expect(field()).toHaveAttribute('aria-invalid', 'true');
     expect(problem()).toBe('incomplete');
-    await user.type(field(), '2026');
+    // a volta ao campo seleciona o texto: para completar, o cursor vai ao fim
+    await user.type(field(), '{End}2026');
     expect(value()).toBe('"2026-10-09"');
     expect(problem()).toBe('—');
     expect(field()).not.toHaveAttribute('aria-invalid', 'true');
@@ -416,7 +417,7 @@ describe('DatePicker: o valor entregue é o que está à vista', () => {
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
     expect(onSave).not.toHaveBeenCalled();
     expect(field()).toHaveValue('09/10');
-    await user.type(field(), '2026');
+    await user.type(field(), '{End}2026');
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
     expect(onSave).toHaveBeenCalledExactlyOnceWith('2026-10-09');
   });
@@ -1132,5 +1133,62 @@ describe('DatePicker em qualquer fuso do aparelho', () => {
     render(<Controlled />);
     await user.type(field(), typed);
     expect(value()).toBe(JSON.stringify(iso));
+  });
+});
+
+describe('DatePicker: entrar no campo preenchido', () => {
+  const input = () => field() as HTMLInputElement;
+  const selection = () => [input().selectionStart, input().selectionEnd];
+
+  it('o primeiro clique seleciona o texto, e digitar troca a data', async () => {
+    const user = userEvent.setup();
+    render(<Controlled initial="2026-10-14" />);
+    await user.click(field());
+    expect(selection()).toEqual([0, 10]);
+    await user.keyboard('05012027');
+    expect(field()).toHaveValue('05/01/2027');
+    expect(value()).toBe('"2027-01-05"');
+  });
+
+  it('entrar pelo teclado seleciona o texto', async () => {
+    const user = userEvent.setup();
+    render(<Controlled initial="2026-10-14" />);
+    await user.tab();
+    expect(field()).toHaveFocus();
+    expect(selection()).toEqual([0, 10]);
+  });
+
+  it('o foco levado pelo formulário ou pela área vazia da moldura também seleciona', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Controlled initial="2026-10-14" />);
+    input().setSelectionRange(10, 10);
+    act(() => input().focus());
+    expect(selection()).toEqual([0, 10]);
+    act(() => input().blur());
+    input().setSelectionRange(10, 10);
+    await user.click(container.querySelector('[data-slot="date-picker"]')!);
+    expect(selection()).toEqual([0, 10]);
+  });
+
+  it('com o campo já em foco, clicar de novo posiciona o cursor, para editar um pedaço', async () => {
+    const user = userEvent.setup();
+    render(<Controlled initial="2026-10-14" />);
+    await user.click(field());
+    await user.pointer({ target: field(), offset: 2, keys: '[MouseLeft]' });
+    expect(selection()).toEqual([2, 2]);
+    await user.keyboard('{Backspace}5');
+    expect(field()).toHaveValue('15/10/2026');
+    expect(value()).toBe('"2026-10-15"');
+  });
+
+  it('voltar à janela não refaz a seleção de quem editava um pedaço', async () => {
+    const user = userEvent.setup();
+    render(<Controlled initial="2026-10-14" />);
+    await user.click(field());
+    input().setSelectionRange(2, 2);
+    // a janela perde e recupera o foco: o campo segue sendo o elemento ativo
+    fireEvent.blur(field());
+    fireEvent.focus(field());
+    expect(selection()).toEqual([2, 2]);
   });
 });
