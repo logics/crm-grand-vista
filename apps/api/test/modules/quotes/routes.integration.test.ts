@@ -200,11 +200,11 @@ describe('cotações', () => {
     });
 
     it.each([
-      ['cultura inexistente', 'cropId', async () => '0199a0c0-0000-7000-8000-000000000000'],
+      ['cultura inexistente', 'cropId', async (): Promise<string> => '0199a0c0-0000-7000-8000-000000000000'],
       ['cultura de outra empresa', 'cropId', () => newCrop({}, otherTenant.id)],
       ['cultura inativa', 'cropId', () => newCrop({ active: false })],
       ['cultura não negociada em saca', 'cropId', () => newCrop({ tradedInBags: false })],
-      ['praça inexistente', 'tradingPostId', async () => '0199a0c0-0000-7000-8000-000000000000'],
+      ['praça inexistente', 'tradingPostId', async (): Promise<string> => '0199a0c0-0000-7000-8000-000000000000'],
       ['praça de outra empresa', 'tradingPostId', () => newPost({}, otherTenant.id)],
       ['praça inativa', 'tradingPostId', () => newPost({ active: false })],
     ] as const)('recusa %s, no campo', async (_case, field, reference) => {

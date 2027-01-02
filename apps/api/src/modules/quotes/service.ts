@@ -16,13 +16,14 @@ import {
   type QuoteListQuery,
 } from '@crm/shared';
 import { and, eq, gte, inArray, lte, sql, type SQL } from 'drizzle-orm';
+import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { withoutDataScope } from '../../authorization/data-scope.js';
 import { defineList, escapeLike, paginatedQuery } from '../../listing/query.js';
 
 type QuoteRow = typeof cropQuotes.$inferSelect;
 
 /** Nome da entrada do cadastro que a cotação referencia, na ordem do português. */
-const referencedName = (catalog: typeof crops | typeof tradingPosts, column: typeof cropQuotes.cropId): SQL =>
+const referencedName = (catalog: typeof crops | typeof tradingPosts, column: AnyPgColumn): SQL =>
   sql`(select ${catalog.name} from ${catalog} where ${catalog.id} = ${column}) collate "pt-BR-x-icu"`;
 
 const quoteList = defineList({
