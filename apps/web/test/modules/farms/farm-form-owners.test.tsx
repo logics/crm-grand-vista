@@ -29,6 +29,7 @@ const farm = (owners: { contactId: string; name: string; isPrimary: boolean }[])
   valuationBagsUnit: null,
   valuationBagsAlqueireType: null,
   valuationCrop: null,
+  valuationAreaBasis: null,
   priceDerivatives: { pricePerHectare: null, pricePerUsableHectare: null, bagsPerHectare: null },
   salesPotential: null,
   priority: null,

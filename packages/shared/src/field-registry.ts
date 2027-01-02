@@ -7,7 +7,13 @@
 // cobertura ignora as colunas que o wrapper de auditoria já trata como só de plataforma.
 import { QUALIFICATION_LEVEL_LABELS } from './buyer-profile.js';
 import { CONTACT_ROLE_LABELS, PERSON_TYPE_LABELS } from './contact.js';
-import { DOCUMENT_STATUS_LABELS, LEVEL_LABELS, PRICING_MODE_LABELS, VALUATION_BAGS_UNIT_LABELS } from './farm.js';
+import {
+  DOCUMENT_STATUS_LABELS,
+  LEVEL_LABELS,
+  PRICING_MODE_LABELS,
+  VALUATION_AREA_BASIS_LABELS,
+  VALUATION_BAGS_UNIT_LABELS,
+} from './farm.js';
 import { UF_NAMES, municipalityReference } from './region.js';
 import { ALQUEIRE_TYPE_NAMES, AREA_DISPLAY_UNIT_LABELS } from './tenant-settings.js';
 import { COMMERCIAL_STATUS_MEANINGS } from './vocabulary.js';
@@ -326,6 +332,7 @@ export const FIELD_REGISTRY = {
         gender: 'f',
         references: { table: 'crops', nameColumn: 'name' },
       },
+      valuation_area_basis: { type: 'enum', label: 'Base da avaliação', gender: 'f', options: VALUATION_AREA_BASIS_LABELS },
       custom_fields: HIDDEN,
     },
   },

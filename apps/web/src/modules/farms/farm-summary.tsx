@@ -64,7 +64,7 @@ export function FarmSummary({ farm }: { farm: FarmDetail }) {
   const cover = farm.cover ?? null;
   const items = [
     // o rótulo da coluna da lista, que mostra o mesmo resumo (reais ou sacas)
-    { label: fields.asking_price.label, value: farmPriceSummary(farm), emphasis: true },
+    { label: fields.asking_price.label, value: farmPriceSummary(farm, { withAreaBasis: true }), emphasis: true },
     { label: fields.total_area_ha.label, value: formatArea(farm.totalAreaHa), emphasis: true },
     { label: fields.municipality_ibge_code.label, value: municipalityLabel(farm.municipality) },
     { label: fields.responsible_user_id.label, value: farm.responsible.name },

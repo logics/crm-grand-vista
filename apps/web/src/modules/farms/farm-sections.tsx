@@ -1,9 +1,9 @@
 import {
-  ALQUEIRE_LABELS,
   DOCUMENT_STATUS_LABELS,
   FIELD_REGISTRY,
   LEVEL_LABELS,
   PRICE_DERIVATIVE_LABELS,
+  farmValuationText,
   formatDecimal,
   formatMoney,
   municipalityLabel,
@@ -47,17 +47,22 @@ function pricingItems(record: Farm) {
     ];
   }
   if (record.pricingMode === 'bags' && record.valuationBags && record.valuationBagsUnit) {
-    const unit =
-      record.valuationBagsUnit === 'per_alqueire' && record.valuationBagsAlqueireType
-        ? `por ${ALQUEIRE_LABELS[record.valuationBagsAlqueireType].replace('alq. ', 'alqueire ')}`
-        : record.valuationBagsUnit === 'per_alqueire'
-          ? 'por alqueire'
-          : 'por hectare';
     return [
-      { label: fields.valuation_bags.label, value: `${formatBags(record.valuationBags)} ${unit}` },
+      {
+        label: fields.valuation_bags.label,
+        value: farmValuationText({
+          ...record,
+          valuationBags: record.valuationBags,
+          valuationBagsUnit: record.valuationBagsUnit,
+        }),
+      },
       { label: fields.valuation_crop_id.label, value: record.valuationCrop?.name ?? null },
       {
-        label: PRICE_DERIVATIVE_LABELS.bagsPerHectare,
+        // A quantidade por hectare é por hectare da área sobre a qual a avaliação vale.
+        label:
+          record.valuationAreaBasis === 'usable'
+            ? PRICE_DERIVATIVE_LABELS.bagsPerUsableHectare
+            : PRICE_DERIVATIVE_LABELS.bagsPerHectare,
         value: derived.bagsPerHectare ? formatBags(derived.bagsPerHectare) : null,
       },
     ];

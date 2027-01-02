@@ -57,6 +57,18 @@ export const VALUATION_BAGS_UNIT_LABELS: Record<ValuationBagsUnit, string> = {
   per_alqueire: 'Por alqueire',
 };
 
+/** Área sobre a qual a avaliação em sacas vale. */
+export const VALUATION_AREA_BASES = ['total', 'usable'] as const;
+export type ValuationAreaBasis = (typeof VALUATION_AREA_BASES)[number];
+
+/** A base que vale quando ninguém diz: a da avaliação omitida e a das gravadas antes de o campo existir. */
+export const DEFAULT_VALUATION_AREA_BASIS: ValuationAreaBasis = 'total';
+
+export const VALUATION_AREA_BASIS_LABELS: Record<ValuationAreaBasis, string> = {
+  total: 'Área total',
+  usable: 'Área útil',
+};
+
 export const FARM_NAME_MAX_LENGTH = 200;
 export const FARM_LONG_TEXT_MAX_LENGTH = 10_000;
 
@@ -90,6 +102,7 @@ export const PRICE_DERIVATIVE_LABELS = {
   pricePerHectare: 'Valor por hectare',
   pricePerUsableHectare: 'Valor por hectare útil',
   bagsPerHectare: 'Sacas por hectare',
+  bagsPerUsableHectare: 'Sacas por hectare útil',
   noPrice: 'Preço não informado',
 } as const;
 
@@ -230,6 +243,8 @@ const pricingShape = {
   valuationBagsUnit: z.enum(VALUATION_BAGS_UNITS, { error: FARM_VALUATION_UNIT_REQUIRED_MESSAGE }).nullable(),
   valuationBagsAlqueireType: z.enum(ALQUEIRE_TYPES, { error: FARM_VALUATION_ALQUEIRE_TYPE_REQUIRED_MESSAGE }).nullable(),
   valuationCropId: z.uuid({ error: FARM_VALUATION_CROP_UNKNOWN_MESSAGE }).nullable(),
+  /** Omitida em sacas, a API grava `total`. */
+  valuationAreaBasis: z.enum(VALUATION_AREA_BASES, { error: 'Base da avaliação inválida.' }).nullable(),
 };
 
 type PricingFields = {
@@ -240,8 +255,10 @@ const PRICING_FIELDS = Object.keys(pricingShape) as (keyof typeof pricingShape)[
 /**
  * O conjunto da precificação, o mesmo do `CHECK` da tabela: sem modo, tudo
  * vazio; em reais, só o preço pedido; em sacas, quantidade, unidade e cultura
- * (e o tipo de alqueire se e somente se por alqueire). No `PATCH`, campo de
- * preço sem o modo no mesmo corpo é recusado: o modo manda no bloco inteiro.
+ * (e o tipo de alqueire se e somente se por alqueire). A base da avaliação, só
+ * em sacas, fica fora do `CHECK`: quem a amarra ao modo é este schema e o
+ * serviço. No `PATCH`, campo de preço sem o modo no mesmo corpo é recusado: o
+ * modo manda no bloco inteiro.
  */
 const checkPricing = (value: PricingFields, ctx: z.RefinementCtx, { patch }: { patch: boolean }) => {
   const present = (field: keyof typeof pricingShape) => value[field] !== undefined && value[field] !== null;
@@ -254,7 +271,13 @@ const checkPricing = (value: PricingFields, ctx: z.RefinementCtx, { patch }: { p
   const notApplicable = (fields: (keyof typeof pricingShape)[]) => {
     for (const field of fields) if (present(field)) refuse(field, FARM_PRICING_FIELD_NOT_APPLICABLE_MESSAGE);
   };
-  const BAGS_FIELDS = ['valuationBags', 'valuationBagsUnit', 'valuationBagsAlqueireType', 'valuationCropId'] as const;
+  const BAGS_FIELDS = [
+    'valuationBags',
+    'valuationBagsUnit',
+    'valuationBagsAlqueireType',
+    'valuationCropId',
+    'valuationAreaBasis',
+  ] as const;
 
   if (value.pricingMode == null) return notApplicable(['askingPrice', ...BAGS_FIELDS]);
   if (value.pricingMode === 'brl') {
@@ -354,6 +377,7 @@ const optionalPricing = {
   valuationBagsUnit: pricingShape.valuationBagsUnit.optional(),
   valuationBagsAlqueireType: pricingShape.valuationBagsAlqueireType.optional(),
   valuationCropId: pricingShape.valuationCropId.optional(),
+  valuationAreaBasis: pricingShape.valuationAreaBasis.optional(),
 };
 
 /**
@@ -502,6 +526,8 @@ export const farmSchema = z.object({
   valuationBagsUnit: z.enum(VALUATION_BAGS_UNITS).nullable(),
   valuationBagsAlqueireType: z.enum(ALQUEIRE_TYPES).nullable(),
   valuationCrop: namedReferenceSchema.nullable(),
+  /** Só em sacas; fora delas, nula. */
+  valuationAreaBasis: z.enum(VALUATION_AREA_BASES).nullable(),
   /** Derivados do preço, calculados a cada resposta (nunca colunas). */
   priceDerivatives: priceDerivativesSchema,
   createdAt: z.string(),
@@ -700,29 +726,59 @@ export const farmOptionsPageSchema = z.object({
 });
 export type FarmOptionsPage = z.infer<typeof farmOptionsPageSchema>;
 
-const BAGS_SUMMARY_FORMAT = { minScale: 0, maxScale: 2 };
+const BAGS_TEXT_FORMAT = { minScale: 0, maxScale: 2 };
+
+const overBasisArea = (basis: ValuationAreaBasis) => `sobre a ${VALUATION_AREA_BASIS_LABELS[basis].toLowerCase()}`;
 
 /**
- * O preço da fazenda numa linha, como a lista e o cartão mostram: reais, a
- * avaliação em sacas com a unidade e a cultura, ou "Preço não informado".
- * Sacas não viram reais (sem cotação nesta spec).
+ * A avaliação em sacas como foi informada, com a unidade e, quando há base, a
+ * área sobre a qual vale: "7.000 sacas por alqueire goiano, sobre a área total".
+ */
+export function farmValuationText(valuation: {
+  valuationBags: string;
+  valuationBagsUnit: ValuationBagsUnit;
+  valuationBagsAlqueireType: AlqueireType | null;
+  valuationAreaBasis: ValuationAreaBasis | null;
+}): string {
+  const { valuationBagsUnit, valuationBagsAlqueireType, valuationAreaBasis } = valuation;
+  const unit =
+    valuationBagsUnit === 'per_alqueire'
+      ? valuationBagsAlqueireType
+        ? `por ${ALQUEIRE_LABELS[valuationBagsAlqueireType].replace('alq. ', 'alqueire ')}`
+        : 'por alqueire'
+      : 'por hectare';
+  const bags = `${formatDecimal(valuation.valuationBags, BAGS_TEXT_FORMAT)} sacas ${unit}`;
+  return valuationAreaBasis ? `${bags}, ${overBasisArea(valuationAreaBasis)}` : bags;
+}
+
+/**
+ * O preço da fazenda numa linha: reais, a avaliação em sacas com a unidade e a
+ * cultura, ou "Preço não informado". Só a ficha pede a base da avaliação, que
+ * vem depois da cultura; a lista e o cartão ficam sem ela. Sacas não viram reais (sem cotação nesta spec).
  */
 export function farmPriceSummary(
   farm: Pick<
     Farm,
-    'pricingMode' | 'askingPrice' | 'valuationBags' | 'valuationBagsUnit' | 'valuationBagsAlqueireType' | 'valuationCrop'
+    | 'pricingMode'
+    | 'askingPrice'
+    | 'valuationBags'
+    | 'valuationBagsUnit'
+    | 'valuationBagsAlqueireType'
+    | 'valuationAreaBasis'
+    | 'valuationCrop'
   >,
+  { withAreaBasis = false }: { withAreaBasis?: boolean } = {},
 ): string {
   if (farm.pricingMode === 'brl' && farm.askingPrice) return formatMoney(farm.askingPrice);
   if (farm.pricingMode === 'bags' && farm.valuationBags && farm.valuationBagsUnit) {
-    const unit =
-      farm.valuationBagsUnit === 'per_alqueire'
-        ? farm.valuationBagsAlqueireType
-          ? `por ${ALQUEIRE_LABELS[farm.valuationBagsAlqueireType].replace('alq. ', 'alqueire ')}`
-          : 'por alqueire'
-        : 'por hectare';
-    const bags = `${formatDecimal(farm.valuationBags, BAGS_SUMMARY_FORMAT)} sacas ${unit}`;
-    return farm.valuationCrop ? `${bags} · ${farm.valuationCrop.name}` : bags;
+    const bags = farmValuationText({
+      valuationBags: farm.valuationBags,
+      valuationBagsUnit: farm.valuationBagsUnit,
+      valuationBagsAlqueireType: farm.valuationBagsAlqueireType,
+      valuationAreaBasis: null,
+    });
+    const withCrop = farm.valuationCrop ? `${bags} · ${farm.valuationCrop.name}` : bags;
+    return withAreaBasis && farm.valuationAreaBasis ? `${withCrop}, ${overBasisArea(farm.valuationAreaBasis)}` : withCrop;
   }
   return PRICE_DERIVATIVE_LABELS.noPrice;
 }

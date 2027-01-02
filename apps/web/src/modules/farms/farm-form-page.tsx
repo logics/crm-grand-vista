@@ -1,11 +1,14 @@
 import {
   ALQUEIRE_TYPES,
   ALQUEIRE_TYPE_NAMES,
+  DEFAULT_VALUATION_AREA_BASIS,
   DOCUMENT_STATUSES,
   DOCUMENT_STATUS_LABELS,
   FIELD_REGISTRY,
   PRICING_MODES,
   PRICING_MODE_LABELS,
+  VALUATION_AREA_BASES,
+  VALUATION_AREA_BASIS_LABELS,
   VALUATION_BAGS_UNITS,
   VALUATION_BAGS_UNIT_LABELS,
   compareDecimal,
@@ -21,6 +24,7 @@ import {
   type PricingMode,
   type ReferralLink,
   type UpdateFarmInput,
+  type ValuationAreaBasis,
   type ValuationBagsUnit,
 } from '@crm/shared';
 import {
@@ -160,11 +164,17 @@ export function FarmFormPage() {
   return <FarmForm farm={farm.data} />;
 }
 
-type PricingFieldName = 'askingPrice' | 'valuationBags' | 'valuationBagsUnit' | 'valuationBagsAlqueireType' | 'valuationCropId';
+type PricingFieldName =
+  | 'askingPrice'
+  | 'valuationBags'
+  | 'valuationBagsUnit'
+  | 'valuationBagsAlqueireType'
+  | 'valuationAreaBasis'
+  | 'valuationCropId';
 
 const NO_PRICE = 'none';
 
-/** O bloco da precificação: as seis colunas, com nulo nas que não pertencem ao modo. */
+/** O bloco da precificação: as sete colunas, com nulo nas que não pertencem ao modo. */
 function pricingBlockOf(values: z.output<typeof farmFormSchema>) {
   const mode = values.pricingMode ?? null;
   const bags = mode === 'bags';
@@ -175,6 +185,7 @@ function pricingBlockOf(values: z.output<typeof farmFormSchema>) {
     valuationBagsUnit: bags ? (values.valuationBagsUnit ?? null) : null,
     valuationBagsAlqueireType:
       bags && values.valuationBagsUnit === 'per_alqueire' ? (values.valuationBagsAlqueireType ?? null) : null,
+    valuationAreaBasis: bags ? (values.valuationAreaBasis ?? DEFAULT_VALUATION_AREA_BASIS) : null,
     valuationCropId: bags ? (values.valuationCropId ?? null) : null,
   };
 }
@@ -190,6 +201,7 @@ function pricingChanged(farm: Farm, block: ReturnType<typeof pricingBlockOf>) {
     !sameDecimal(block.valuationBags, farm.valuationBags) ||
     block.valuationBagsUnit !== farm.valuationBagsUnit ||
     block.valuationBagsAlqueireType !== farm.valuationBagsAlqueireType ||
+    block.valuationAreaBasis !== farm.valuationAreaBasis ||
     block.valuationCropId !== (farm.valuationCrop?.id ?? null)
   );
 }
@@ -238,7 +250,7 @@ function changesOf(farm: Farm, values: z.output<typeof farmFormSchema>): UpdateF
   if ((values.tradingPostId ?? null) !== (farm.tradingPost?.id ?? null)) changes.tradingPostId = values.tradingPostId ?? null;
   if (!sameArea(values.totalAreaHa, farm.totalAreaHa)) changes.totalAreaHa = values.totalAreaHa;
   if (!sameArea(values.usableAreaHa, farm.usableAreaHa)) changes.usableAreaHa = values.usableAreaHa ?? null;
-  // A precificação vai inteira ou não vai: o modo manda no bloco (a API grava as seis colunas num save só).
+  // A precificação vai inteira ou não vai: o modo manda no bloco (a API grava as sete colunas num save só).
   const pricing = pricingBlockOf(values);
   if (pricingChanged(farm, pricing)) Object.assign(changes, pricing);
   if (ownersChanged(farm.owners, values.owners)) changes.owners = values.owners;
@@ -318,6 +330,10 @@ function FarmForm({ farm }: { farm: FarmDetail | null }) {
   const [pricingMode, setPricingMode] = useState<PricingMode | null>(farm?.pricingMode ?? null);
   const [bagsUnit, setBagsUnit] = useState<ValuationBagsUnit | null>(farm?.valuationBagsUnit ?? null);
   const [pendingModeChange, setPendingModeChange] = useState<(() => void) | null>(null);
+  // Com a lista aberta, a confirmação espera o seletor terminar de fechar. Aberta dentro da tecla, o mesmo Enter
+  // acionaria o "Cancelar", e o foco não teria para onde voltar: a opção escolhida sai da tela.
+  const modeListOpen = useRef(false);
+  const modeChangeToConfirm = useRef<(() => void) | null>(null);
   // Os campos de preço só existem no modo deles: guardam valor e `onChange` enquanto estão na tela.
   const pricingFields = useRef<Partial<Record<PricingFieldName, { value: unknown; clear: () => void }>>>({});
   const track = (name: PricingFieldName, value: unknown, onChange: (value: null) => void) => {
@@ -327,7 +343,10 @@ function FarmForm({ farm }: { farm: FarmDetail | null }) {
     const current = pricingFields.current;
     return pricingMode === 'brl'
       ? !!current.askingPrice?.value
-      : !!current.valuationBags?.value || !!current.valuationCropId?.value;
+      : !!current.valuationBags?.value ||
+          !!current.valuationCropId?.value ||
+          // A área total é o padrão; só a útil foi escolhida por alguém.
+          current.valuationAreaBasis?.value === 'usable';
   };
   const [matches, setMatches] = useState<FarmDuplicate[]>([]);
   const skipDuplicateCheck = useRef(false);
@@ -359,6 +378,7 @@ function FarmForm({ farm }: { farm: FarmDetail | null }) {
         valuationBags: _bags,
         valuationBagsUnit: _unit,
         valuationBagsAlqueireType: _type,
+        valuationAreaBasis: _basis,
         valuationCropId: _crop,
         ...base
       } = values;
@@ -590,6 +610,30 @@ function FarmForm({ farm }: { farm: FarmDetail | null }) {
         ]
       : []),
     {
+      name: 'valuationAreaBasis',
+      label: fields.valuation_area_basis.label,
+      render: (field) => {
+        track('valuationAreaBasis', field.value, field.onChange);
+        return (
+          <Select
+            value={field.value ?? DEFAULT_VALUATION_AREA_BASIS}
+            onValueChange={(value) => field.onChange(value as ValuationAreaBasis)}
+          >
+            <SelectTrigger aria-label={fields.valuation_area_basis.label} onBlur={field.onBlur}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {VALUATION_AREA_BASES.map((basis) => (
+                <SelectItem key={basis} value={basis}>
+                  {VALUATION_AREA_BASIS_LABELS[basis]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        );
+      },
+    },
+    {
       name: 'valuationCropId',
       label: fields.valuation_crop_id.label,
       render: (field) => {
@@ -618,6 +662,9 @@ function FarmForm({ farm }: { farm: FarmDetail | null }) {
         render: (field) => (
           <Select
             value={field.value ?? NO_PRICE}
+            onOpenChange={(open) => {
+              modeListOpen.current = open;
+            }}
             onValueChange={(value) => {
               const next = value === NO_PRICE ? null : (value as PricingMode);
               if (next === pricingMode) return;
@@ -628,14 +675,23 @@ function FarmForm({ farm }: { farm: FarmDetail | null }) {
                 setPricingMode(next);
                 field.onChange(next);
               };
-              if (hasPricingValue()) setPendingModeChange(() => apply);
-              else apply();
+              if (!hasPricingValue()) apply();
+              else if (modeListOpen.current) modeChangeToConfirm.current = apply;
+              // Digitando com a lista fechada: o foco já está no seletor.
+              else setPendingModeChange(() => apply);
             }}
           >
             <SelectTrigger aria-label={fields.pricing_mode.label} onBlur={field.onBlur}>
               <SelectValue />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent
+              // O Radix devolve o foco ao seletor logo depois desta chamada, antes de o diálogo aparecer.
+              onCloseAutoFocus={() => {
+                const apply = modeChangeToConfirm.current;
+                modeChangeToConfirm.current = null;
+                if (apply) setPendingModeChange(() => apply);
+              }}
+            >
               <SelectItem value={NO_PRICE}>Sem preço</SelectItem>
               {PRICING_MODES.map((mode) => (
                 <SelectItem key={mode} value={mode}>
@@ -930,6 +986,7 @@ function FarmForm({ farm }: { farm: FarmDetail | null }) {
           valuationBags: farm?.valuationBags ?? null,
           valuationBagsUnit: farm?.valuationBagsUnit ?? null,
           valuationBagsAlqueireType: farm?.valuationBagsAlqueireType ?? null,
+          valuationAreaBasis: farm?.valuationAreaBasis ?? null,
           valuationCropId: farm?.valuationCrop?.id ?? null,
           owners: farm?.owners.map(({ contactId, isPrimary }) => ({ contactId, isPrimary })) ?? [],
           commercialStatusId: farm?.commercialStatus.id,
@@ -971,7 +1028,9 @@ function FarmForm({ farm }: { farm: FarmDetail | null }) {
           if (!open) setPendingModeChange(null);
         }}
         title="Trocar o modo de precificação?"
-        description="O preço informado no modo atual será apagado ao salvar. O histórico de alterações guarda o valor anterior."
+        description={`Os dados de preço do modo atual serão apagados ao salvar.${
+          farm ? ' O histórico de alterações guarda os valores anteriores.' : ''
+        }`}
         confirmLabel="Trocar modo"
         onConfirm={() => pendingModeChange?.()}
       />

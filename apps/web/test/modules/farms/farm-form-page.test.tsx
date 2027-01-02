@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '../../support/dom.js';
 import { FIELD_REGISTRY } from '@crm/shared';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { session, stubFakeApi } from '../../support/fake-api.js';
@@ -129,6 +129,7 @@ const farm = {
   valuationBagsUnit: null,
   valuationBagsAlqueireType: null,
   valuationCrop: null,
+  valuationAreaBasis: null,
   priceDerivatives: { pricePerHectare: null, pricePerUsableHectare: null, bagsPerHectare: null },
   salesPotential: null,
   priority: null,
@@ -164,6 +165,7 @@ const inBags = {
   valuationBagsUnit: 'per_alqueire',
   valuationBagsAlqueireType: 'paulista',
   valuationCrop: { id: soy.id, name: soy.name },
+  valuationAreaBasis: 'total',
 };
 
 /** Escritas de fazenda não são GET: o teste as intercepta e devolve a fazenda salva. */
@@ -375,6 +377,75 @@ describe('formulário de fazenda: precificação', () => {
     await user.click(await screen.findByRole('option', { name }));
   };
 
+  const modeSelect = () => screen.getByRole('combobox', { name: 'Modo de precificação' });
+
+  /** A edição de uma fazenda em reais, já carregada: trocar de modo ali pede confirmação. */
+  const openFilled = async () => {
+    openWithWrites('/e/grand-vista/farms/f1/edit', { areaDisplayUnit: 'hectare' }, inReais);
+    await screen.findByDisplayValue('80.000.000,00');
+    return userEvent.setup();
+  };
+
+  // O navegador aciona o botão focado com o mesmo Enter que escolheu a opção; o jsdom não, então o que se prova aqui
+  // é que o diálogo ainda não existe enquanto a tecla está em curso.
+  it('escolher o modo com Enter só abre a confirmação depois da tecla', async () => {
+    const user = await openFilled();
+
+    await user.click(modeSelect());
+    fireEvent.keyDown(await screen.findByRole('option', { name: 'Em sacas' }), { key: 'Enter' });
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Trocar o modo de precificação?');
+  });
+
+  it.each([
+    ['cancelar', (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Cancelar' }))],
+    ['fechar com Esc', (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Escape}')],
+    ['confirmar', (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Trocar modo' }))],
+  ])('ao %s a confirmação, o foco volta ao seletor de modo', async (_, close) => {
+    const user = await openFilled();
+
+    await pickMode(user, 'Em sacas');
+    await screen.findByRole('dialog');
+    await close(user);
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(modeSelect()).toHaveFocus());
+  });
+
+  it('trocar o modo pelo teclado com a lista fechada também pede confirmação', async () => {
+    const user = await openFilled();
+
+    modeSelect().focus();
+    await user.keyboard('e');
+
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Trocar o modo de precificação?');
+  });
+
+  it('na edição, a confirmação fala dos dados de preço e do histórico', async () => {
+    const user = await openFilled();
+
+    await pickMode(user, 'Em sacas');
+
+    expect(await screen.findByRole('dialog')).toHaveAccessibleDescription(
+      'Os dados de preço do modo atual serão apagados ao salvar. O histórico de alterações guarda os valores anteriores.',
+    );
+  });
+
+  it('no cadastro, com só a base escolhida, a confirmação não promete histórico', async () => {
+    openWithWrites('/e/grand-vista/farms/new', { areaDisplayUnit: 'hectare' });
+    const user = userEvent.setup();
+
+    await pickMode(user, 'Em sacas');
+    await user.click(screen.getByRole('combobox', { name: 'Base da avaliação' }));
+    await user.click(await screen.findByRole('option', { name: 'Área útil' }));
+    await pickMode(user, 'Em reais');
+
+    expect(await screen.findByRole('dialog')).toHaveAccessibleDescription(
+      'Os dados de preço do modo atual serão apagados ao salvar.',
+    );
+  });
+
   it('editar fazenda avaliada em sacas por alqueire sem tocar em área nem preço, exibida em alqueire, só envia o nome', async () => {
     const api = openWithWrites('/e/grand-vista/farms/f1/edit', { areaDisplayUnit: 'alqueire' }, inBags);
     const user = userEvent.setup();
@@ -445,7 +516,55 @@ describe('formulário de fazenda: precificação', () => {
       valuationBagsUnit: 'per_alqueire',
       valuationBagsAlqueireType: 'goiano',
       valuationCropId: soy.id,
+      valuationAreaBasis: 'total',
     });
+  });
+
+  it('a base da avaliação só aparece em sacas, com a área total escolhida', async () => {
+    openWithWrites('/e/grand-vista/farms/new', { areaDisplayUnit: 'hectare' });
+    const user = userEvent.setup();
+    const basis = () => screen.queryByRole('combobox', { name: 'Base da avaliação' });
+
+    await screen.findByRole('combobox', { name: 'Modo de precificação' });
+    expect(basis()).not.toBeInTheDocument();
+    await pickMode(user, 'Em reais');
+    expect(basis()).not.toBeInTheDocument();
+    await pickMode(user, 'Em sacas');
+    expect(basis()).toHaveTextContent('Área total');
+  });
+
+  it('mudar só a base envia o bloco de sacas inteiro, com a área útil', async () => {
+    const api = openWithWrites('/e/grand-vista/farms/f1/edit', { areaDisplayUnit: 'hectare' }, inBags);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('combobox', { name: 'Base da avaliação' }));
+    await user.click(await screen.findByRole('option', { name: 'Área útil' }));
+    await user.click(screen.getByRole('button', { name: 'Salvar alterações' }));
+
+    await waitFor(() => expect(api.writes).toHaveLength(1));
+    expect(api.writes[0]!.body).toEqual({
+      pricingMode: 'bags',
+      askingPrice: null,
+      valuationBags: '7000.0000',
+      valuationBagsUnit: 'per_alqueire',
+      valuationBagsAlqueireType: 'paulista',
+      valuationCropId: soy.id,
+      valuationAreaBasis: 'usable',
+    });
+  });
+
+  it('a confirmação de troca de modo cobre a base, e voltar a sacas traz a área total', async () => {
+    openWithWrites('/e/grand-vista/farms/new', { areaDisplayUnit: 'hectare' });
+    const user = userEvent.setup();
+
+    await pickMode(user, 'Em sacas');
+    await user.click(screen.getByRole('combobox', { name: 'Base da avaliação' }));
+    await user.click(await screen.findByRole('option', { name: 'Área útil' }));
+    await pickMode(user, 'Em reais');
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Trocar modo' }));
+    await pickMode(user, 'Em sacas');
+
+    expect(screen.getByRole('combobox', { name: 'Base da avaliação' })).toHaveTextContent('Área total');
   });
 
   it('a cultura de referência pede só as negociadas em saca; as culturas da fazenda, todas', async () => {
@@ -500,6 +619,7 @@ describe('formulário de fazenda: precificação', () => {
       valuationBagsUnit: null,
       valuationBagsAlqueireType: null,
       valuationCropId: null,
+      valuationAreaBasis: null,
     });
   });
 
