@@ -306,6 +306,7 @@ export {
 export type { AreaDisplayUnit, TenantSettings, UpdateTenantSettingsInput } from './tenant-settings.js';
 export { TENANT_SEED } from './tenant-seed.js';
 export type { SeedCommercialStatus, SeedCrop, TenantSeed } from './tenant-seed.js';
+export { businessDateOf } from './business-day.js';
 export { BUSINESS_TIME_ZONE, DEFAULT_PAGE_SIZE, PAGE_SIZES, listPageSchema, listQuerySchema, parseSort } from './listing.js';
 export type { ListPage, ListQuery, PageSize, SortDirection, SortParam } from './listing.js';
 export { DEFAULT_DISPLAY_CONTEXT, HIDDEN, RECORD_COLUMNS, columnToProperty, formatFieldValue } from './field-metadata.js';
