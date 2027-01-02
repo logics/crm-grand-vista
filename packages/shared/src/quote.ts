@@ -16,6 +16,18 @@ export const QUOTE_DATE_REQUIRED_MESSAGE = 'Informe a data da cotação.';
 export const QUOTE_FUTURE_DATE_MESSAGE = 'A data da cotação não pode ser futura.';
 export const QUOTE_TAKEN_MESSAGE = 'Já existe cotação desta cultura nesta praça e data.';
 export const QUOTE_PERIOD_INVERTED_MESSAGE = 'A data final não pode ser anterior à inicial.';
+export const QUOTE_DATE_TOO_OLD_MESSAGE = 'A data da cotação não pode ser anterior a 01/01/1900.';
+
+/**
+ * Primeiro dia que o lançamento e o filtro de período aceitam, o mesmo do `DatePicker`.
+ * Não há máximo no filtro: o formato `aaaa-mm-dd` para em 9999-12-31, que o banco guarda.
+ */
+export const QUOTE_MIN_DATE = '1900-01-01';
+
+/** Dias civis em `aaaa-mm-dd` se comparam como texto. */
+const sinceMinDate = (date: z.ZodISODate, message: string) => date.refine((day) => day >= QUOTE_MIN_DATE, { error: message });
+
+const filterDate = (message: string) => sinceMinDate(z.iso.date({ error: message }), message).optional();
 
 /** Campo vazio (ausente, `null` ou `""`) pede o preenchimento; o resto é valor inválido. */
 const emptyOr =
@@ -27,7 +39,10 @@ const emptyOr =
 export const createQuoteSchema = z.object({
   cropId: z.uuid({ error: emptyOr(QUOTE_CROP_REQUIRED_MESSAGE, QUOTE_CROP_UNKNOWN_MESSAGE) }),
   tradingPostId: z.uuid({ error: emptyOr(QUOTE_TRADING_POST_REQUIRED_MESSAGE, QUOTE_TRADING_POST_UNKNOWN_MESSAGE) }),
-  quoteDate: z.iso.date({ error: emptyOr(QUOTE_DATE_REQUIRED_MESSAGE, 'Data da cotação inválida.') }),
+  quoteDate: sinceMinDate(
+    z.iso.date({ error: emptyOr(QUOTE_DATE_REQUIRED_MESSAGE, 'Data da cotação inválida.') }),
+    QUOTE_DATE_TOO_OLD_MESSAGE,
+  ),
   /** Reais por saca, no peso da cultura. */
   pricePerBag: positiveDecimalSchema(
     14,
@@ -53,8 +68,8 @@ export const quoteListQuerySchema = listQuerySchema({
       z.uuid({ error: QUOTE_TRADING_POST_UNKNOWN_MESSAGE }),
       QUOTE_TRADING_POST_UNKNOWN_MESSAGE,
     ).optional(),
-    dateFrom: z.iso.date({ error: 'Data inicial inválida.' }).optional(),
-    dateTo: z.iso.date({ error: 'Data final inválida.' }).optional(),
+    dateFrom: filterDate('Data inicial inválida.'),
+    dateTo: filterDate('Data final inválida.'),
   },
 }).superRefine((query, ctx) => {
   if (query.dateFrom && query.dateTo && query.dateFrom > query.dateTo) {

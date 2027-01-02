@@ -1,7 +1,13 @@
 // Cotações por HTTP, contra o Postgres real: lançamento, recusas, acesso,
 // isolamento, auditoria, corrida, filtros e o que a cotação trava nos cadastros.
 import { auditLog, createDatabase, createPool, cropQuotes, crops, tradingPosts } from '@crm/db';
-import { CROP_BAG_WEIGHT_LOCKED_MESSAGE, QUOTE_TAKEN_MESSAGE, type Quote } from '@crm/shared';
+import {
+  CROP_BAG_WEIGHT_LOCKED_MESSAGE,
+  QUOTE_CROP_UNKNOWN_MESSAGE,
+  QUOTE_TAKEN_MESSAGE,
+  QUOTE_TRADING_POST_UNKNOWN_MESSAGE,
+  type Quote,
+} from '@crm/shared';
 import { loadApiEnv } from '@crm/shared/env';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -190,6 +196,10 @@ describe('cotações', () => {
       ['preço negativo', { pricePerBag: '-1' }],
       ['preço com três casas', { pricePerBag: '100.123' }],
       ['data que não existe', { quoteDate: '2026-02-30' }],
+      ['data no ano 0000, que o banco não guarda', { quoteDate: '0000-01-01' }],
+      ['data anterior a 1900', { quoteDate: '1899-12-31' }],
+      ['data de ano com cinco dígitos', { quoteDate: '10000-01-01' }],
+      ['a maior data do formato, por ser futura', { quoteDate: '9999-12-31' }],
     ])('recusa %s', async (_case, change) => {
       const [cropId, tradingPostId] = [await newCrop(), await newPost()];
 
@@ -197,6 +207,39 @@ describe('cotações', () => {
 
       expect(response.status).toBe(400);
       expect(await rowsOf(cropId)).toEqual([]);
+    });
+
+    it('aceita o primeiro dia de 1900', async () => {
+      const [cropId, tradingPostId] = [await newCrop(), await newPost()];
+
+      await launch({ cropId, tradingPostId, quoteDate: '1900-01-01', pricePerBag: '100' });
+    });
+
+    it.each([
+      ['cultura', 'cropId', crops, QUOTE_CROP_UNKNOWN_MESSAGE],
+      ['praça', 'tradingPostId', tradingPosts, QUOTE_TRADING_POST_UNKNOWN_MESSAGE],
+    ] as const)('%s excluída entre a conferência e a gravação vira 400 no campo', async (_case, field, catalog, message) => {
+      const body = { cropId: await newCrop(), tradingPostId: await newPost(), quoteDate: '2026-12-30', pricePerBag: '100' };
+      let release!: () => void;
+      const released = new Promise<void>((resolve) => (release = resolve));
+      let deleted!: () => void;
+      const gone = new Promise<void>((resolve) => (deleted = resolve));
+      // A exclusão fica sem confirmar: a conferência do lançamento ainda vê a entrada, e a FK espera.
+      const removal = db.withTenant(tenant.id, async (tx) => {
+        await tx.delete(catalog).where(eq(catalog.id, body[field]));
+        deleted();
+        await released;
+      });
+      await gone;
+
+      const pending = post(body);
+      await someoneWaits().finally(release);
+      await removal;
+      const response = await pending;
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: { code: 'validation_error', message, field } });
+      expect((await listed(`?cropId=${body.cropId}`)).total).toBe(0);
     });
 
     it.each([
@@ -318,6 +361,21 @@ describe('cotações', () => {
       const { items } = await listed(`?cropId=${soy},${corn}`);
 
       expect(items.map((item) => item.quoteDate)).toEqual(['2026-12-30', '2026-12-29', '2026-12-28', '2026-12-28', '2026-12-28']);
+    });
+
+    it.each([
+      '?dateFrom=0000-01-01',
+      '?dateFrom=0000-01-01&dateTo=2026-12-31',
+      '?dateTo=0000-01-01',
+      '?dateFrom=1899-12-31',
+      '?dateTo=10000-01-01',
+    ])('recusa o período fora do intervalo aceito, sem 500 (%s)', async (query) => {
+      expect((await list(query)).status).toBe(400);
+    });
+
+    it('aceita as pontas do intervalo: 01/01/1900 e a maior data do formato', async () => {
+      expect((await list('?dateFrom=1900-01-01&dateTo=9999-12-31')).status).toBe(200);
+      expect((await list('?dateFrom=9999-12-31')).status).toBe(200);
     });
 
     it('recusa período invertido', async () => {

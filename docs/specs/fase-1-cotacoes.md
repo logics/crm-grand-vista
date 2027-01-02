@@ -225,8 +225,8 @@ Para os próximos tickets:
 
 ### Cotação
 
-- Cultura e praça precisam existir na empresa. O serviço confere, porque FK não passa pelo RLS. Referência inexistente, de outra empresa ou inativa (P14) é 400, assim como cultura não negociada em saca.
-- `quoteDate` posterior a hoje é 400 (P9). `pricePerBag` é maior que zero, com até duas casas.
+- Cultura e praça precisam existir na empresa. O serviço confere, porque FK não passa pelo RLS. Referência inexistente, de outra empresa ou inativa (P14) é 400, assim como cultura não negociada em saca. Entrada excluída entre a conferência e a gravação também é 400, no campo.
+- `quoteDate` posterior a hoje (P9) ou anterior a 01/01/1900 é 400. `pricePerBag` é maior que zero, com até duas casas.
 - Repetição de cultura, praça e data é 409 com a cotação existente (P10). O índice único cobre a corrida, com a mesma resposta.
 - A edição aceita só `pricePerBag` (P11).
 - A exclusão é física e auditada. A vigente passa a ser a anterior, se houver.
@@ -434,7 +434,7 @@ GET    /:id/history   → 200 histórico padrão   (vínculo, P8)
 
 `Quote = { id, crop: { id, name, bagWeightKg }, tradingPost: { id, name }, quoteDate, pricePerBag, createdAt, updatedAt }`. Data em `YYYY-MM-DD`; preço em texto decimal.
 
-O 409 da repetição traz `existing: { id, pricePerBag }` (P10), na forma já usada no documento repetido de contato. `dateFrom` maior que `dateTo` é 400. O corpo do `PATCH` com outro campo é 400, não ignorado em silêncio.
+O 409 da repetição traz `existing: { id, pricePerBag }` (P10), na forma já usada no documento repetido de contato. `dateFrom` maior que `dateTo` é 400, assim como data do filtro anterior a 01/01/1900. O corpo do `PATCH` com outro campo é 400, não ignorado em silêncio.
 
 **Configurações** (`/e/:tenant/settings`, ticket 1): entradas de `crops` ganham `tradedInBags` e `bagWeightKg` (texto decimal, maior que zero, até duas casas; omitido, 60 na criação e o gravado na edição), aceitos no `POST` e no `PATCH`; em outro cadastro são 400. Mudar o peso de cultura em uso é 409 (P33). `GET /vocabularies/crops/options` aceita `tradedInBags=true`; `ids` continua hidratando qualquer entrada gravada. A FK de `crop_quotes` ganha o rótulo "cotações" na mensagem de cadastro em uso, junto com a tabela (ticket 3).
 
@@ -466,8 +466,8 @@ Em `/equivalent`: 404 para fazenda fora do escopo ou de outra empresa; 400 para 
 **`apps/web`, `modules/quotes`** (ticket 3; correção, exclusão, histórico e "Editar a existente" no ticket 4):
 
 - Item **Cotações** em `NAVIGATION`, depois de Fazendas, ícone `trending-up`, sem permissão exigida (P8). Página em `/e/<tenant>/quotes`, filha de `TENANT_PAGES_ROUTE_ID`, com `useTenantQuery`.
-- Lista com `DataTable` e `Pagination`: Data, Cultura, Praça, Preço da saca. O preço vem com o peso da cultura (P33). Filtros de cultura, praça e período na URL (P13), com `VocabularyField` no modo filtro e `DateRangePicker`, mais a busca "Buscar praça ou cultura". O seletor de praça busca no servidor e pagina; nunca carrega todas de uma vez. A coluna e as opções mostram o nome completo, com a UF que ele traz (P29).
-- "Lançar cotação" abre o diálogo com cultura (só negociadas em saca), praça, data (hoje por padrão, por `businessDateOf`, não pelo fuso do aparelho; P30) e preço (`MoneyInput`), com o peso da saca da cultura escolhida escrito junto (P33). Depois de salvar, "Salvar e lançar outra" mantém praça e data e limpa cultura e preço (P12).
+- Lista com `DataTable` e `Pagination`: Data, Cultura, Praça, Preço da saca. O preço vem com o peso da cultura (P33). Filtros de cultura, praça e período na URL (P13), com `VocabularyField` no modo filtro e `DateRangePicker` (atalhos pelo dia de Brasília, nada antes de 1900), mais a busca "Buscar praça ou cultura". O seletor de praça busca no servidor e pagina; nunca carrega todas de uma vez. A coluna e as opções mostram o nome completo, com a UF que ele traz (P29).
+- "Lançar cotação" abre o diálogo com cultura (só negociadas em saca), praça, data (hoje por padrão, por `businessDateOf`, não pelo fuso do aparelho; P30) e preço (`MoneyInput`), com o peso da saca da cultura escolhida escrito junto (P33). Depois de salvar, "Salvar e lançar outra" mantém praça e data e limpa cultura e preço (P12), e a confirmação diz cultura, praça, data e preço.
 - No 409, o diálogo mostra o preço já lançado e o botão "Editar a existente", que abre a edição dela (P10).
 - Editar mostra cultura, praça e data sem edição (P11). Excluir usa `ConfirmDialog`. Os botões se escondem com `useCan('configuracoes.gerenciar')`.
 - Vazio: "Nenhuma cotação lançada" para quem lança, com o botão; sem o botão para os demais.
