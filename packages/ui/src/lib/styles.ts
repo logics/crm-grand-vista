@@ -208,6 +208,12 @@ export const reorderableRow =
 /** Faixa de aviso (não bloqueia): fundo e texto do status de atenção, com o respiro dos avisos de formulário. */
 export const warningBanner = 'flex flex-col gap-4 rounded-input bg-status-warning-bg px-6 py-5 text-sm text-status-warning-fg';
 
+/** Faixa da recusa de um envio, no alto de um diálogo. */
+export const dangerBanner = 'rounded-input bg-status-danger-bg px-6 py-5 text-sm text-status-danger-fg';
+
+/** Faixa do que acabou de dar certo, quando a tela continua aberta. */
+export const successBanner = 'rounded-input bg-status-success-bg px-6 py-5 text-sm text-status-success-fg';
+
 /**
  * Barra de ações que acompanha a rolagem (o rodapé do `EntityForm`): areia,
  * não branca, com a sombra de painel flutuante, para não se confundir com os

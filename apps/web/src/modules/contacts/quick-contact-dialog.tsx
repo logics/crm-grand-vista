@@ -14,6 +14,7 @@ import {
 } from '@crm/shared';
 import {
   Button,
+  dangerBanner,
   Checkbox,
   Dialog,
   DialogBody,
@@ -153,7 +154,7 @@ function QuickContactForm({
           className="flex flex-col gap-6"
         >
           {failure && (
-            <p role="alert" className="rounded-input bg-status-danger-bg px-6 py-5 text-sm text-status-danger-fg">
+            <p role="alert" className={dangerBanner}>
               {failure}
             </p>
           )}
