@@ -13,6 +13,7 @@ import { FARM_PHOTO_PURPOSE } from './modules/farms/photos.js';
 import { createFarmsRoutes } from './modules/farms/routes.js';
 import { createMunicipalitiesRoutes } from './modules/municipalities/routes.js';
 import { createPermissionsRoutes } from './modules/permissions/routes.js';
+import { createQuotesRoutes } from './modules/quotes/routes.js';
 import { createSettingsRoutes } from './modules/settings/routes.js';
 import { createUsersRoutes } from './modules/users/routes.js';
 import { createPurposeRegistry, type PurposeRegistry } from './storage/purposes.js';
@@ -44,6 +45,7 @@ export function createApp({ auth, db, env, loginRateLimit, uploadPurposes = crea
     .route('/farms', createFarmsRoutes({ storage }))
     .route('/municipalities', createMunicipalitiesRoutes())
     .route('/permissions', createPermissionsRoutes())
+    .route('/quotes', createQuotesRoutes())
     .route('/settings', createSettingsRoutes())
     .route('/uploads', createUploadsRoutes({ storage, purposes: uploadPurposes }))
     .route('/users', createUsersRoutes());

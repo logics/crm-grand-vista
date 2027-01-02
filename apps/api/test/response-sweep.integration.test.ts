@@ -12,6 +12,7 @@ import {
   contacts,
   createDatabase,
   createPool,
+  cropQuotes,
   crops,
   documentCategories,
   farmDocuments,
@@ -20,6 +21,7 @@ import {
   farms,
   referralLinks,
   storageUploads,
+  tradingPosts,
   userProfiles,
   users,
 } from '@crm/db';
@@ -56,6 +58,9 @@ const sweepCrops = { patch: '', delete: '' };
 
 /** Contatos que as amostras de leitura e `PATCH` (`id`) e de `DELETE` (`delete`) apontam; criado no `beforeAll`. */
 const sweepContact = { id: '', delete: '' };
+
+/** Cultura e praça que a amostra do `POST /quotes` lança, e que já têm uma cotação para a lista; criadas no `beforeAll`. */
+const sweepQuote = { cropId: '', tradingPostId: '' };
 
 /** Quem tenta descobrir a flag manda a flag: a resposta não pode ecoá-la. */
 const FLAG_PROBE = { is_super_admin: true, isSuperAdmin: true };
@@ -122,6 +127,11 @@ const SAMPLES: Record<string, (actor: Actor, tenantSlug: string) => Sample> = {
   'GET /e/:tenant/municipalities': (_actor, tenantSlug) => ({ path: `/e/${tenantSlug}/municipalities?q=rio` }),
   'GET /e/:tenant/permissions': (_actor, tenantSlug) => ({ path: `/e/${tenantSlug}/permissions` }),
   'GET /e/:tenant/permissions/effective': (_actor, tenantSlug) => ({ path: `/e/${tenantSlug}/permissions/effective` }),
+  'GET /e/:tenant/quotes': (_actor, tenantSlug) => ({ path: `/e/${tenantSlug}/quotes` }),
+  'POST /e/:tenant/quotes': (_actor, tenantSlug) => ({
+    path: `/e/${tenantSlug}/quotes`,
+    body: { ...sweepQuote, quoteDate: '2026-01-10', pricePerBag: '120.00', ...FLAG_PROBE },
+  }),
   'GET /e/:tenant/settings/vocabularies': (_actor, tenantSlug) => ({ path: `/e/${tenantSlug}/settings/vocabularies` }),
   'GET /e/:tenant/settings/vocabularies/:vocabulary': (_actor, tenantSlug) => ({
     path: `/e/${tenantSlug}/settings/vocabularies/crops`,
@@ -300,6 +310,13 @@ describe('varredura das respostas da API', () => {
         .returning({ id: crops.id });
       sweepCrops.patch = rows[0]!.id;
       sweepCrops.delete = rows[1]!.id;
+      const [quoteCrop] = await tx.insert(crops).values({ tenantId: tenant.id, name: 'Varredura cotada' }).returning();
+      const [quotePost] = await tx.insert(tradingPosts).values({ tenantId: tenant.id, name: 'Praça da varredura' }).returning();
+      sweepQuote.cropId = quoteCrop!.id;
+      sweepQuote.tradingPostId = quotePost!.id;
+      await tx
+        .insert(cropQuotes)
+        .values({ tenantId: tenant.id, ...sweepQuote, quoteDate: '2026-01-09', pricePerBag: '119.00' });
       const sweptContacts = await tx
         .insert(contacts)
         .values([

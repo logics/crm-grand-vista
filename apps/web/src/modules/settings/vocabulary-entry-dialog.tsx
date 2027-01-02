@@ -236,7 +236,7 @@ export function VocabularyEntryDialog({ entry, vocabulary, title, onClose, onSub
               <Field
                 label={cropFields.bag_weight_kg.label}
                 required
-                hint="Não muda enquanto houver fazenda avaliada nesta cultura."
+                hint="Não muda enquanto houver fazenda avaliada ou cotação desta cultura."
                 error={errors.bagWeightKg?.message}
               >
                 <Controller

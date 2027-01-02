@@ -285,7 +285,7 @@ describe('marcação de cultura negociada em saca', () => {
     await user.click(await screen.findByRole('button', { name: 'Nova cultura' }));
     await user.type(await screen.findByRole('textbox', { name: /Nome/ }), 'Sorgo');
     expect(weight()).toHaveValue('60');
-    expect(weight()).toHaveAccessibleDescription('Não muda enquanto houver fazenda avaliada nesta cultura.');
+    expect(weight()).toHaveAccessibleDescription('Não muda enquanto houver fazenda avaliada ou cotação desta cultura.');
     expect(screen.getByRole('dialog')).toHaveTextContent('kg');
     await user.click(bags());
     noWeight();
@@ -366,7 +366,7 @@ describe('marcação de cultura negociada em saca', () => {
 
   // Sem o peso gravado na mensagem, quem só queria o nome não saberia como salvá-lo.
   it('a recusa da trava aparece no campo do peso, com o peso gravado e o diálogo aberto', async () => {
-    const message = 'O peso da saca não pode mudar: há fazenda avaliada em sacas desta cultura.';
+    const message = 'O peso da saca não pode mudar: há fazenda avaliada em sacas ou cotação desta cultura.';
     stubMarking(() => json({ error: { code: 'conflict', message } }, 409));
     renderApp(LIST_PATH);
     const user = userEvent.setup();
